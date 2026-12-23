@@ -1,0 +1,55 @@
+import * as THREE from 'three';
+import { emit, G } from '../core/g';
+import { inp } from '../core/input';
+import { clamp, damp, ease, lerp, smooth, TAU } from '../core/math';
+import { flag, save, touch, writeSave } from '../core/state';
+import { settings } from '../core/settings';
+import { MACHINE } from '../actors/machine';
+
+/** Sitting in the machine and going when. The valley follows `G.s`; there is nothing to load. */
+export class Travel {
+  open = false; lever = 0; hold = 0; drag: number | null = null; s = 2; speed = 0; private vel = 0; private auto: { a: number; b: number; t: number; T: number } | null = null; private from = 2; private away = false; private angle = 0; private refuse = 0; private lastDet = 2; /** The lever is only falling back after a trip by emblem; it means nothing by it. */ private slack = false; private fov = 46;
+  /** The machine runs on one piece of crystal; the last age needs the whole of it. */
+  get powered() { return save.shards.length > 0; }
+  get whole() { return save.shards.length >= 5; }
+  allowed(i: number) { return i >= 0 && i <= 5 && (i === this.from && !this.away || this.powered) && (i < 5 || this.whole); }
+  get moving() { return this.away || Math.abs(this.s - Math.round(this.s)) > 0.0005; }
+
+  board() {
+    if (this.open) return; const p = G.player; this.open = true; this.s = this.from = G.era; this.away = false; this.auto = null; this.lever = this.hold = this.vel = 0; this.slack = false; this.drag = null; this.angle = 0;
+    p.goal = null; p.sit({ obj: G.machine.group, pos: G.machine.seat.clone(), yaw: 0, h: 0.44 }); G.mode = 'machine'; save.inMachine = true; touch(); this.shoot(1.1); emit('board');
+  }
+  /** Steps down on the near side. Only possible when the machine is somewhere in particular. */
+  leave(): boolean {
+    if (!this.open || this.moving) return false; this.open = false; const a = MACHINE.yaw, px = MACHINE.x + Math.cos(a) * 1.35 + Math.sin(a) * 0.35, pz = MACHINE.z - Math.sin(a) * 1.35 + Math.cos(a) * 0.35, p = G.player;
+    G.leverBall = null; p.stand(px, pz, G.terrain.h(px, pz)); p.yaw = a + 0.9; p.safe.copy(p.pos); G.cam.yaw = p.yaw + Math.PI; G.cam.pitch = 0.2; G.cam.to(null, 1.1); G.mode = 'play'; save.inMachine = false; writeSave(); emit('unboard'); return true;
+  }
+  go(i: number) {
+    if (!this.open || this.auto || i === Math.round(this.s) && !this.moving) return; if (!this.allowed(i)) { this.deny(i); return; }
+    const d = Math.abs(i - this.s); this.auto = { a: this.s, b: i, t: 0, T: (2.3 + 1.35 * d) * (settings.reduceMotion ? 0.7 : 1) }; this.depart();
+  }
+  deny(i: number) { if (G.real < this.refuse) return; this.refuse = G.real + 1.2; emit('refuse', i); }
+  private depart() { if (this.away) return; this.away = true; this.from = Math.round(this.s); emit('depart', this.from); }
+  private arrive(i: number) {
+    const was = this.from, first = !save.visited.includes(i); this.s = i; this.vel = 0; this.auto = null; this.away = false; this.from = i; G.world.setEra(i); G.enterEra?.(i); save.era = i;
+    if (first) save.visited.push(i); if (i !== was) save.stats.trips++; touch(); writeSave(); emit('arrive', i, first, was); if (!settings.reduceMotion) G.cam.kick(1.2);
+  }
+  /** The camera stands a little to the south, so that the valley's landmarks are always behind the machine. */
+  private shoot(sec: number) { const a = 0.35 + Math.sin(this.angle) * 0.22, tall = innerWidth / innerHeight < 0.8, d = tall ? 9.2 : 7.6, y = G.terrain.h(0, 0); G.cam.to({ pos: new THREE.Vector3(Math.sin(a) * d, y + (tall ? 2.6 : 2.15), Math.cos(a) * d), look: new THREE.Vector3(0, y + (tall ? 0.9 : 1.15), 0), fov: this.fov }, sec); }
+
+  update(dt: number) {
+    const M = G.machine; if (!this.open) { this.speed = damp(this.speed, 0, 5, dt); M.update(dt, this.speed, 0); return; }
+    const max = this.whole ? 5 : 4, want = this.drag ?? (this.hold || clamp(Math.abs(inp.steer) > 0.25 ? inp.steer : 0, -1, 1)); this.lever = this.auto ? damp(this.lever, Math.sign(this.auto.b - this.auto.a) * 0.9, 5, dt) : damp(this.lever, want, this.drag != null ? 22 : 9, dt); const s0 = this.s;
+    if (this.auto) { const A = this.auto; A.t += dt; this.s = lerp(A.a, A.b, ease(A.t / A.T)); if (A.t >= A.T) { this.arrive(A.b); this.slack = true; } }
+    else if (this.slack && !want) { if (Math.abs(this.lever) < 0.06) this.slack = false; }
+    else if (Math.abs(this.lever) > 0.06 && this.powered) { // the lever: slower through each age, so that it can be caught
+      const near = smooth(0.3, 0.02, Math.abs(this.s - Math.round(this.s))), v = Math.sign(this.lever) * Math.abs(this.lever) ** 1.3 * lerp(0.46, 0.2, near); this.vel = damp(this.vel, v, 5, dt); let n = this.s + this.vel * dt; if (n < 0) { n = 0; this.vel = 0; } if (n > max) { if (max === 4 && this.lever > 0.5) this.deny(5); n = max; this.vel = 0; } if (Math.abs(n - Math.round(this.s)) > 0.004) this.depart(); this.s = n;
+    } else if (Math.abs(this.lever) > 0.5) this.deny(this.lever > 0 ? 3 : 1);
+    else if (this.away) { const i = Math.round(this.s), d = i - this.s; this.vel = damp(this.vel, clamp(d * 2.6, -0.5, 0.5), 7, dt); this.s += this.vel * dt; if (Math.abs(i - this.s) < 0.003) this.arrive(i); }
+    if (this.away) {
+      const f = this.s - Math.floor(this.s), turns = settings.reduceMotion ? 1 : 5; G.world.sunSpin = f < 0.0005 ? 0 : f * TAU * turns; G.world.apply(this.s); const det = Math.round(this.s); if (det !== this.lastDet) { this.lastDet = det; emit('detent', det); }
+    } const v = Math.abs(this.s - s0) / Math.max(dt, 1e-3); this.speed = damp(this.speed, this.away ? clamp(0.25 + v * 1.7) : 0, this.away ? 3 : 4, dt);
+    this.angle += dt * 0.11; const c = G.cam; if (c.shot) { const a = 0.35 + Math.sin(this.angle) * 0.22, tall = innerWidth / innerHeight < 0.8, d = (tall ? 9.2 : 7.6) - this.speed * 0.5, y = G.terrain.h(0, 0); c.shot.pos.set(Math.sin(a) * d, y + (tall ? 2.6 : 2.15), Math.cos(a) * d); c.shot.fov = this.fov + this.speed * 6; }
+    G.r.fx.speed.value = settings.reduceMotion ? 0 : damp(G.r.fx.speed.value, this.speed * 0.45, 5, dt); M.update(dt, this.speed, this.lever); G.leverBall = M.ball.getWorldPosition(new THREE.Vector3()); void flag;
+  }
+}

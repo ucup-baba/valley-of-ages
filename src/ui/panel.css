@@ -1,0 +1,54 @@
+/* the machine's panel: a curved brass plate */
+.panel { position: absolute; left: 50%; bottom: calc(12px + var(--sb)); width: min(860px, calc(100vw - 16px - var(--sl) - var(--sr))); transform: translate(-50%, 0); padding: 30px 30px 18px; color: #2b1c06; border-radius: 50% 50% 20px 20px / 46px 46px 20px 20px;
+  background: radial-gradient(circle at 22px calc(100% - 20px), #f7e09a 0 2px, #7d5817 3px 6px, transparent 7px), radial-gradient(circle at calc(100% - 22px) calc(100% - 20px), #f7e09a 0 2px, #7d5817 3px 6px, transparent 7px), radial-gradient(120% 90% at 30% 0, rgba(255, 246, 205, .75), transparent 55%), linear-gradient(176deg, #f0d27e, #dcae4d 34%, #c08e36 78%, #97701f);
+  box-shadow: 0 14px 40px rgba(6, 20, 34, .55), inset 0 2px 0 rgba(255, 250, 225, .8), inset 0 -3px 0 rgba(80, 50, 5, .5); transition: transform .55s var(--ease), opacity .3s; pointer-events: auto !important; }
+.panel.gone { transform: translate(-50%, 115%); opacity: 0; pointer-events: none !important; visibility: hidden; transition: transform .45s ease-in, opacity .3s .15s, visibility 0s .45s; }
+.panel::before { content: ""; position: absolute; inset: 9px 11px; border: 1px solid rgba(70, 42, 5, .5); border-radius: 50% 50% 13px 13px / 40px 40px 13px 13px; box-shadow: 0 1px 0 rgba(255, 248, 215, .55), inset 0 1px 0 rgba(255, 248, 215, .55); pointer-events: none; }
+.dial { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); padding-top: 6px; }
+.dial::before { content: ""; position: absolute; left: 6%; right: 6%; top: 36px; height: 30px; border-top: 3px solid rgba(70, 42, 5, .55); border-radius: 50% 50% 0 0 / 100% 100% 0 0; box-shadow: 0 -1px 0 rgba(255, 248, 215, .6); }
+.em { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; transform: translateY(var(--dy)); }
+.em .disc { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 34% 26%, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 42%), radial-gradient(circle at 60% 80%, rgba(0, 0, 0, .28), transparent 60%), var(--e); border: 4px solid #b98a33; box-shadow: 0 0 0 1px #6b4a10, inset 0 0 0 1px rgba(40, 24, 2, .55), 0 3px 6px rgba(50, 30, 0, .5); transition: transform .2s var(--ease); }
+.em .emblem { width: 40px; height: 40px; }
+.em:hover:not([aria-disabled="true"]) .disc { transform: translateY(-2px) scale(1.05); }
+.em:focus-visible { outline: none; box-shadow: none; } .em:focus-visible .disc { outline: 3px solid #0a2a45; outline-offset: 3px; }
+.em b { font-weight: 800; font-size: .84rem; line-height: 1.05; } .em small { font: italic 400 .8rem/1 var(--hand); }
+.em[aria-disabled="true"] .disc { filter: grayscale(.85) brightness(.72); }
+.em .lock { position: absolute; top: 40px; left: calc(50% + 14px); width: 22px; height: 22px; border-radius: 50%; background: #2b1c06; color: var(--brass-light); display: grid; place-items: center; font: 800 13px/1 var(--sans); }
+.em:not([aria-disabled="true"]) .lock { display: none; }
+.needle { position: absolute; width: 76px; height: 76px; border-radius: 50%; border: 4px solid var(--red); box-shadow: 0 0 0 1px rgba(255, 235, 225, .7), inset 0 0 0 1px rgba(60, 5, 0, .5), 0 2px 5px rgba(50, 20, 0, .5); pointer-events: none; left: 0; top: 0; }
+.needle::before { content: ""; position: absolute; left: 50%; top: -15px; border: 7px solid transparent; border-top: 12px solid var(--red); transform: translateX(-50%); filter: drop-shadow(0 1px 0 rgba(255, 235, 225, .7)); }
+.holdb .ar { font-style: normal; font-size: .72em; } .works { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px 18px; margin-top: 24px; }
+.drums { display: flex; align-items: center; gap: 2px; padding: 5px 7px; border-radius: 8px; background: #1b1206; box-shadow: inset 0 3px 7px #000, 0 1px 0 rgba(255, 248, 215, .65); }
+.drum { width: 1.5rem; height: 2.05rem; overflow: hidden; border-radius: 2px; background: linear-gradient(180deg, #a5956c, #f6efd9 30%, #fffaf0 50%, #efe5c8 72%, #94845b); color: #22180a; position: relative; }
+.drum i { position: absolute; left: 0; right: 0; top: 0; font: 600 1.4rem/2.05rem var(--sans); font-style: normal; text-align: center; white-space: pre; will-change: transform; }
+.drum.lead i { opacity: .24; }
+.drums b { min-width: 2.6rem; text-align: center; color: var(--brass-light); font: 800 1rem/1 var(--sans); padding: 0 .15rem 0 .35rem; }
+.holdb { min-height: 46px; padding: 0 1.1em; font-weight: 800; border-radius: 24px; background: linear-gradient(180deg, #f9e6a8, #d5a544 55%, #b27f2a); border: 1px solid #6b4a10; box-shadow: inset 0 2px 1px rgba(255, 252, 235, .8), 0 3px 0 #6b4a10; display: inline-flex; align-items: center; gap: .5em; justify-self: end; touch-action: none; }
+.holdb.fut { justify-self: start; } .holdb:active, .holdb.down { transform: translateY(3px); box-shadow: inset 0 3px 5px rgba(80, 45, 0, .55); }
+.leverbox { grid-column: 2; display: flex; flex-direction: column; align-items: center; }
+.slot { position: relative; width: min(300px, 44vw); height: 44px; touch-action: none; cursor: grab; border-radius: 22px; }
+.slot::before { content: ""; position: absolute; left: 14px; right: 14px; top: 17px; height: 10px; border-radius: 6px; background: #1b1206; box-shadow: inset 0 2px 5px #000, 0 1px 0 rgba(255, 248, 215, .7); }
+.slot::after { content: ""; position: absolute; left: calc(50% - 1px); top: 9px; width: 2px; height: 26px; background: rgba(43, 28, 6, .65); }
+.knob { position: absolute; z-index: 1; top: 3px; left: 50%; width: 38px; height: 38px; margin-left: -19px; border-radius: 50%; background: radial-gradient(circle at 33% 27%, #ffd9d0 0 6%, #e8594a 22%, #b5342c 55%, #6d1611); box-shadow: 0 4px 7px rgba(40, 15, 0, .6), inset 0 -2px 4px rgba(40, 0, 0, .5); }
+.stepout { justify-self: end; grid-column: 3; color: var(--paper); background: linear-gradient(180deg, #1d5580, #123f63); border: 1px solid #0a2a45; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 2px 0 #0a2a45; }
+.stepout:disabled { filter: grayscale(.7); opacity: .55; }
+.panel .tip { grid-column: 1; justify-self: start; font: italic 400 .92rem/1.25 var(--hand); max-width: 15em; }
+@media (max-width: 700px) {
+  .panel { padding: 24px 12px 12px; border-radius: 50% 50% 16px 16px / 30px 30px 16px 16px; } .panel::before { inset: 7px 8px; }
+  .em .disc { width: 46px; height: 46px; border-width: 3px; } .em .emblem { width: 30px; height: 30px; } .em b { font-size: .74rem; } .em small { font-size: .74rem; } .em small.y { display: none; } .needle { width: 58px; height: 58px; border-width: 3px; } .dial::before { top: 28px; } .em .lock { top: 28px; left: calc(50% + 8px); }
+}
+@media (max-width: 700px) and (min-height: 481px) {
+  .works { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; } .drums { grid-column: 1 / -1; justify-self: center; } .leverbox { grid-column: 1 / -1; grid-row: 2; } .slot { width: min(320px, 78vw); } .holdb, .holdb.fut { grid-row: 3; justify-self: stretch; justify-content: center; } .panel .tip { display: none; } .stepout { grid-column: 1 / -1; justify-self: stretch; }
+}
+@media (max-height: 480px) {
+  .panel { padding: 16px 18px 8px; width: min(760px, calc(100vw - 16px - var(--sl) - var(--sr))); } .em { flex-direction: row; gap: 6px; } .em .disc { width: 40px; height: 40px; border-width: 3px; } .em .emblem { width: 26px; height: 26px; } .em small { display: none; } .needle { width: 50px; height: 50px; border-width: 3px; } .dial::before { display: none; } .em .lock { top: 20px; left: 26px; } .stepout { white-space: nowrap; }
+  .works { grid-template-columns: auto auto auto minmax(84px, 1fr) auto; margin-top: 8px; gap: 10px; } .drums, .leverbox, .holdb, .stepout { grid-column: auto; grid-row: auto; } .slot { width: 100%; max-width: 230px; } .stepout { padding-inline: 1em; } .panel .tip { display: none; } .drum { width: 1.15rem; height: 1.7rem; } .drum i { font-size: 1.1rem; line-height: 1.7rem; }
+}
+/* a low laptop window: one row of works, so that there is still a traveller to be seen above them */
+@media (min-height: 481px) and (max-height: 720px) and (min-width: 860px) {
+  .panel { padding: 20px 28px 12px; } .em { gap: 3px; } .em .disc { width: 52px; height: 52px; } .em .emblem { width: 34px; height: 34px; } .needle { width: 64px; height: 64px; } .dial::before { top: 30px; } .em .lock { top: 32px; left: calc(50% + 11px); }
+  .works { grid-template-columns: auto auto auto minmax(140px, 1fr) auto; margin-top: 16px; gap: 3px 14px; } .drums, .leverbox, .holdb, .holdb.fut, .stepout { grid-column: auto; grid-row: 1; } .slot { width: 100%; } .panel .tip { grid-column: 1 / -1; grid-row: 2; justify-self: center; max-width: none; }
+}
+/* at the machine, thoughts go to the top of the screen: the brass is below and the traveller in the middle */
+#ui#ui:has(.panel:not(.gone)) .caption { top: calc(18px + var(--st)); bottom: auto; max-width: min(50rem, calc(100vw - 32px)); }
+@media (max-height: 480px) { #ui#ui:has(.panel:not(.gone)) .caption { top: calc(8px + var(--st)); } }

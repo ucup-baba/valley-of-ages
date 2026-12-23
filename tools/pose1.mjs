@@ -1,0 +1,9 @@
+// Photographs anything a snippet builds. Each argument is JS returning {o: Object3D, step(dt), at:[x,y,z] offset of the look point, d: distance, a: angle, h: height}. node tools/pose1.mjs out "..." ...
+import { open } from './shot.mjs';
+import { execFileSync } from 'node:child_process';
+const dir = process.env.OUT || 'shots/', [out, ...list] = process.argv.slice(2), { browser, page, errors, ready } = await open({ w: +(process.env.W || 560), h: +(process.env.H || 420) }); await ready(); const files = []; await page.evaluate(() => { const e = document.querySelector('#ui'); if (e) e.style.display = 'none'; });
+for (const [i, js] of list.entries()) {
+  const r = await page.evaluate((js) => { VOA.paused = true; VOA.dev.last?.removeFromParent(); const V = VOA.dev.THREE.Vector3, P = new V(-14, 0, -30); P.y = VOA.terrain.h(P.x, P.z); window.V = V; window.P = P; window.D = VOA.dev; const q = (0, eval)('(()=>{' + js + '})()'); if (q.o) { VOA.dev.last = q.o; VOA.r.show(q.o, { shadow: 'dynamic' }); VOA.r.scene.add(q.o); } for (let k = 0; k < (q.n ?? 120); k++) { VOA.time += 1 / 60; q.step?.(1 / 60); } const p = q.p ?? P, a = q.a ?? 0.6, d = q.d ?? 3, at = q.at ?? [0, 1, 0]; VOA.eye = [p.x + at[0] + Math.sin(a) * d, p.y + at[1] + (q.h ?? 0.3), p.z + at[2] + Math.cos(a) * d, p.x + at[0], p.y + at[1], p.z + at[2], q.fov ?? 40]; if (!q.me) { VOA.player.place(p.x + 9, p.z + 9, 0); VOA.player.human.root.visible = false; VOA.player.umb.group.visible = false; } VOA.draw(); q.step?.(1 / 600); VOA.draw(); return q.info ?? ''; }, js).catch((e) => 'ERR ' + e.message);
+  if (r) console.log(i, JSON.stringify(r)); files.push(`${dir}${out}_${i}.png`); await page.screenshot({ path: files.at(-1) });
+}
+console.log(errors.length ? errors.slice(0, 8).join('\n') : 'console clean'); await browser.close(); execFileSync('sh', ['tools/grid.sh', `${dir}${out}.png`, process.env.COLS || '3', process.env.W || '560', ...files]);

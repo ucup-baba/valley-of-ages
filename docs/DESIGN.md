@@ -1,0 +1,102 @@
+# Valley of Ages: catatan desain
+
+Dokumen kerja. Spesifikasi asli: `prompt-valley-of-ages.md` (dari pengguna). Di sini hanya keputusan yang diambil sendiri.
+
+## Keputusan utama
+
+| Hal | Keputusan |
+|---|---|
+| Bahasa | Semua teks punya dua versi, `en` dan `id`. Bisa diganti kapan saja (judul dan Settings). Ada opsi "tampilkan keduanya" untuk dialog. Bawaan: ikut bahasa browser. |
+| Teks | Pasangan `[en, id]` selalu ditulis berdampingan supaya tidak ada yang tertinggal. |
+| Build | esbuild, satu `dist/index.html` (JS, CSS, font tertanam) + `dist/music`, `dist/sounds`, `dist/voice`. |
+| Terrain | 193×193 titik, sel 1,25 m = 240 m total (±120 m). Spesifikasi menulis "±240 m", yang tidak cocok dengan 193×1,25; area halus ±120 m, lalu mesh kasar sampai ±420 m. |
+| Shader | Satu "uber toon shader" untuk semua benda; bahan per-vertex (`aMat`), warna per-vertex (`aCol`), jadi geometri statis bisa digabung. |
+| Bayangan | Dua peta buatan sendiri: statis (seluruh lembah, digambar sekali per zaman) + dinamis (sekitar pemain, tiap frame). |
+| Waktu | Posisi waktu kontinu `s` 0..5. Semua (palet, air, bangunan tumbuh) adalah fungsi `s`, jadi pindah zaman tidak butuh loading. |
+
+## Peta lembah (x timur, z selatan, meter)
+
+| Kode | Tempat | x,z | Catatan |
+|---|---|---|---|
+| M | Mesin waktu | 0,0 | y 3.0 datar |
+| S | the Stone | 16,-27 | gundukan; galian 1899 dan tumpukan suar 12.000 SM di sebelahnya |
+| H | Rumah / kemah / kota / sphinx | -46,-18 | teras datar y 4.6 |
+| L | Danau | -30,54 r31 | terbuka ke laut di azimut 175..232 |
+| I | Pulau | -36,60 | puncak 2.0; pecahan 1; fonograf di Shore |
+| P | Menara batu | 62,-44 | tinggi 25; sarang |
+| R | Batu tinggi | -30,-80 | bukit 13 + batu; lentera pennalo |
+| T | Petak pohon | 36,38 | pohon dari biji |
+| W | Bukit kincir | 82,4 | kincir / kubah pecah |
+| B | Balon | 66,58 | |
+
+Muka air: Giants 1.5, Winter 0 (es), Home 0, City 0, Garden -0.3, Shore -2.1 (surut; gosong pasir ke pulau di -1.5 jadi kering, dengan lereng landai di sisi pulau supaya bisa dijalani).
+
+## Susunan kode
+
+- `core/` rng, math, input, settings, state (simpan), i18n
+- `render/` renderer+pass, material, langit, air, rumput, atlas, partikel
+- `world/` layout, terrain, pembuat geometri, vegetasi, collider, enam zaman
+- `actors/` rangka, manusia, Merryn, hewan berkaki empat, kepiting, burung, lawan, gerak saat diam
+- `game/` pemain, pertarungan, kamera, mesin, cerita, dialog, tugas sampingan, petunjuk, ending
+- `ui/`, `audio/`, `text/`
+- `tools/` bot penguji dan screenshot (puppeteer + Chrome)
+
+## Sebab-akibat (flag di `state.f`)
+
+| Flag | Dibuat di | Terlihat di |
+|---|---|---|
+| `tin` = recipe/drawing/letter, `buried` | 1899 | 2140 museum buka + pajangan + pecahan; dialog Ila; ending |
+| `seed`, `planted` | 66 jt SM → 1899 | tunas 1899, pohon+ayunan+plakat 2140, pohon raksasa+jamur 802.701, pohon batu 30 jt |
+| `beacon` | 12.000 SM | Wren pulang; 1899 lapisan abu |
+| `hand` | 12.000 SM | cap oker di the Stone, memudar tiap zaman |
+| `lantern` = have/placed/shore | 802.701 | Shore + ending |
+| `letter` = have/read, `letterRead` = zaman | kapan saja | ending |
+| `thimble` = have/given | 1899 → 12.000 SM | 1899 (galian) + ending |
+
+## Tambahan atas permintaan pengguna
+
+Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut datang belakangan dan mengalahkannya.
+
+### Tokoh bergaya anime
+
+- Manusia, robot, payung, benda pegangan, hewan, dan lawan memakai bahan `hero` (dua tingkat cahaya, bayangan sejuk, garis tepi tinta dari kulit luar yang dibalik). Lembahnya tetap bergaya lukisan, jadi tokoh selalu menonjol.
+- Wajah digambar dengan shader: mata, alis, dan mulut punya banyak raut (`Feeling` di `actors/human.ts`).
+- Rambut, syal, dan rok adalah untaian Verlet yang ikut angin dan gerak.
+- Merryn, Penhallow, Hazel, Seven, Jory, Ila, dan sang pennalo tidak pernah disebut laki-laki atau perempuan. Wren anak laki-laki, Miss Trubshaw perempuan.
+
+### Pertarungan payung
+
+| Zaman | Lawan | Pemimpin |
+|---|---|---|
+| Raksasa | Penyambar | Kepala Penyambar |
+| Musim Dingin | Serigala | Si Kelabu Tua |
+| Rumah | Angsa | Si Angsa Jantan |
+| Kota | Perapi | Sang Pengawas |
+| Taman | Pemadam | Sang Pemadam Agung |
+| Pantai | Kepiting Senja | Tuan Tanah |
+
+- Setiap serangan lawan memberi aba-aba, dan setiap serangan bisa ditangkis atau dihindari (`tools/blows.mjs` membuktikannya satu per satu).
+- Tangkisan yang dibuka dalam 0,24 detik sebelum kena dihitung tepat waktu dan membuat lawan goyah.
+- Nyawanya lima cangkir ketenangan. Kalau habis, Merryn duduk minum teh sebentar lalu lanjut di tempat yang sama. Tidak ada yang hilang.
+- Tidak ada lawan yang mati. Mereka kabur, malu, atau merapikan diri.
+- Pertarungan tidak pernah wajib untuk menamatkan cerita, dan bisa dibuat pelan atau dimatikan.
+
+### HP
+
+- Hanya mendatar. Kalau HP dipegang tegak, permainan berhenti dan meminta diputar.
+- Layar setinggi 480 px atau kurang (`pocket()`) memakai huruf lebih kecil dan jarak lebih rapat supaya lembahnya tetap terlihat.
+- Pengaturan dan jurnal menjadi buku dua halaman yang dibalik dengan usapan, tanpa gulir (`ui/leaves.ts`, diperiksa `tools/pocket.mjs`).
+- Papan mesin waktu selalu satu baris. Selama papan terbuka, teks pikiran pindah ke atas layar supaya tidak menutupi tuas dan tokohnya (`tools/panel.mjs`).
+
+### Gerak saat diam
+
+- `actors/idle.ts` berisi mesinnya (`Fidget`) dan gerak yang bisa dilakukan siapa saja. `game/pastimes.ts` berisi kebiasaan Merryn, `game/manners.ts` kebiasaan tiap tokoh lain.
+- Dasarnya selalu jalan: bernapas, memindahkan berat badan, kepala sesekali menoleh. Di atasnya muncul satu kebiasaan tiap beberapa detik, tidak pernah sama dua kali berturut-turut.
+- Kebiasaan tokoh lain menunggu sela pekerjaannya. Jam kerja mereka berhenti selama kebiasaan berlangsung, jadi pekerjaannya tidak melompat.
+- Tombol apa pun menghentikannya seketika (paling lama 67 ms, diukur `tools/still.mjs stop`).
+- Di musim dingin hanya dipilih kebiasaan yang muat di antara dua hembusan angin.
+
+### Pemasangan
+
+- `build.mjs` menaruh ikon, gambar sampul, `manifest.webmanifest`, dan `licenses.txt` di samping `index.html`. Halaman tetap bisa dibuka langsung dari berkas.
+- `SITE_URL` (diisi oleh GitHub Actions) memberi tahu halaman alamatnya sendiri, supaya aplikasi obrolan menampilkan gambar sampul saat link dibagikan.

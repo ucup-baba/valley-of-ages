@@ -1,0 +1,42 @@
+:root {
+  --blue: #123f63; --deep: #0a2a45; --pale: #c9d8df; --paper: #f3f4ee; --ink: #10293a; --soft-ink: #465a68;
+  --brass: #dcae4d; --brass-light: #f7e09a; --brass-dark: #8f661d; --red: #b5342c; --shard: #8beaf8;
+  --sans: "Besley", Georgia, "Times New Roman", serif; --hand: "Old Standard TT", "Besley", Georgia, serif;
+  --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+  --plate: rgba(10, 42, 69, .82); --line: rgba(201, 216, 223, .55); --ease: cubic-bezier(.2, .8, .25, 1);
+  font-size: calc(16px * var(--ts, 1));
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--deep); overflow: hidden; overscroll-behavior: none; }
+body { font-family: var(--sans); color: var(--paper); -webkit-user-select: none; user-select: none; -webkit-font-smoothing: antialiased; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#ui > * { pointer-events: none; }
+.on { pointer-events: auto !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; }
+:focus { outline: none; }
+:focus-visible { outline: 3px solid var(--shard); outline-offset: 3px; box-shadow: 0 0 0 2px var(--deep); }
+i, em, .hand { font-family: var(--hand); font-style: italic; }
+[hidden] { display: none !important; }
+
+/* keys and buttons, drawn small wherever a control is mentioned */
+.key { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75em; height: 1.75em; padding: 0 .45em; border-radius: .32em; background: var(--paper); color: var(--ink); font: 600 .82em/1 var(--sans); border: 1px solid #fff; border-bottom: 3px solid #9fb0ba; vertical-align: middle; white-space: nowrap; }
+.key.pad { border-radius: 50%; padding: 0; width: 1.8em; background: #16232e; color: #fff; border: 2px solid var(--c, #cfd8dd); font-weight: 800; }
+.key.pad.ps { --c: #55636e; }
+.key.wide { background: #16232e; color: #fff; border: 1px solid #cfd8dd; border-radius: .6em; }
+.key.round { background: none; border: 0; color: inherit; padding: 0; } .key.round svg { width: 1.5em; height: 1.5em; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .55em; min-height: 44px; padding: .5em 1.15em; border-radius: 3px; font-weight: 600; color: var(--ink); background: linear-gradient(180deg, var(--brass-light), var(--brass) 42%, #c5943a); border: 1px solid var(--brass-dark); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 2px 0 var(--brass-dark); transition: filter .15s, transform .1s; }
+.btn:hover { filter: brightness(1.07); } .btn:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
+.btn.quiet { background: none; color: var(--paper); border: 1px solid var(--line); box-shadow: none; } .btn.quiet:hover { background: rgba(201, 216, 223, .14); }
+
+/* cyanotype plate: drafting corners instead of a box */
+.sheet { background: var(--plate); position: relative; }
+.sheet::before { content: ""; position: absolute; inset: 5px; pointer-events: none; opacity: .75;
+  background: linear-gradient(var(--pale), var(--pale)) 0 0 / 14px 1px, linear-gradient(var(--pale), var(--pale)) 0 0 / 1px 14px, linear-gradient(var(--pale), var(--pale)) 100% 0 / 14px 1px, linear-gradient(var(--pale), var(--pale)) 100% 0 / 1px 14px,
+    linear-gradient(var(--pale), var(--pale)) 0 100% / 14px 1px, linear-gradient(var(--pale), var(--pale)) 0 100% / 1px 14px, linear-gradient(var(--pale), var(--pale)) 100% 100% / 14px 1px, linear-gradient(var(--pale), var(--pale)) 100% 100% / 1px 14px; background-repeat: no-repeat; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; } }
+.calm *, .calm *::before, .calm *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }

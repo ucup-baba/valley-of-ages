@@ -1,0 +1,137 @@
+import * as THREE from 'three';
+import { emit, G, on } from './core/g';
+import { inp } from './core/input';
+import { tx } from './core/i18n';
+import { damp } from './core/math';
+import { rng } from './core/rng';
+import { setSetting, settings } from './core/settings';
+import { CAUSES, SIGHTS } from './text/lines';
+import { TONES, treeStep } from './world/era4';
+import { AT } from './world/layout';
+import { groundAt, pushOut } from './world/colliders';
+import { autosave, loadSave, resetSave, save, setFlag, writeSave } from './core/state';
+import { paintTexture } from './render/paint';
+import { U } from './render/uniforms';
+import { Renderer } from './render/renderer';
+import { groundMaterial, Grass } from './render/ground';
+import { skyDome } from './render/sky';
+import { Water } from './render/water';
+import { Motes, Particles } from './render/particles';
+import { atlasUniform } from './render/materials';
+import { plantAtlas } from './render/atlas';
+import { Pace, phone } from './render/pace';
+import { Terrain } from './world/terrain';
+import { World } from './world/world';
+import { model } from './world/eraworld';
+import { Forest, SPECIES } from './world/flora';
+import { MACHINE, Machine } from './actors/machine';
+import { Quad } from './actors/quad';
+import * as BEASTS from './actors/beasts';
+import { Flock, Flyer } from './actors/birds';
+import { Crab } from './actors/crab';
+import * as STRIDE from './actors/strider';
+import * as TIDY from './actors/tidier';
+import * as SNUFF from './actors/snuffer';
+import { Robot } from './actors/robot';
+import { Human } from './actors/human';
+import { easy } from './actors/npc';
+import { LOOKS } from './game/people';
+import * as I from './game/interact';
+import { MERRYN, Player } from './game/player';
+import { Cam } from './game/camera';
+import { Travel } from './game/travel';
+import { Cast } from './game/cast';
+import { Ride } from './game/ride';
+import { Talk } from './game/talk';
+import { Scene } from './game/scene';
+import { Fire } from './game/fire';
+import { Story } from './game/story';
+import { Side } from './game/side';
+import { Hints } from './game/hints';
+import { Opening, takeGlimpses } from './game/opening';
+import { Ending } from './game/ending';
+import { Foes } from './game/foes';
+import { Brolly } from './game/brolly';
+import { foeSkin, foeUniforms } from './render/hero';
+import { Panel } from './ui/panel';
+import * as cards from './ui/cards';
+import { hushCards, initCards, quiet, updateCards } from './ui/cards';
+import { busy, layerAt, navStick } from './ui/nav';
+import { Hud } from './ui/hud';
+import { Dialogue } from './ui/dialogue';
+import { forgetPictures, Journal } from './ui/journal';
+import { applyPage, openSettings } from './ui/settings';
+import { Title } from './ui/title';
+import { Keepsakes } from './game/keepsakes';
+import { Touch } from './ui/touch';
+import { watchTurn } from './ui/turn';
+import { Sound } from './audio';
+import { Bank } from './audio/bank';
+import { Music } from './audio/music';
+import { score } from './audio/score';
+
+/** `?dev` walks straight into the valley for tests; `?dev=title` starts as usual but keeps the test hooks. */
+const DEV = new URLSearchParams(location.search).get('dev'), quick = DEV === '';
+const canvas = document.getElementById('view') as HTMLCanvasElement; if (!quick) loadSave(); G.save = save; applyPage();
+let title: Title = null, opening: Opening, journal: Journal, thumbs: Touch, pace: Pace, panel: Panel, sky: THREE.Object3D, motes: Motes, blueTo = 0, redraw = 2;
+/** Lets the page breathe while the valley is being put together. */
+let t0 = performance.now(); const breathe = () => new Promise<void>((r) => { let d = false; const f = () => { if (d) return; d = true; t0 = performance.now(); r(); }; requestAnimationFrame(f); setTimeout(f, 60); });
+
+async function load() {
+  const at = async (p: number) => { title?.progress(p); if (!quick && performance.now() - t0 > 13) await breathe(); }; await at(0.02);
+  const R = (G.r = new Renderer(canvas)); pace = G.pace = new Pace(); R.resize(innerWidth, innerHeight, quick ? Math.min(devicePixelRatio, 1.5) : pace.dpr); await at(0.06);
+  U.uPaint.value = paintTexture(); await at(0.09); atlasUniform.value = plantAtlas(phone() ? 256 : 384); await at(0.14);
+  const T = (G.terrain = new Terrain()); U.uHeight.value = T.heightTex; const tg = T.build(groundMaterial()); R.show(tg, { reflect: true, shadow: 'static' }); R.scene.add(tg); await at(0.18);
+  sky = skyDome(); R.show(sky, { reflect: true }); R.scene.add(sky); const water = (R.water = new Water()); R.show(water.mesh, { late: true }); R.scene.add(water.mesh); if (!quick) pace.apply(); else R.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5));
+  const grass = (G.grass = new Grass()); R.show(grass.group); R.scene.add(grass.group); const fx = (G.fx = new Particles()); motes = new Motes(); R.show(fx.mesh, { late: true }); R.show(motes.mesh, { late: true }); R.scene.add(fx.mesh, motes.mesh); await at(0.22);
+  G.dynCols = []; G.lifts = []; const world = (G.world = new World()); for (const p of world.build()) await at(0.22 + 0.4 * p);
+  G.enterEra = (i: number) => { G.dynCols = world.eras[i].actors.flatMap((a) => a.cols ?? []); }; G.setEra = (i: number) => { world.setEra(i); G.enterEra(i); }; world.setEra(2); G.dynCols = [];
+  const M = (G.machine = new Machine()); R.scene.add(M.group); G.lights = [M.lamp]; const trip = (G.travel = new Travel()), P = (G.player = new Player()), cast = (G.cast = new Cast()); await at(0.64); let k = 0; for (const _ of cast.build()) { void _; await at(0.64 + 0.14 * (1 - 0.92 ** ++k)); }
+  G.enterEra(2); G.cam = new Cam(); const ride = (G.ride = new Ride()); ride.init(); R.show(P.human.root, { shadow: 'dynamic', reflect: true }); R.show(P.umb.group, { shadow: 'dynamic', reflect: true }); R.scene.add(P.human.root, P.umb.group); P.place(3, 5, Math.PI * 0.9); G.cam.snap(); await at(0.8);
+  inp.attach(canvas); initCards(); panel = new Panel(); const talk = (G.talk = new Talk()), scene = (G.scene = new Scene()); G.hud = new Hud(); new Dialogue(); const fire = (G.fire = new Fire()); fire.init(); const story = (G.story = new Story()); story.init(); const side = (G.side = new Side()); side.init(); const hints = (G.hints = new Hints()); opening = G.opening = new Opening(); const ending = (G.ending = new Ending()); journal = G.journal = new Journal(); thumbs = new Touch(); const brolly = (G.brolly = new Brolly()), foes = (G.foes = new Foes()); k = 0; for (const _ of foes.build()) { void _; await at(0.8 + 0.04 * (1 - 0.94 ** ++k)); } const keeps = (G.keeps = new Keepsakes()); keeps.init(); await at(0.84);
+  G.step = (dt: number) => {
+    G.time += dt; inp.poll(dt); I.updateLater(dt); I.updateTurns(dt); I.updateActs(); talk.update(dt); brolly.update(dt); const [mine, theirs] = brolly.pace(dt); P.update(mine); trip.update(dt); fire.update(dt); scene.update(dt); ending.update(dt); if (G.mode === 'title') title?.camera(dt); G.cam.update(dt); world.update(dt); cast.update(dt); foes.update(theirs); keeps.update(theirs); inp.hot = foes.close; ride.update(dt); story.update(dt); side.update(dt); hints.update(dt); fx.update(dt); motes.update(dt, R.q.grass); water.update(dt);
+    if (G.mode === 'play' || G.mode === 'machine') { save.stats.time += dt; const p = P.safe; save.x = p.x; save.z = p.z; save.yaw = P.yaw; if (!quick) autosave(dt); } inp.endFrame();
+  };
+  G.draw = () => { U.uTime.value = G.time; U.uPlayer.value.copy(P.pos); const c = R.camera; if (G.eye) { c.position.set(...(G.eye.slice(0, 3) as [number, number, number])); c.lookAt(G.eye[3], G.eye[4], G.eye[5]); c.fov = G.eye[6] ?? 52; } c.updateMatrixWorld(); c.updateProjectionMatrix(); world.cull(); const v = G.eye || G.mode === 'title' || G.mode === 'ending' ? c.position : P.pos; grass.update(v, c.getWorldDirection(new THREE.Vector3()), R.q.grass); R.frame(v); };
+  G.fit = () => (quick ? R.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5)) : pace.apply());
+  /** For tests: runs the game without drawing. */
+  G.sim = (sec: number, s: any = null, dt = 1 / 60) => { inp.script = s; for (let t = 0; t < sec; t += dt) { G.step(dt); if (s?.jump) s.jump = false; } inp.script = null; };
+  if (!quick) { let n = 0; for (const _ of takeGlimpses()) { void _; await at(0.84 + (0.15 * ++n) / 6); await breathe(); } } restore();
+}
+/** Puts everything where the save says: a fresh start is only a very short save. */
+function restore() {
+  const P = G.player, e = save.started ? save.era : 2; G.save = save; I.clearLater(); quiet(); hushCards(false); G.hud.hush(); P.carry(null); P.frozen = false; G.travel.open = false; G.travel.s = e; G.travel.speed = 0; G.ride.reset(); G.fire.k = 0; G.fire.phase = 0; G.story.reset(); G.side.reset(); G.hints.ease(); G.foes.muster(e); G.brolly.reset(); G.keeps.reset();
+  G.world.setEra(e); G.enterEra(e); G.cast.restore(); G.machine.setShards(save.shards); G.hud.crystal(); const m = save.inMachine || Math.hypot(save.x - MACHINE.x, save.z - MACHINE.z) < 1.6, a = MACHINE.yaw; if (m) P.place(MACHINE.x + Math.cos(a) * 1.7 + Math.sin(a) * 0.4, MACHINE.z - Math.sin(a) * 1.7 + Math.cos(a) * 0.4, a + 0.9); else P.place(save.x, save.z, save.yaw); save.inMachine = false; G.cam.snap();
+}
+const unpause = () => { G.paused = false; };
+function toTitle() { writeSave(); unpause(); G.mode = 'title'; blueTo = 1; G.hud.hush(); quiet(); G.cam.to({ pos: G.r.camera.position.clone(), look: G.player.pos.clone(), fov: 46 }, 2.4); title.again(); emit('title', true); }
+const begin = () => { save.started = true; writeSave(); blueTo = 0; emit('title', false); G.world.setEra(2); G.enterEra(2); opening.play(() => { G.mode = 'play'; G.hud.remind(12); }); };
+const resume = () => { restoreView(); blueTo = 0; emit('title', false); G.mode = 'play'; G.hud.remind(10); emit('resume'); };
+/** Coming back after the title page: the valley has been going on quietly by itself. */
+function restoreView() { G.player.frozen = false; G.cam.yaw = G.player.yaw + Math.PI; G.cam.pitch = 0.2; G.cam.to(null, 1.6); }
+const again = () => { resetSave(); forgetPictures(); G.save = save; restore(); begin(); };
+
+on('btn', (b: string) => {
+  if (G.mode !== 'play' || busy() || performance.now() - layerAt < 60 || G.talk.active || G.scene.on || G.travel.open || G.ending.on) return;
+  if (b === 'journal' || b === 'map') { G.paused = true; journal.open(b === 'map' ? 'map' : undefined); } else if (b === 'menu' || b === 'back') { G.paused = true; openSettings({ title: title ? toTitle : undefined, done: unpause }); emit('ui', 'open'); }
+}); on('journal', (o: boolean) => { if (!o) unpause(); });
+addEventListener('resize', () => { if (!G.fit) return; G.fit(); redraw = 3; }); on('setting', () => { redraw = 3; });
+addEventListener('pagehide', () => writeSave()); document.addEventListener('visibilitychange', () => { if (document.hidden) writeSave(); });
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); writeSave(); }); canvas.addEventListener('webglcontextrestored', () => location.reload());
+
+let last = performance.now(); G.ms = 16; const PAUSED = { t: 0 };
+function tick(now: number) {
+  const ms = now - last, dt = Math.max(0, Math.min(0.05, ms / 1000)); last = now; G.ms = G.ms * 0.95 + dt * 50; G.real += dt;
+  if (!G.paused) { G.step(dt); PAUSED.t = 0; } else { inp.poll(dt); PAUSED.t += dt; } navStick(dt); if (G.paused) inp.endFrame();
+  const bl = G.r.fx.blue; if (Math.abs(bl.value - blueTo) > 0.002) bl.value = damp(bl.value, blueTo, blueTo ? 1.6 : 0.95, dt); else bl.value = blueTo; if (!G.paused) updateCards(dt); panel.update(dt); G.hud.update(dt); G.sound.update(dt); thumbs.update(); if (!G.paused || redraw > 0 || G.live) { G.draw(); redraw = Math.max(0, redraw - 1); } if (!quick && !G.paused) pace.update(ms); G.ready = true; requestAnimationFrame(tick);
+}
+async function main() {
+  watchTurn();
+  if (DEV != null) G.dev = { on, STRIDE, TIDY, SNUFF, foeSkin, foeUniforms, settings, U, AT, groundAt, pushOut, treeStep, THREE, Forest, SPECIES, model, rng, Quad, BEASTS, Flock, Flyer, Crab, Robot, Human, LOOKS, MERRYN, easy, inp, current: () => I.current, doable: I.doable, acts: I.acts, actById: I.actById, begin, resume, again, restore, toTitle, title: () => title, openSettings, cards, SIGHTS, CAUSES, TONES, Bank, Music, score }; G.sound = new Sound(); G.setFlag = setFlag; G.after = I.after; if (DEV != null) G.setSetting = setSetting;
+  if (quick) { await load(); G.mode = 'play'; last = performance.now(); requestAnimationFrame(tick); return; }
+  title = new Title({ begin, resume, again }); await breathe(); const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { title.fail(tx('This needs a browser with WebGL 2. The valley is all there; it just can’t be drawn.', 'Butuh browser dengan WebGL 2. Lembahnya ada, cuma tidak bisa digambar.')); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();
+  try { await load(); } catch (e) { title.fail(tx('Something came off in the workshop. Reloading usually puts it back on.', 'Ada yang copot di bengkel. Biasanya beres setelah halaman dimuat ulang.')); throw e; }
+  G.mode = 'title'; blueTo = 1; G.r.fx.blue.value = 1; G.cam.to({ pos: new THREE.Vector3(0, 9, 21), look: new THREE.Vector3(-9, 7, -8), fov: 46 }, 0); title.camera(0); await title.drawn(); last = performance.now(); requestAnimationFrame(tick); title.show(); emit('title', true);
+}
+void main();

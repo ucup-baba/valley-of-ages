@@ -1,0 +1,27 @@
+{
+  "name": "valley-of-ages",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Valley of Ages: a 3D exploration game about one valley in six ages.",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "dev": "node build.mjs --serve",
+    "build": "node build.mjs",
+    "start": "node build.mjs --preview",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/besley": "^5.3.1",
+    "@fontsource/old-standard-tt": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2"
+  }
+}

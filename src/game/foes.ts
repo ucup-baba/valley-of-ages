@@ -1,0 +1,206 @@
+import * as THREE from 'three';
+import { emit, G, on } from '../core/g';
+import { clamp, damp, lerp, smooth, TAU, turnTo, wrapPi } from '../core/math';
+import { rng, type Rng } from '../core/rng';
+import { settings } from '../core/settings';
+import { save, touch } from '../core/state';
+import { foeUniforms, type FoeU } from '../render/hero';
+import { U } from '../render/uniforms';
+import { COMMON, FOG } from '../render/glsl';
+import { pushOut } from '../world/colliders';
+import type { Npc } from '../actors/npc';
+import { blockedBy } from './interact';
+import { BY_ERA, KINDS, PACKS, type Blow, type KindDef } from './foekinds';
+
+type V3 = THREE.Vector3; const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), N = V();
+export type FoeState = 'roam' | 'notice' | 'circle' | 'close' | 'wind' | 'strike' | 'rest' | 'hurt' | 'air' | 'down' | 'stun' | 'cower' | 'home' | 'away' | 'gone';
+/** What an umbrella does to whoever is in the way. */
+export interface Hit { dmg: number; /** Direction and strength of the shove. */ dx: number; dz: number; push: number; /** Upwards, in metres a second. */ lift?: number; kind: 'light' | 'heavy' | 'pop' | 'plunge' | 'riposte' | 'bash' | 'suds'; /** Seconds of seeing stars. */ daze?: number }
+export interface Pack { era: number; n: number; x: number; z: number; foes: Foe[]; awake: boolean; beaten: boolean; far: number; boss: boolean; /** Seconds before it may take offence again. */ calm: number }
+/** States in which a foe takes part in the argument. */
+const KEEN = new Set<FoeState>(['circle', 'close', 'wind', 'strike', 'rest', 'hurt', 'air', 'down', 'stun', 'cower']), LOST = new Set<FoeState>(['away', 'gone']);
+/** What the player may be doing and still be fair game. */
+const FAIR = new Set(['ground', 'air', 'slide', 'roll', 'mantle', 'swing', 'plunge', 'hurt']);
+const ground = (x: number, z: number) => { const h = G.terrain.h(x, z); return G.iceY != null && h < G.iceY ? G.iceY : h; };
+
+/** Somebody who would rather you weren't here. */
+export class Foe {
+  body: any; u: FoeU = foeUniforms(); pos = V(); yaw = 0; vx = 0; vz = 0; v = 0; /** Height above the ground, and how fast that changes. */ y = 0; vy = 0; st: FoeState = 'roam'; t = 0; dur = 1; /** Progress through the state, 0..1. */ q = 0; clock: number; /** Which way it was knocked. */ side = 1; mood = 0.5; hp: number; max: number; s: number; r: number; h: number; /** From the middle to the front end. */ nose: number;
+  blow: Blow = null; cool = 0; wait = 0; sink = 0; kick = 0; /** Where the player's face is. */ eye = V(); /** The last swing that touched it: one swing, one blow. */ mark = 0; flash = 0; gone = 0; /** Has touched the player with this attack. */ landed = false; poise = 5; x0 = 0; z0 = 0; yaw0 = 0; private fired = false; private orbit = 1; private aimYaw = 0; private dodge = 0; private chk = 0; private step = 0; private away = 0; private rnd: Rng; private to: { x: number; z: number } | null = null; private glint = false; private hopped = 0; private skip = 0; private starT = 0; private dashD = 0; private folded = false;
+  constructor(public k: KindDef, public boss: boolean, seed: number, public pack: Pack, like?: any) {
+    this.s = boss ? k.bossS : k.s; this.r = k.r * this.s; this.h = k.h * this.s; this.nose = k.nose * this.s; this.max = this.hp = boss ? k.bossHp : k.hp; this.clock = seed * 1.7; this.rnd = rng(seed * 131 + 7); this.body = k.make(boss, this.s, seed, this.u, like); this.body.onStep = (_: number, v: number, p: V3) => { if (this.dist() < 26) emit('hoof', k.id, v, p, this.s); };
+  }
+  get keen() { return KEEN.has(this.st); } get out() { return LOST.has(this.st); }
+  /** Can be hit: there, and not already leaving. */ get solid() { return !LOST.has(this.st) && this.gone < 0.5; }
+  dist(p: { x: number; z: number } = G.player.pos) { return Math.hypot(p.x - this.pos.x, p.z - this.pos.z); }
+  /** Bearing of the player in body space, height difference and distance. */
+  toward() { const P = G.player.pos, dx = P.x - this.pos.x, dz = P.z - this.pos.z; return { a: wrapPi(Math.atan2(dx, dz) - this.yaw), d: Math.hypot(dx, dz), dy: P.y + 1.1 - (this.pos.y + this.h * 0.7) }; }
+  set(st: FoeState, dur = 1) { this.st = st; this.t = 0; this.q = 0; this.dur = dur; this.step = 0; this.fired = false; }
+  /** Back where it lives, as good as new. */
+  settle() { const a = this.rnd() * TAU, d = 1.2 + this.rnd() * 2.2, x = this.pack.x + Math.cos(a) * d, z = this.pack.z + Math.sin(a) * d, ok = this.free(x, z); this.pos.set(ok ? x : this.pack.x, 0, ok ? z : this.pack.z); this.x0 = this.pos.x; this.z0 = this.pos.z; this.yaw = this.yaw0 = this.rnd() * TAU; this.pos.y = ground(this.pos.x, this.pos.z); this.y = this.vy = this.vx = this.vz = this.gone = this.flash = this.sink = 0; this.hp = this.max; this.poise = 5; this.folded = false; this.to = null; this.cool = 0; this.wait = this.rnd.range(0, 4); this.u.uGone.value = 0; this.u.uWarn.value.w = this.u.uFlash.value.w = 0; this.set('roam'); this.body.place(this.pos, this.yaw); if (this.body.cur) { this.k.pose(this, 0.016); Object.assign(this.body.cur, this.body.goal); } this.body.root.visible = true; }
+  /** Somewhere it is willing to stand. */
+  free(x: number, z: number) { const y = ground(x, z), e = Math.hypot(x, z); if (e > 107) return false; if (G.iceY == null && G.terrain.h(x, z) < U.uWater.value + 0.04) return false; if (G.terrain.normal(x, z, N).y < 0.72 && !(G.iceY != null && y === G.iceY)) return false; if (G.foes.haven(x, z)) return false; const q = { x, z }; return !pushOut(q, this.r * 0.9, y + 0.25, y + this.h, 0.45) || Math.hypot(q.x - x, q.z - z) < 0.05; }
+
+  update(dt: number) {
+    const k = this.k, P = G.player, { pos } = this; this.clock += dt; this.t += dt; this.q = clamp(this.t / this.dur); this.cool -= dt; this.wait -= dt; this.kick = damp(this.kick, 0, 8, dt); this.sink = 0; this.eye.set(P.pos.x, P.pos.y + (P.eye ?? 1.45) - 0.1, P.pos.z);
+    const dx = P.pos.x - pos.x, dz = P.pos.z - pos.z, d = Math.hypot(dx, dz) || 1e-3, a = Math.atan2(dx, dz), gentle = settings.foes === 'gentle' ? 1.35 : 1; let wx = 0, wz = 0, acc = 10, face: number | null = null, turn = k.turn, free = false; const go = (ang: number, sp: number) => { const b = this.steer(ang, dt); wx = Math.sin(b) * sp; wz = Math.cos(b) * sp; return b; };
+    switch (this.st) {
+      case 'roam': {
+        if (this.to) { const tx = this.to.x - pos.x, tz = this.to.z - pos.z, l = Math.hypot(tx, tz); if (l < 0.5 || this.t > 9) { this.to = null; this.wait = this.rnd.range(1.5, 5); this.mood = this.rnd(); } else face = go(Math.atan2(tx, tz), k.walk * clamp(l)); }
+        else if (this.wait < 0) { const b = this.rnd() * TAU, l = Math.sqrt(this.rnd()) * 4.2, x = this.pack.x + Math.cos(b) * l, z = this.pack.z + Math.sin(b) * l; this.t = 0; if (this.rnd() < 0.55 && this.free(x, z)) this.to = { x, z }; else { this.wait = this.rnd.range(1.5, 5); this.mood = this.rnd(); } } turn *= 0.45; break;
+      }
+      case 'notice': face = a; if (this.q >= 1) { this.set('circle'); this.orbit = this.rnd.sign(); this.cool = Math.max(this.cool, this.rnd.range(0.1, 0.8)); } break;
+      case 'circle': {
+        face = a; if (this.fearful) { this.set('cower'); break; } const ring = k.ring * (this.boss ? 1.12 : 1) + (G.foes.fair ? 0 : 2.2); if (this.wait < 0) { this.wait = this.rnd.range(1.1, 2.8); this.orbit = this.rnd() < 0.24 ? 0 : this.rnd.sign(); }
+        if (d > ring + 3.2) { face = go(a, k.run * clamp((d - ring) / 4, 0.45, 1)); break; }
+        const from = a + Math.PI, crowd = G.foes.elbow(this, from), tan = from + (crowd || this.orbit) * (Math.PI / 2), rad = clamp((d - ring) * 1.5, -2.6, 2.6), sp = crowd ? 2.3 : this.orbit ? k.walk * 0.95 : 0; wx = Math.sin(tan) * sp * (crowd || this.orbit ? 1 : 0) + Math.sin(a) * rad; wz = Math.cos(tan) * sp * (crowd || this.orbit ? 1 : 0) + Math.cos(a) * rad; if (!this.free(pos.x + wx * 0.45, pos.z + wz * 0.45)) { wx = wz = 0; this.orbit *= -1; } acc = 7; break;
+      }
+      case 'cower': { face = a; if (!this.fearful) { this.set('circle'); break; } const rad = clamp((d - 5.6) * 1.6, -3.6, 2.2); wx = Math.sin(a) * rad + Math.cos(a) * this.orbit * 0.5; wz = Math.cos(a) * rad - Math.sin(a) * this.orbit * 0.5; if (this.wait < 0) { this.wait = this.rnd.range(1.5, 3); this.orbit = this.rnd.sign(); if (this.rnd() < 0.5) emit('foe', k.id, 'growl', pos, this.s); } break; }
+      case 'close': face = go(a, k.run); if (this.fearful) this.set('cower'); else if (d <= this.blow.far * 0.88 && d >= this.blow.near) this.ready(); else if (d < this.blow.near) { this.blow = this.choose(d) ?? this.blow; if (d >= this.blow.near) this.ready(); else this.set('circle'); } else if (this.t > 2.4) { this.set('circle'); this.cool = 0.6; } break;
+      case 'wind': {
+        const b = this.blow, hide = b.blink ? 0.42 : 0; acc = 16; if (hide && this.t < hide) { this.gone = this.t < 0.2 ? smooth(0, 0.2, this.t) : 1 - smooth(0.24, 0.42, this.t); if (this.step === 0 && this.t > 0.2) { this.step = 1; this.behind(); } } else this.gone = 0;
+        const w = clamp((this.t - hide) / (this.dur - hide)); this.q = w; if (w < 0.8 && this.step !== 9) { face = a; turn *= 1.6; this.aimYaw = this.yaw; } this.u.uWarn.value.w = this.gone > 0.3 ? 0 : smooth(0, 0.35, w) * (0.72 + 0.28 * Math.sin(this.t * 34));
+        if (!this.glint && this.dur - this.t < 0.2) { this.glint = true; if (b.reach || b.fire) { const p = this.head(N); G.fx.add({ x: p.x, y: p.y + 0.12, z: p.z, size: 0.42 * (this.boss ? 1.5 : 1), grow: -0.9, life: 0.24, kind: 5, hex: '#ffe07a', a: 1, wind: 0, spin: 5, drag: 0 }); emit('foe', k.id, 'glint', pos, this.s); } }
+        if (this.t >= this.dur) this.launch(d); break;
+      }
+      case 'strike': {
+        const b = this.blow, q = this.q, D = this.dashD, prof = 1.55 - 1.1 * q; free = true; if (b.spin) { this.yaw += (b.spin / b.go) * dt; const sp = (b.dash ?? 0) / b.go; if (sp) { this.vx = damp(this.vx, Math.sin(a) * sp, 3.5, dt); this.vz = damp(this.vz, Math.cos(a) * sp, 3.5, dt); } } else { const sp = (D / b.go) * prof; this.vx = Math.sin(this.aimYaw) * sp; this.vz = Math.cos(this.aimYaw) * sp; } this.y = b.leap ? b.leap * 4 * q * (1 - q) : 0;
+        if (b.fire && !this.fired && q >= (b.at ?? 0)) { this.fired = true; b.fire(this); } if (!this.landed && b.reach && q >= b.hit[0] && q <= b.hit[1]) this.reach(b);
+        if (b.id === 'howl' || b.id === 'fan' || b.id === 'suds' || b.id === 'buffet') { face = a; turn *= 0.7; this.vx = damp(this.vx, 0, 8, dt); this.vz = damp(this.vz, 0, 8, dt); } if (q >= 1) { this.y = 0; if (b.leap) this.dust(8, 1.6); this.set('rest', b.rest * (gentle > 1 ? 1.25 : 1)); if (d < this.nose + 1.3 && k.id !== 'crab') { const back = k.id === 'snuffer' ? 2.6 : 4.2; this.vx = -Math.sin(a) * back; this.vz = -Math.cos(a) * back; } this.cool = this.rnd.range(0.7, 1.7) * gentle; } break;
+      }
+      case 'rest': acc = 5; if (this.q >= 1) this.set(G.foes.fair ? 'circle' : 'home'); break;
+      case 'hurt': free = true; this.slow(dt, 6.5); if (this.q >= 1) { if (this.hp <= 0) this.leave(); else { this.set('circle'); this.cool = Math.max(this.cool, this.boss ? 0.25 : 0.6); } } break;
+      case 'air': free = true; this.vy -= 15.5 * dt; this.y += this.vy * dt; this.slow(dt, 0.7); if (this.y <= 0) { this.y = 0; this.dust(9, 2.1); emit('foe', k.id, 'thud', pos, this.s); if (this.vy < -7.5 && this.hopped < 1) { this.hopped++; this.vy *= -0.32; } else { this.vy = 0; this.vx *= 0.35; this.vz *= 0.35; this.hopped = 0; this.set('down', this.hp <= 0 ? 0.62 : 0.95); } } break;
+      case 'down': free = true; this.slow(dt, 7); if (this.q >= 1) { if (this.hp <= 0) this.leave(); else { this.set('circle'); this.cool = 0.7; } } break;
+      case 'stun': this.slow(dt, 7); free = true; this.starT -= dt; if (this.starT < 0) { this.starT = 0.15; const p = this.head(N), b = this.clock * 5.5; for (const o of [0, Math.PI]) G.fx.add({ x: p.x + Math.cos(b + o) * 0.34 * Math.sqrt(this.s), y: p.y + 0.30 * Math.sqrt(this.s), z: p.z + Math.sin(b + o) * 0.34 * Math.sqrt(this.s), size: 0.17, life: 0.34, kind: 5, hex: '#ffd84f', a: 1, wind: 0, drag: 0, spin: 3 }); } if (this.q >= 1) { if (this.hp <= 0) this.leave(); else { this.set('circle'); this.cool = 0.5; } } break;
+      case 'home': { const tx = this.x0 - pos.x, tz = this.z0 - pos.z, l = Math.hypot(tx, tz); this.hp = Math.min(this.max, this.hp + dt * this.max * 0.2); if (l < 0.7) { this.set('roam'); this.wait = 1; } else face = go(Math.atan2(tx, tz), Math.min(k.run * 0.55, k.walk + l * 0.25)); if (this.t > 16) this.set('roam'); break; }
+      case 'away': [wx, wz, face] = this.leaving(dt, a, go); acc = 14; break;
+      case 'gone': return;
+    }
+    if (!free) { this.vx = damp(this.vx, wx, acc, dt); this.vz = damp(this.vz, wz, acc, dt); } this.v = Math.hypot(this.vx, this.vz); if (this.v < 0.02) this.v = this.vx = this.vz = 0; if (face != null) this.yaw = turnTo(this.yaw, face, turn * dt * clamp(Math.abs(wrapPi(face - this.yaw)) * 2.2, 0.2, 1));
+    if (this.v) { const x0 = pos.x, z0 = pos.z; pos.x += this.vx * dt; pos.z += this.vz * dt; if (this.st !== 'away' || k.exit !== 'run') pushOut(pos, this.r * 0.85, pos.y + 0.3, pos.y + this.h, 0.5); const wet = G.iceY == null && G.terrain.h(pos.x, pos.z) < U.uWater.value - 0.25; if (wet || Math.hypot(pos.x, pos.z) > 111) { pos.x = x0; pos.z = z0; this.vx = this.vz = 0; } }
+    const gy = ground(pos.x, pos.z); pos.y = this.y > 0.02 ? gy + this.y : damp(pos.y, gy, 16, dt); if (Math.abs(pos.y - gy) > 3 && this.y <= 0.02) pos.y = gy; this.flash = damp(this.flash, 0, 15, G.brolly.beat || dt); this.u.uFlash.value.w = clamp(this.flash * 1.15 - 0.1) * 0.8; if (this.st !== 'wind') this.u.uWarn.value.w = this.st === 'strike' ? Math.max(0, this.u.uWarn.value.w - dt * 3) : damp(this.u.uWarn.value.w, 0, 12, dt); this.u.uGone.value = this.gone;
+    k.pose(this, dt); const lie = this.sink * this.s; pos.y -= lie; this.body.root.visible = this.gone < 0.995; if (!(k.exit === 'dig' && this.st === 'away')) this.body.update(dt, pos, this.vx, this.vz, this.yaw); else { this.body.update(dt, pos, 0, 0, this.yaw); this.body.root.position.y -= this.away; } pos.y += lie;
+  }
+  private get fearful() { return this.k.id === 'wolf' && G.player.torch && G.fire.k > 0.05 && G.player.hand.kind === 'torch'; }
+  private slow(dt: number, k: number) { const e = Math.exp(-k * dt); this.vx *= e; this.vz *= e; }
+  /** Where to look it in the eye. */
+  eyeLevel(o: V3) { return o.set(this.pos.x, this.pos.y + this.h * 0.82, this.pos.z); }
+  head(o: V3): V3 { return this.body.headAt ? this.body.headAt(o) : o.set(this.pos.x, this.pos.y + this.h, this.pos.z); }
+  /** Bends a course round whatever is in the way. */
+  private steer(ang: number, dt: number) { this.chk -= dt; if (this.chk < 0) { this.chk = 0.16; const L = this.r + 0.5 + this.v * 0.28, ok = (b: number) => this.free(this.pos.x + Math.sin(b) * L, this.pos.z + Math.cos(b) * L); this.dodge = 0; if (!ok(ang)) for (const b of [0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3]) if (ok(ang + b)) { this.dodge = b; break; } } return ang + this.dodge; }
+  choose(d: number): Blow | null { const l = (this.boss ? this.k.bossBlows : this.k.blows).filter((b) => d >= b.near * 0.9 && (b.id !== 'howl' || G.foes.hunt <= 0)); if (!l.length) return null; let t = 0; const w = l.map((b) => (b.odds ?? 1) * (d <= b.far ? 1 : 0.35) * (b === this.blow ? 0.6 : 1)); for (const q of w) t += q; let r = this.rnd() * t; for (const [i, q] of w.entries()) if ((r -= q) <= 0) return l[i]; return l[0]; }
+  /** Its turn: picks something and gets on with it. */
+  turn() { const d = this.dist(), b = this.choose(d); if (!b) return false; this.blow = b; if (d <= b.far * 0.95 && d >= b.near) this.ready(); else this.set('close'); return true; }
+  private ready() { const g = settings.foes === 'gentle' ? 1.35 : 1; this.set('wind', this.blow.wind * g + (this.blow.blink ? 0.42 : 0)); this.landed = this.glint = false; emit('foe', this.k.id, this.blow.blink ? 'vanish' : 'wind', this.pos, this.s, this); if (this.blow.blink) this.smoke(); }
+  private launch(d: number) { const b = this.blow; this.set('strike', b.go); this.u.uWarn.value.w = 0.9; this.landed = false; this.dashD = b.dash ? (b.id === 'dash' ? b.dash : clamp(d - this.nose - (b.id === 'poke' || b.id === 'bonk' || b.id === 'slam' ? b.reach * 0.72 : 0.22), b.leap ? 0.6 : 0, b.dash)) : 0; emit('foe', this.k.id, 'strike', this.pos, this.s, this); if (b.leap || (b.dash ?? 0) > 3) this.dust(6, 1.2); }
+  /** Up in smoke here, out of it over there, which is to say behind you. */
+  private behind() { const P = G.player, c = P.yaw + Math.PI; this.smoke(); for (const q of [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.6]) { const x = P.pos.x + Math.sin(c + q) * 1.75, z = P.pos.z + Math.cos(c + q) * 1.75; if (this.free(x, z)) { this.pos.set(x, ground(x, z), z); break; } } this.vx = this.vz = 0; this.yaw = this.aimYaw = Math.atan2(P.pos.x - this.pos.x, P.pos.z - this.pos.z); this.body.place(this.pos, this.yaw); this.smoke(); emit('foe', this.k.id, 'appear', this.pos, this.s, this); }
+  smoke(n = 9) { G.fx.burst(n, { x: this.pos.x, y: this.pos.y + this.h * 0.5, z: this.pos.z, size: 0.22, grow: 0.75, life: 0.5, hex: this.k.dust, a: 0.8, vy: 0.45, drag: 2.6 }, 0.4 * this.s, 1.5); }
+  dust(n: number, sp: number) { const h = this.k.dust; G.fx.burst(n, { x: this.pos.x, y: this.pos.y + 0.12, z: this.pos.z, size: 0.22, grow: 0.8, life: 0.6, hex: h, a: 0.7, vy: 0.5, drag: 2.6 }, 0.3 * this.s, sp); }
+  /** Is anybody in front of it? */
+  private reach(b: Blow) { const P = G.player, t = this.toward(); if (t.d > b.reach + this.nose || Math.abs(t.a) > b.arc + (t.d < this.r + 0.5 ? 0.9 : 0) || P.pos.y - this.pos.y > b.top || this.pos.y - P.pos.y > 1.6) return; const r = G.brolly.meet({ foe: this, x: this.pos.x, z: this.pos.z, hurt: b.hurt ?? 1, push: b.push ?? 4 }); if (r === 'miss') return; this.landed = true; if (r === 'parry') this.parried(); else if (r === 'block') { this.vx *= -0.3; this.vz *= -0.3; } }
+  /** Turned aside at the last moment, and very much surprised by it. */
+  parried() { const P = G.player.pos, a = Math.atan2(this.pos.x - P.x, this.pos.z - P.z), p = this.boss ? 3 : 4.5; this.poise = 0; this.y = 0; this.side = this.rnd.sign(); this.set('stun', this.boss ? 2.1 : 2.6); this.vx = Math.sin(a) * p; this.vz = Math.cos(a) * p; this.flash = 1; emit('foe', this.k.id, 'stun', this.pos, this.s, this); }
+  /** Somebody has hit it with an umbrella. */
+  struck(h: Hit): 'hit' | 'clang' | 'none' {
+    if (!this.solid) return 'none'; const P = G.player.pos, front = Math.abs(wrapPi(Math.atan2(P.x - this.pos.x, P.z - this.pos.z) - this.yaw)) < 1.15, open = this.st === 'stun', shut = this.st === 'circle' || this.st === 'close' || this.st === 'notice' || this.st === 'home'; G.foes.rouse(this.pack, this);
+    if (this.k.guard && front && shut && h.kind === 'light') { this.kick = 1; this.vx += h.dx * 1.2; this.vz += h.dz * 1.2; emit('foe', this.k.id, 'clang', this.pos, this.s, this); return 'clang'; }
+    this.hp -= h.dmg * (open && h.kind !== 'riposte' ? 1.35 : 1); this.poise -= h.dmg; this.flash = 1; this.kick = 1; this.side = Math.sign(Math.sin(this.yaw) * h.dz - Math.cos(this.yaw) * h.dx) || 1; this.gone = 0; const busy = this.st === 'wind' || this.st === 'strike', over = this.hp <= 0; emit('foe', this.k.id, over ? 'beaten' : 'hurt', this.pos, this.s, this);
+    if (this.boss && !over && !open) { // leaders shrug things off until they have had enough
+      if (this.poise > 0 && this.st !== 'air' && this.st !== 'down') { this.vx += h.dx * h.push * 0.22; this.vz += h.dz * h.push * 0.22; if (!busy && h.kind !== 'light') this.set('hurt', 0.26); return 'hit'; } this.poise = 6;
+    }
+    const w = this.boss ? 0.5 : this.k.heavy ? 0.55 : 1; this.vx = h.dx * h.push * w; this.vz = h.dz * h.push * w; let lift = h.lift ?? 0; if (over && !this.k.heavy) lift = Math.max(lift, 5.4); if (this.st === 'air' && !this.k.heavy) lift = Math.max(lift, h.kind === 'plunge' ? 0 : 4.1);
+    if (this.k.heavy && !over && (lift > 3 || h.kind === 'pop' || h.kind === 'plunge' || h.kind === 'bash')) { this.set('stun', h.daze ?? 1.7); return 'hit'; }
+    if (h.daze) { this.y = 0; this.set('stun', h.daze); return 'hit'; }
+    if (h.kind === 'plunge' && this.st === 'air') { this.vy = -13; this.hopped = 0; return 'hit'; }
+    if (lift > 0 && !this.k.heavy && (!this.boss || over || lift > 5)) { this.vy = lift * (this.boss ? 0.72 : 1); this.y = Math.max(this.y, 0.05); if (this.st !== 'air') { this.hopped = 0; this.set('air'); } } else if (this.st !== 'air' && this.st !== 'down') { this.y = 0; this.set('hurt', open ? 0.5 : h.kind === 'light' ? 0.36 : 0.52); }
+    return 'hit';
+  }
+  /** Has had enough. */
+  private leave() { this.set('away', 9); this.away = 0; this.y = 0; emit('foe', this.k.id, 'leave', this.pos, this.s, this); if (this.k.exit === 'smoke') { this.smoke(20); } G.foes.lost(this); }
+  private leaving(dt: number, a: number, go: (ang: number, sp: number) => number): [number, number, number | null] {
+    const t = this.t; switch (this.k.exit) {
+      case 'run': { if (t > 1.7) this.gone = smooth(1.7, 2.5, t); if (t > 1.68 && !this.folded) { this.folded = true; this.smoke(9); } if (t > 2.55) this.set('gone'); const b = go(a + Math.PI + 0.3 * Math.sin(this.clock * 3), this.k.run * (0.7 + 0.45 * smooth(0, 0.6, t))); return [Math.sin(b) * this.k.run, Math.cos(b) * this.k.run, b]; }
+      case 'fold': if (t > 0.42 && !this.folded) { this.folded = true; this.dust(8, 1.2); emit('foe', this.k.id, 'fold', this.pos, this.s, this); } if (t > 1.5 && t % 2.4 < dt) { const p = this.pos; G.fx.add({ x: p.x, y: p.y + 0.5 * this.s, z: p.z, vy: 0.35, size: 0.09, grow: 0.05, life: 1.6, kind: 0, hex: '#ffffff', a: 0.7, wind: 0.6 }); } return [0, 0, null];
+      case 'smoke': this.gone = smooth(0.25, 0.75, t); if (t > 0.3 && !this.folded) { this.folded = true; this.smoke(18); } if (t > 0.9) this.set('gone'); return [0, 0, null];
+      case 'dig': this.away = smooth(0.35, 1.5, t) * 1.25 * this.s; if (G.fx.rand() < dt * 34 && t > 0.3) { const p = this.pos, b = G.fx.rand() * TAU, r = this.r * 0.9; G.fx.add({ x: p.x + Math.cos(b) * r, y: p.y + 0.1, z: p.z + Math.sin(b) * r, vx: Math.cos(b) * 1.1, vz: Math.sin(b) * 1.1, vy: 1.5, g: 5, size: 0.17, grow: 0.3, life: 0.6, hex: this.k.dust, a: 0.85 }); } if (t > 1.55) this.set('gone'); return [0, 0, null];
+    }
+  }
+  // ---------------------------------------------------------------- special effects of the more elaborate attacks
+  shock(R: number) { const p = this.pos, f = this.k.id === 'crab' ? 1.1 : 0.85; G.foes.ring(p.x + Math.sin(this.aimYaw) * f * this.s, p.z + Math.cos(this.aimYaw) * f * this.s, R, this); }
+  gale() { const s = Math.sin(this.yaw), c = Math.cos(this.yaw), p = this.pos; emit('foe', this.k.id, 'gale', p, this.s, this); for (let i = 0; i < 26; i++) { const r = G.fx.rand, sp = 5 + 4 * G.fx.rand(), a = (G.fx.rand() - 0.5) * 1.3, x = Math.sin(this.yaw + a), z = Math.cos(this.yaw + a); void r; G.fx.add({ x: p.x + s * 0.6, y: p.y + 0.5 + G.fx.rand() * 1.4, z: p.z + c * 0.6, vx: x * sp, vz: z * sp, vy: 0.5, size: i % 3 ? 0.3 : 0.09, grow: i % 3 ? 1.1 : 0, life: 0.8, kind: i % 3 ? 0 : 4, hex: i % 3 ? '#ffffff' : '#fbf7ee', a: i % 3 ? 0.4 : 1, drag: 1.6 }); } }
+  blowBubbles(n: number) { const b = this.body, o = b.nozzle.getWorldPosition(V()) as V3, t = this.eye.clone().setY(this.eye.y - 0.35).sub(o), base = Math.atan2(t.x, t.z), up = clamp(t.y / Math.max(1, Math.hypot(t.x, t.z)), -0.5, 0.5); this.kick = 1; for (let i = 0; i < n; i++) { const a = base + (i - (n - 1) / 2) * 0.34; G.foes.bubble(o, V(Math.sin(a), up, Math.cos(a)), this); } emit('foe', this.k.id, 'bubble', this.pos, this.s, this); }
+}
+
+/** A large, slow, insulting soap bubble. */
+interface Bubble { m: THREE.Mesh; p: V3; v: V3; r: number; t: number; from: Foe; mine: boolean; live: boolean; wob: number; /** Had its chance, and only drifts on. */ past?: boolean }
+interface Ring { x: number; z: number; y: number; r: number; R: number; from: Foe; hit: boolean }
+const film = () => new THREE.ShaderMaterial({ uniforms: { ...U }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: COMMON + 'varying vec3 vW, vN, vL; void main(){ vL = position; vec3 p = position * (1. + .05 * sin(uTime * 7. + position.y * 5.) + .04 * sin(uTime * 9.3 + position.x * 6.)); vec4 w = modelMatrix * vec4(p, 1.); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: COMMON + FOG + `varying vec3 vW, vN, vL; void main(){ if (uClip > -900.) discard; vec3 V = normalize(cameraPosition - vW), N = normalize(vN); float f = 1. - abs(dot(N, V)), a = uTime * .8 + vL.y * 3. + f * 5.; vec3 h = .62 + .38 * cos(a + vec3(0., 2.1, 4.2)); float rim = smoothstep(.45, 1., f), hl = smoothstep(.955, .97, dot(N, normalize(V + uSunDir * .9 + vec3(0., .5, 0.)))); float lo = smoothstep(.965, .975, dot(N, normalize(V - uSunDir * .6 - vec3(0., .5, 0.)))); vec3 c = mix(vec3(.75, .95, 1.), h, .7) * (rim * 1.05 + .10) * uDay + (hl + lo * .5) * 1.3; float al = clamp(rim * .8 + .10 + hl, 0., 1.); gl_FragColor = vec4(fogged(c, vW) * smoothstep(0., .02, al), al * .75); }` });
+
+/** Everybody with a grievance, and whose turn it is. */
+export class Foes {
+  packs: Pack[][] = []; all: Foe[] = []; /** Somebody is close enough to matter. */ near = false; /** … or close enough to be hit without warning. */ close = false; /** Somebody has taken offence. */ busy = 0; fair = false; hunt = 0; private beat = 0; private unfair = 0; private bubbles: Bubble[] = []; private rings: Ring[] = []; private r = rng(9091); private film = film(); private sphere = new THREE.SphereGeometry(1, 28, 18); private quietT = 0; private folk: { x: number; z: number }[] = []; private acc = 0;
+  *build(): Generator<void> {
+    for (let e = 0; e < 6; e++) { const k = KINDS[BY_ERA[e]], list: Pack[] = []; let mould: any, first: any; for (const [n, [x, z, m, boss]] of PACKS[e].entries()) { const p: Pack = { era: e, n, x, z, foes: [], awake: false, beaten: false, far: 0, boss: !!boss, calm: 0 }; for (let i = 0; i < m + (boss ? 1 : 0); i++) { const B = !!boss && i === 0, f = new Foe(k, B, e * 31 + n * 7 + i + 1, p, B ? first : mould); if (B) first ??= f.body; else mould ??= f.body; G.cast.put(e, f.body.root, f.s); p.foes.push(f); this.all.push(f); yield; } list.push(p); } this.packs.push(list); }
+    for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(this.sphere, this.film); m.visible = false; m.frustumCulled = false; m.renderOrder = 82; G.r.show(m, { late: true }); G.r.scene.add(m); this.bubbles.push({ m, p: V(), v: V(), r: 0.3, t: 0, from: null, mine: false, live: false, wob: 0 }); }
+    on('arrive', () => this.muster()); on('talk', () => (this.quietT = 1.5));
+  }
+  get here(): Foe[] { return this.packs[G.era]?.flatMap((p) => p.foes) ?? []; }
+  /** Everyone of this age back at home. */
+  muster(e = G.era) { for (const p of this.packs[e]) { p.awake = p.beaten = false; p.calm = 0; p.far = 0; for (const f of p.foes) f.settle(); } for (const b of this.bubbles) this.drop(b); this.rings.length = 0; this.busy = 0; this.near = this.close = false; this.hunt = 0; this.beat = 1; this.unfair = 0; }
+  /** Nobody makes trouble round the machine, or in front of people. */
+  haven(x: number, z: number, more = 0) { if (Math.hypot(x, z) < 8.5 + more) return true; for (const q of this.folk) if (Math.hypot(x - q.x, z - q.z) < 5.5 + more) return true; return false; }
+  private judge() { const P = G.player; return settings.foes !== 'off' && G.mode === 'play' && !G.talk.active && !G.scene.on && !G.ending.on && !G.travel.open && !G.travel.moving && !P.frozen && !P.goal && !blockedBy.size && !G.brolly.out && FAIR.has(P.state) && !this.haven(P.pos.x, P.pos.z); }
+  rouse(p: Pack, by?: Foe) { if (p.awake || p.beaten) return; p.awake = true; p.far = 0; let i = 0; for (const f of p.foes) if (!f.out && !f.keen && f.st !== 'notice') { f.set('notice', f === by ? 0.45 : 0.75 + i * 0.12); i++; } const f = by ?? p.foes[0]; emit('foe', f.k.id, 'notice', f.pos, f.s, f); emit('scuffle', true, p); this.beat = Math.max(this.beat, 1.1); }
+  rally(f: Foe) { this.hunt = 5; for (const o of f.pack.foes) if (o !== f && o.st === 'circle') o.cool = 0; }
+  lost(f: Foe) { const p = f.pack; save.stats.seenOff = (save.stats.seenOff ?? 0) + 1; touch(); emit('seenoff', f); if (!p.beaten && p.foes.every((o) => o.out)) { p.beaten = true; p.awake = false; save.stats.scuffles = (save.stats.scuffles ?? 0) + 1; emit('scuffle', false, p, true, f); } }
+  /** Which way to edge round so as not to stand in somebody's lap: -1, 0 or 1. */
+  elbow(f: Foe, from: number) { let s = 0, m = 0.95; const P = G.player.pos; for (const o of f.pack.foes) { if (o === f || !o.keen) continue; const b = wrapPi(Math.atan2(o.pos.x - P.x, o.pos.z - P.z) - from); if (Math.abs(b) < m) { m = Math.abs(b); s = b > 0 ? -1 : 1; if (!b) s = f.boss ? 1 : -1; } } return s; }
+  /** The middle of the trouble. */
+  centre(): { x: number; z: number } | null { let x = 0, z = 0, n = 0; for (const f of this.here) if (f.keen || f.st === 'notice') { x += f.pos.x; z += f.pos.z; n++; } return n ? { x: x / n, z: z / n } : null; }
+  inView(f: Foe) { const c = G.r.camera, x = f.pos.x - c.position.x, z = f.pos.z - c.position.z, e = c.matrixWorld.elements, l = Math.hypot(x, z) || 1; return (x * -e[8] + z * -e[10]) / l > 0.62; }
+  ring(x: number, z: number, R: number, from: Foe) { const y = ground(x, z); this.rings.push({ x, z, y, r: 0.4, R, from, hit: false }); G.fx.add({ x, y: y + 0.16, z, size: 0.4, grow: 7.4, life: (R - 0.2) / 7.4, kind: 7, hex: from.k.id === 'crab' ? '#ffb37a' : '#b9a4ff', a: 1, wind: 0, drag: 0 }); G.fx.burst(14, { x, y: y + 0.15, z, size: 0.3, grow: 1, life: 0.7, hex: from.k.dust, a: 0.8, vy: 1.6, g: 3 }, 0.5, 3); if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, 0.5); emit('foe', from.k.id, 'slam', from.pos, from.s, from); }
+  bubble(o: V3, d: V3, from: Foe) { const b = this.bubbles.find((q) => !q.live); if (!b) return; b.live = true; b.p.copy(o); b.v.copy(d).multiplyScalar(4.2); b.r = 0.05; b.t = 0; b.from = from; b.mine = b.past = false; b.m.visible = true; }
+  private drop(b: Bubble, pop = false) { if (pop && b.live) { G.fx.burst(9, { x: b.p.x, y: b.p.y, z: b.p.z, size: 0.045, life: 0.5, kind: 3, hex: '#dff8ff', a: 0.9, g: 6 }, 0.25, 2.6); G.fx.add({ x: b.p.x, y: b.p.y, z: b.p.z, size: 0.25, grow: 2.2, life: 0.22, kind: 6, hex: '#bff4ff', a: 0.9, wind: 0 }); emit('foe', 'tidier', 'pop', b.p, 1); } b.live = false; b.m.visible = false; }
+  /** Bubbles in reach of a swing: sent back where they came from. */
+  bat(hit: (p: V3, r: number) => boolean) { let n = 0; for (const b of this.bubbles) if (b.live && !b.mine && b.r > 0.12 && hit(b.p, b.r)) { this.back(b); n++; } return n; }
+  back(b: Bubble) { b.mine = true; b.t = 0; const t = b.from.solid ? b.from.pos.clone().setY(b.from.pos.y + b.from.h * 0.75) : b.p.clone().addScaledVector(b.v, -4); b.v.copy(t).sub(b.p).normalize().multiplyScalar(13); emit('foe', 'tidier', 'return', b.p, 1); }
+
+  update(dt: number) {
+    const P = G.player, e = G.era; if (G.travel.moving) { this.near = this.close = false; this.busy = 0; for (const f of this.all) if (f.st === 'gone') f.body.root.visible = false; for (const b of this.bubbles) if (b.live) this.drop(b); this.rings.length = 0; return; }
+    this.folk = (Object.values(G.cast.people) as Npc[]).filter((n) => n.era === e).map((n) => n.pos); this.fair = this.judge(); this.unfair = this.fair ? 0 : this.unfair + dt; this.quietT = Math.max(0, this.quietT - dt); this.hunt -= dt; let busy = 0, near = false; const list = this.here;
+    for (const p of this.packs[e]) {
+      if (p.beaten) continue; p.calm -= dt; let m = 1e9; for (const f of p.foes) if (!f.out) m = Math.min(m, f.dist()); const home = Math.hypot(P.pos.x - p.x, P.pos.z - p.z);
+      if (!p.awake) { if (this.fair && m < 11 && p.calm < 0 && this.quietT <= 0) { const f = p.foes.filter((q) => !q.out).sort((a, b) => a.dist() - b.dist())[0]; if (f && Math.abs(P.pos.y - f.pos.y) < 4.5) this.rouse(p, f); } }
+      else { p.far = m > 17 || home > 30 || this.unfair > 1.6 || Math.abs(P.pos.y - G.terrain.h(P.pos.x, P.pos.z)) > 2.6 && !P.airborne ? p.far + dt : 0; if (p.far > (this.unfair > 1.6 ? 0.1 : 2)) { p.awake = false; p.calm = 4; for (const f of p.foes) if (!f.out && f.st !== 'stun' && f.st !== 'air' && f.st !== 'down') f.set('home'); emit('scuffle', false, p, false); } }
+    }
+    for (const f of list) {
+      if (f.st === 'gone') { f.body.root.visible = false; continue; } const d = f.dist(); if (!f.pack.awake && f.keen && f.t > 0.3 && f.st === 'circle') f.set('home'); if (d > 100) { f.body.root.visible = false; continue; } if (d > 52 && !f.keen && (++this.acc & 3)) { continue; } f.update(d > 52 && !f.keen ? dt * 4 : dt); if (!f.out && d < 14) near = true; if (f.keen || f.st === 'notice') busy++;
+    }
+    this.elbows(list, dt); this.busy = busy; this.near = settings.foes !== 'off' && (near || busy > 0); this.close = this.near && (busy > 0 || list.some((f) => f.solid && f.dist() < 4)); this.direct(dt, list); this.float(dt); this.roll(dt);
+  }
+  /** Decides who may go next, so that it is never a mob. */
+  private direct(dt: number, list: Foe[]) {
+    this.beat -= dt; if (!this.fair || this.beat > 0 || G.brolly.shaken) return; const gentle = settings.foes === 'gentle', at = list.filter((f) => f.st === 'close' || f.st === 'wind' || f.st === 'strike').length; if (at >= (gentle ? 1 : this.hunt > 0 ? 3 : 2)) return;
+    let best: Foe | null = null, bs = -1e9; for (const f of list) { if (f.st !== 'circle' || f.cool > 0 || f.t < 0.35 || !f.pack.awake) continue; const s = this.r() + (this.inView(f) ? 0.9 : 0) + (f.boss ? 0.3 : 0) - f.dist() * 0.06; if (s > bs) { bs = s; best = f; } } if (best && best.turn()) this.beat = this.r.range(0.75, 1.35) * (gentle ? 1.8 : at ? 1.3 : 1) * (G.brolly.combo > 2 ? 1.25 : 1);
+  }
+  /** Nobody stands inside anybody else. */
+  private elbows(list: Foe[], dt: number) {
+    const P = G.player, L = list.filter((f) => f.solid && f.y < 0.8); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 1e-3, m = (a.r + b.r) * 1.05; if (d < m) { const k = ((m - d) / d) * 0.5 * Math.min(1, dt * 12); a.pos.x -= dx * k; a.pos.z -= dz * k; b.pos.x += dx * k; b.pos.z += dz * k; } }
+    if (P.airborne && P.state !== 'swing') return; let px = 0, pz = 0; for (const f of L) {
+      if (f.k.exit === 'fold' && f.st === 'away') continue; const dx = P.pos.x - f.pos.x, dz = P.pos.z - f.pos.z, d = Math.hypot(dx, dz) || 1e-3, c = Math.max(0, (dx * Math.sin(f.yaw) + dz * Math.cos(f.yaw)) / d), m = lerp(f.r + 0.28, f.nose + 0.24, c * c); if (d >= m || P.pos.y - f.pos.y > f.h * 0.8) continue;
+      const k = (m - d) / d, w = f.k.heavy || f.boss ? 0.5 : 0.15, q = Math.min(1, dt * 14); px += dx * k * w * q; pz += dz * k * w * q; if (f.st !== 'strike' || f.landed) { f.pos.x -= dx * k * (1 - w) * q; f.pos.z -= dz * k * (1 - w) * q; }
+    }
+    const l = Math.hypot(px, pz), m = 1.5 * dt; if (l > 0 && (P.state === 'ground' || P.state === 'swing')) { const k = l > m ? m / l : 1; P.pos.x += px * k; P.pos.z += pz * k; } // people are only ever nudged, not shoved across the grass
+  }
+  private float(dt: number) {
+    const P = G.player; for (const b of this.bubbles) {
+      if (!b.live) continue; b.t += dt; b.r = damp(b.r, b.mine ? 0.3 : 0.36, 7, dt); const chest = V(P.pos.x, P.pos.y + 1.1, P.pos.z);
+      if (b.mine) { if (b.from.solid && b.p.distanceTo(V(b.from.pos.x, b.from.pos.y + b.from.h * 0.7, b.from.pos.z)) < b.r + b.from.r + 0.35) { const l = Math.hypot(b.v.x, b.v.z) || 1; b.from.struck({ dmg: 1.5, dx: b.v.x / l, dz: b.v.z / l, push: 4, kind: 'suds', daze: 2.2 }); emit('suds', b.from); this.drop(b, true); continue; } if (b.t > 1.6) { this.drop(b, true); continue; } }
+      else { const to = chest.clone().sub(b.p), d = to.length(); if (b.t < 2.4 && !b.past) { const s = b.v.length(); b.v.addScaledVector(to.divideScalar(d || 1), dt * 5).setLength(s); } b.v.multiplyScalar(Math.exp(-0.16 * dt)); if (d < b.r + 0.42 && this.fair && !b.past) { /* what counts is where it comes from, not which side of the umbrella it brushes */ const l = Math.hypot(b.v.x, b.v.z) || 1, r = G.brolly.meet({ foe: b.from, x: P.pos.x - (b.v.x / l) * 1.2, z: P.pos.z - (b.v.z / l) * 1.2, hurt: 1, push: 2.5, soap: true }); if (r === 'parry') { this.back(b); continue; } if (r !== 'miss' || G.brolly.guarding) { this.drop(b, true); continue; } b.past = true; } if (b.t > 5 || b.p.y < G.terrain.h(b.p.x, b.p.z) + 0.1) { this.drop(b, true); continue; } }
+      b.p.addScaledVector(b.v, dt); if (!b.mine) b.p.y += Math.sin(b.t * 4 + b.from.clock) * 0.12 * dt; b.m.position.copy(b.p); b.m.scale.setScalar(b.r);
+    }
+  }
+  private roll(dt: number) { const P = G.player; for (let i = this.rings.length - 1; i >= 0; i--) { const q = this.rings[i], was = q.r; q.r += 7.4 * dt; const d = Math.hypot(P.pos.x - q.x, P.pos.z - q.z); if (!q.hit && d > was - 0.35 && d < q.r + 0.35 && Math.abs(P.pos.y - ground(P.pos.x, P.pos.z)) < 0.42 && this.fair) { q.hit = true; G.brolly.meet({ foe: q.from, x: q.x, z: q.z, hurt: 1, push: 4.5, ring: true }); } if (q.r > q.R) this.rings.splice(i, 1); } }
+}

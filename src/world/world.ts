@@ -1,0 +1,64 @@
+import * as THREE from 'three';
+import { emit, G } from '../core/g';
+import { clamp, col, damp, deg, lerp, smooth } from '../core/math';
+import { U } from '../render/uniforms';
+import { flag } from '../core/state';
+import { ERAS, type Era } from './eras';
+import { EraWorld } from './eraworld';
+import { buildGiants } from './era0';
+import { buildWinter } from './era1';
+import { buildHome } from './era2';
+import { buildCity } from './era3';
+import { buildGarden } from './era4';
+import { buildShore } from './era5';
+
+const COLORS: [string, keyof Era][] = [['uSunCol', 'sun'], ['uShade', 'shade'], ['uSky', 'sky'], ['uFog', 'fog'], ['uGlow', 'glow'], ['uGrassA', 'grassA'], ['uGrassB', 'grassB'], ['uDirt', 'dirt'], ['uSand', 'sand'], ['uRock', 'rock'], ['uTip', 'tip'], ['uSpecial', 'special'], ['uCloudA', 'cloudA'], ['uCloudB', 'cloudB']];
+const PATHW = [1.5, 1.6, 1.9, 2.3, 1.7, 0];
+type Builder = (W: EraWorld) => Generator<void>;
+
+/** Which parts of the world exist, given what has been done. Shared by all six ages. */
+const WHEN: Record<string, () => boolean> = {
+  hand: () => !!flag('hand'), beacon: () => !!flag('beacon'), unlit: () => !flag('beacon'), ice: () => !flag('melted'), melted: () => !!flag('melted') && !G.iceFalling, ash: () => !!flag('beacon'), noash: () => !flag('beacon'),
+  planted: () => !!flag('planted'), unplanted: () => !flag('planted'), open: () => !!flag('buried'), closed: () => !flag('buried'), light: () => flag('lantern') === 'placed', thimble: () => flag('thimble') === 'given', lost: () => flag('thimble') == null, hole: () => !flag('buried'), recipe: () => flag('tin') === 'recipe', drawing: () => flag('tin') === 'drawing', letter: () => flag('tin') === 'letter',
+};
+/** The valley at every moment at once. `apply(s)` puts one point of time on stage; between two ages both are half there. */
+export class World {
+  eras: EraWorld[] = []; builders: Builder[] = [buildGiants, buildWinter, buildHome, buildCity, buildGarden, buildShore]; sunSpin = 0; private lampK = 1; private era = -1; moving = false;
+  /** Builds all six ages a little at a time, so that the title screen can draw meanwhile. */
+  *build(): Generator<number> {
+    for (let i = 0; i < 6; i++) {
+      const W = (this.eras[i] = new EraWorld(i, PATHW[i])); G.r.scene.add(W.group); let k = 0; Object.assign(W.when, WHEN);
+      for (const _ of this.builders[i](W)) { void _; yield (i + 1 - 0.94 ** ++k) / 6; }
+      W.finish(); yield (i + 1) / 6;
+    }
+    G.eras = this.eras; G.r.onStatic = (begin: boolean) => { for (const e of this.eras) if (e.group.visible) e.forest.cull(G.r.camera, begin, G.r.q.name === 'low' ? 0.55 : 1); };
+  }
+  setEra(i: number) { G.s = i; G.era = i; const W = this.eras[i]; G.cols = W.cols; G.lifts = W.lifts; G.iceY = ERAS[i].ice ? 0 : null; this.sunSpin = 0; this.apply(i); W.refresh(); if (this.era !== i) { this.era = i; emit('era', i); } }
+  apply(s: number) {
+    G.s = s; const i = clamp(Math.floor(s), 0, 4), t = clamp(s - i), a = ERAS[i], b = ERAS[i + 1], n = (k: keyof Era) => lerp(a[k] as number, b[k] as number, t), u: any = U;
+    for (const [k, h] of COLORS) u[k].value.copy(col(a[h] as string)).lerp(col(b[h] as string), t);
+    const br = n('bright'); U.uSunCol.value.multiplyScalar(br); U.uShade.value.multiplyScalar(0.6 + 0.4 * br);
+    const w = G.r.water.mat.uniforms; w.uWaterA.value.copy(col(a.waterA)).lerp(col(b.waterA), t); w.uWaterB.value.copy(col(a.waterB)).lerp(col(b.waterB), t);
+    U.uFogD.value = n('fogD'); U.uWater.value = n('water'); U.uIce.value = smooth(0.35, 0.9, n('ice')); U.uSnow.value = n('snow'); U.uGrassAmt.value = n('grass'); U.uCloud.value = n('cloud'); U.uStars.value = n('stars'); U.uSunSize.value = n('sunSize'); U.uRidge.value = lerp(0.3, 1, n('shoreRidge')); U.uRim.value = n('rim'); U.uWind.value.z = n('wind');
+    U.uRing.value.set(clamp(1 - Math.abs(s - 3)), clamp(1 - Math.abs(s - 4))); U.uPave.value = clamp(1 - Math.abs(s - 3) * 1.4);
+    U.uMaskA.value = this.eras[i].mask.tex; U.uMaskB.value = this.eras[i + 1].mask.tex; U.uMix.value = smooth(0.2, 0.8, t);
+    // the sun keeps its place in each age; in between it runs round the sky
+    const az = deg(n('az')), el = deg(n('el')), D = U.uSunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+    if (this.sunSpin) D.applyAxisAngle(new THREE.Vector3(D.z, 0, -D.x).normalize(), -this.sunSpin);
+    U.uDay.value = lerp(0.2, 1, smooth(-0.14, 0.12, D.y));
+    this.eras.forEach((e, k) => { const g = smooth(0.56, 0.05, Math.abs(s - k)); e.grow.value = g; e.group.visible = g > 0.002; if (g < 1 || e.group.userData.full !== (g === 1)) for (const p of e.props) p.scale.setScalar(Math.max(0.001, g) * p.userData.s); e.group.userData.full = g === 1; });
+  }
+  update(dt: number) {
+    const R = G.r, moving = Math.abs(G.s - Math.round(G.s)) > 0.001 || this.sunSpin !== 0; if (this.moving && !moving) R.staticDirty = true; this.moving = moving;
+    U.uShK.value.x = moving ? damp(U.uShK.value.x, 0, 7, dt) * (U.uShK.value.x < 0.02 ? 0 : 1) : Math.max(0.02, damp(U.uShK.value.x, 1, 4, dt));
+    for (const e of this.eras) if (e.group.visible) { const near = e.i === G.era; for (const f of e.ticks) f(dt, near); }
+    this.lamps(dt);
+  }
+  /** The four nearest lights reach the shader. */
+  private lamps(dt: number) {
+    const p = G.player.pos, list: { x: number; y: number; z: number; k: number; d: number }[] = [...(G.lights ?? [])].map((l: any) => ({ ...l, d: Math.hypot(l.x - p.x, l.z - p.z) }));
+    for (const e of this.eras) if (e.group.visible) for (const l of e.lamps) if (!l.on || l.on()) { const d = Math.hypot(l.x - p.x, l.z - p.z); if (d < 46) list.push({ x: l.x, y: l.y, z: l.z, k: l.k * e.grow.value * smooth(46, 34, d), d }); }
+    list.sort((a, b) => a.d - b.d); U.uLamps.value.forEach((v, i) => { const l = list[i]; if (!l) v.w = 0; else v.set(l.x, l.y, l.z, l.k * (0.92 + 0.08 * Math.sin(G.time * 11 + l.x * 3) * Math.sin(G.time * 7.3 + l.z))); }); void this.lampK; void dt;
+  }
+  cull() { for (const e of this.eras) if (e.group.visible) e.cull(G.r.camera, G.r.q.grass); }
+}
