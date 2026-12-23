@@ -17,6 +17,8 @@ import { AT, type XZ } from '../world/layout';
 import { pushOut, type Col } from '../world/colliders';
 import { model } from '../world/eraworld';
 import { makePeople } from './people';
+import { Ptero } from '../actors/ptero';
+import { PTERO } from './flight';
 import type { CrabRec } from './mounts';
 
 type V3 = THREE.Vector3; const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -25,6 +27,8 @@ interface Placed { root: THREE.Object3D; s: number; era: number }
 export const GATE: XZ = [AT.pen[0] + Math.sin(0.483) * 5.4, AT.pen[1] + Math.cos(0.483) * 5.4];
 export const HERD: XZ = [AT.herd[0], AT.herd[1]];
 /** Where the horse, the elephant and the old stag wait, and which way they face. */
+/** Where the great pterosaurs sit when nobody is flying them: by the lake, on the High Rock, on the hill in the east. */
+export const ROOSTS: [number, number, number][] = [[10, 20, 2.6], [-31.7, -84, 0.6], [85.5, -2, -1.9]];
 export const DENS: Record<'horse' | 'elephant' | 'stag', [number, number, number]> = { horse: [-12.5, 0.5, 0.35], elephant: [3.5, -15.5, -0.9], stag: [15.5, -9, -1.1] };
 const face = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.atan2(b.x - a.x, b.z - a.z);
 
@@ -32,7 +36,7 @@ const face = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.
 export class Cast {
   people: Record<string, Npc>; sheep: Beast[] = []; deer: Beast[] = []; longs: Beast[] = []; trikes: Beast[] = []; mammoths: Beast[] = []; calf: Beast; dog: Beast; cat: Beast; crabs: CrabRec[] = [];
   /** The three that wait by the way for company. */ horse: Beast; elephant: Beast; stag: Beast; /** Where whoever can be ridden belongs. */ private dens = new Map<Beast | CrabRec, { x: number; z: number; yaw: number }>();
-  flocks: Record<number, Flock> = {}; pteros: Flock; private all: Placed[] = []; private r = rng(4242); /** The stick is in the air, on the ground, or in the dog's mouth. */ stick: { m: THREE.Group; p: V3; v: V3; st: 'none' | 'air' | 'down' | 'mouth' } ; wrenStick = false; fetched = 0; private purr = 0; matriarch: Beast; /** Taken over by a ride. */ busy = new Set<Beast | CrabRec>();
+  flocks: Record<number, Flock> = {}; pteros: Flock; /** The three that will carry somebody, and where they roost. */ wings: { b: Ptero; x: number; z: number; yaw: number }[] = []; private all: Placed[] = []; private r = rng(4242); /** The stick is in the air, on the ground, or in the dog's mouth. */ stick: { m: THREE.Group; p: V3; v: V3; st: 'none' | 'air' | 'down' | 'mouth' } ; wrenStick = false; fetched = 0; private purr = 0; matriarch: Beast; /** Taken over by a ride. */ busy = new Set<Beast | CrabRec>();
   private put(era: number, root: THREE.Object3D, s = 1, reflect = true, shadow = true) { G.r.show(root, shadow ? { shadow: 'dynamic', reflect } : { reflect }); G.eras[era].group.add(root); root.visible = false; this.all.push({ root, s, era }); }
   private beast(era: number, b: Beast) { this.put(era, b.q.root, b.s); if (b.cols.length) G.eras[era].actors.push({ cols: b.cols }); b.q.onStep = (i, v, p) => emit('hoof', b.d.id, v, p, b.s); return b; }
 
@@ -50,6 +54,7 @@ export class Cast {
     for (const [e, k, D, s, o] of [[2, 'horse', HORSE, 1, { walk: 1.5, run: 7, turn: 2.6, r: 0.5, solid: 0.42 }], [3, 'elephant', ELEPHANT, 0.9, { walk: 1, run: 3.4, turn: 0.9, r: 1.05, solid: 0.8 }], [4, 'stag', STAG, 1.42, { walk: 1.3, run: 8, turn: 2.6, r: 0.42, solid: 0.34 }]] as const) { const [x, z, y] = DENS[k], b = this.beast(e, B(e, D, s, x, z, y, o)); this[k] = b; this.dens.set(b, { x, z, yaw: y }); yield; }
     for (const b of [...this.trikes, ...this.mammoths]) this.dens.set(b, { x: b.pos.x, z: b.pos.z, yaw: b.yaw });
     for (const [i, [x, z, s]] of ([[9, 14, 1.25], [-14, 20, 1.6], [24, -8, 1.1], [-26, -14, 1.9], [40, 22, 1.35], [-3, 37, 2.7]] as const).entries()) { const c = ofAge(5, () => new Crab(s, i + 1, ['#a8483a', '#8d4a52', '#b8644a', '#96506a', '#a8583c', '#7d3f4c'][i])), pos = V(x, G.terrain.h(x, z), z), yaw = r() * TAU; c.place(pos, yaw); this.put(5, c.root, s); const cols: Col[] = [{ t: 'c', x, z, y0: pos.y - 0.5, y1: pos.y + s * 0.9, r: s * 0.6, noStand: true, noCam: s < 2, tag: 'crab' }], k: CrabRec = { c, pos, yaw, dir: 1, t: r.range(1, 5), v: 0, s, cols }; G.eras[5].actors.push({ cols }); if (s > 2) this.dens.set(k, { x, z, yaw }); this.crabs.push(k); } yield;
+    for (const [i, [x, z, yaw]] of ROOSTS.entries()) { const b = ofAge(0, () => new Ptero(PTERO.s, i + 1)); this.put(0, b.root, PTERO.s); G.eras[0].actors.push({ cols: b.cols }); this.wings.push({ b, x, z, yaw }); yield; }
     const flock = (era: number, f: Flock) => { this.flocks[era] = f; for (const b of f.birds) this.put(era, b.root, b.s, era !== 5, false); };
     flock(0, new Flock(7, 'ptero', 0.3, '#fff', '#fff', 20, 40)); this.pteros = new Flock(3, 'ptero', 1.15, '#fff', '#fff', 40, 34); for (const b of this.pteros.birds) this.put(0, b.root, b.s, true, true); yield;
     flock(1, new Flock(7, 'bird', 1.0, '#fdfbf6', '#8b93a6', 17, 44)); yield; flock(2, new Flock(7, 'bird', 0.95, '#fbf8f0', '#5c6872', 18, 46)); yield; flock(3, new Flock(7, 'bird', 0.95, '#f4f7f4', '#3f7f8a', 21, 48)); yield; flock(4, new Flock(7, 'bird', 1.0, '#f6d9a4', '#b86a4a', 17, 42)); yield; flock(5, new Flock(7, 'bird', 0.8, '#e6c6c0', '#a08296', 13, 36)); yield;

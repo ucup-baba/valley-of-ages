@@ -24,11 +24,12 @@ Tiap zaman juga punya penghuni yang suka cari gara-gara, lengkap dengan pemimpin
 
 ### Menunggang
 
-Di setiap zaman ada satu hewan besar yang mau ditunggangi. Dekati pelan-pelan, lalu tekan tombol aksi. Tiap hewan punya jurus sendiri, dan lawan yang diseruduk biasanya memilih pulang.
+Di setiap zaman ada hewan besar yang mau ditunggangi. Dekati pelan-pelan, lalu tekan tombol aksi. Tiap hewan punya jurus sendiri, dan lawan yang diseruduk biasanya memilih pulang.
 
 | Zaman | Hewan | Jurusnya |
 |---|---|---|
 | Raksasa | Triceratops | menyeruduk |
+| Raksasa | Pterosaurus | terbang, menukik, dan mengepakkan angin badai |
 | Musim Dingin | Mammoth | meniup belalai, lalu menghentak |
 | Rumah | Biscuit, si kuda | berdiri di kaki belakang, lalu menghantam turun |
 | Kota | Marigold, si gajah | menyemburkan air |
@@ -36,6 +37,10 @@ Di setiap zaman ada satu hewan besar yang mau ditunggangi. Dekati pelan-pelan, l
 | Pantai | Kepiting raksasa | menghantamkan capit |
 
 ![Enam hewan tunggangan](docs/gambar/tunggangan.jpg)
+
+**Terbang.** Pterosaurus raksasa bertengger di tepi jalan dekat danau, di Batu Tinggi, dan di bukit timur. Ia melewati pohon dan tebing dengan sendirinya, jadi arahkan saja. Tekan aksi untuk mendarat, atau terjun dengan payung. Kalau ditinggal, ia terbang pulang.
+
+**Si leher panjang.** Sauropoda (yang paling terkenal bernama *Brachiosaurus*) juga mau mengangkut penumpang, tapi ia yang menentukan arah: ia berjalan pelan ke tempat tinggi, lalu menurunkan penumpangnya di sana.
 
 ### Di dalam air
 
@@ -70,6 +75,8 @@ Payung yang dibalik jadi perahu, lengkap dengan dayungnya. Bagian dalamnya kerin
 **Jurus payung.** Ayun berkali-kali untuk rangkaian tebas, balik, tusuk, letup. Lompat setelah pukulan kena akan melempar lawan ke udara. Tangkisan yang dibuka tepat saat serangan datang membuat lawan goyah. Merryn punya lima cangkir ketenangan. Kalau habis, ia hanya duduk sebentar untuk minum teh, karena tidak ada layar "game over". Perkelahian bisa dibuat pelan atau dimatikan di pengaturan.
 
 **Di atas hewan,** Shift membuatnya berlari, Spasi melompat, dan tombol ayun mengeluarkan jurusnya.
+
+**Di atas pterosaurus,** Spasi untuk lepas landas dan naik, Shift untuk menukik, E untuk mendarat, X untuk terjun dengan payung.
 
 **Kalau dibiarkan diam,** Merryn mencari kesibukan sendiri, begitu juga tokoh lainnya. Tekan tombol apa saja dan ia langsung siap.
 
@@ -140,6 +147,8 @@ Penguji di `tools/` berjalan selama `npm run dev` menyala. Yang paling sering di
 | `node tools/hands.mjs` | keyboard, mouse, sentuh, dan gamepad |
 | `node tools/blows.mjs` | setiap serangan lawan bisa ditangkis atau dihindari |
 | `node tools/rides.mjs` | keenam hewan: naik, jalan, lompat, jurus, turun |
+| `node tools/fly.mjs` | pterosaurus: lepas landas, terbang ke segala arah tanpa menembus apa pun, mendarat, pulang sendiri |
+| `node tools/ride.mjs` | si leher panjang mengantar ke tiga tempat tinggi |
 | `node tools/boat.mjs` | perahu payung menepi dengan benar dari segala arah |
 | `node tools/dry.mjs` | tidak ada air di dalam perahu payung, juga saat oleng |
 | `node tools/pools.mjs` | semua penghuni air bisa ditemui |

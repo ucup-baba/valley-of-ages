@@ -85,6 +85,15 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 - Penunggang ditempelkan ke punggungnya, dan kakinya mengikuti lebar badan. Kepiting berjalan miring, jadi penunggangnya ikut menghadap samping.
 - Tiap hewan punya satu jurus yang mendorong lawan. Lawan yang dikejar akhirnya lelah, dan yang sudah kalah dibiarkan pergi.
 - Induk sauropoda tetap punya perjalanannya sendiri ke menara batu, sesuai spesifikasi.
+- Ketiga sauropoda bisa dinaiki sebagai penumpang saja (`game/ride.ts`). Jalannya dicari di atas peta lembah (`game/route.ts`, A* yang dicicil per bingkai), tujuannya selalu tempat tinggi: sarang di menara batu, Batu Tinggi, atau bukit kincir. Setelah itu mereka pulang sendiri.
+- Badan hewan besar terdiri dari deretan silinder pendek yang mengikuti tulangnya (`actors/flesh.ts`), dari kepala sampai ekor. Yang berdiri di punggung sauropoda ikut terbawa jalan.
+
+### Terbang
+
+- Pterosaurus (`actors/ptero.ts`) berdiri di atas empat kaki, dan selaput sayapnya dihitung ulang tiap bingkai di antara tulang jari dan pinggulnya. Rentangnya sekitar sebelas meter.
+- `game/flight.ts` mengendalikan apa pun yang bersayap, juga saat tidak ada penumpangnya. Belok butuh waktu dan badannya miring, menukik menabung kecepatan, kecepatan bisa ditukar jadi ketinggian, dan udara hangat mengangkatnya.
+- Supaya tidak pernah menembus pohon, tiap zaman punya peta ketinggian (`world/roof.ts`): puncak pohon, atap, dan batu, dilebarkan selebar sayap. Yang terbang melihat 2,6 detik ke depan di peta itu.
+- Tempat mendarat dicari sendiri: rata, kering, dan tidak ada pohon di atasnya. Yang ditinggal penumpangnya terbang pulang ke tempat bertenggernya.
 
 ### Isi air
 

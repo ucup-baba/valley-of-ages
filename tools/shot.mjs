@@ -1,4 +1,5 @@
 // Screenshot helper: node tools/shot.mjs out.png "js to run in the page" [w h] [waitMs]
+// SITE=http://localhost:5210 sends this and every test to another copy of the page.
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -15,7 +16,7 @@ export async function open({ w = 1280, h = 720, url = 'http://localhost:5199/?de
   page.on('pageerror', (e) => errors.push('[pageerror] ' + (e.stack || e.message)));
   page.on('requestfailed', (r) => errors.push('[requestfailed] ' + r.url()));
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`[${r.status()}] ${r.url()}`); });
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  await page.goto(url.replace('http://localhost:5199', process.env.SITE || 'http://localhost:5199'), { waitUntil: 'domcontentloaded', timeout: 20000 });
   /** Waits for the game, but gives up at once if the page has thrown. */
   const ready = async (ms = 20000) => {
     const t = Date.now();

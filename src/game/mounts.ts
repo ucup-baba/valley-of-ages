@@ -50,12 +50,13 @@ export class Mounts {
   /** Forwards, and up. */ v = 0; vy = 0; air = false; private vel = V(); private yaw = 0; private dir = 1; /** The side the crab was last going towards. */ private going = 1; private lead = 0; private airT = 0; private top = 0; private jolt = 0; private jv = 0;
   /** The blow under way, seconds in, and seconds until the next. */ private blow = -1; private rest = 0; private hit = new Set<Foe>(); private bumped = new Map<Foe, number>(); private puffT = 0; private safeT = 0; private quiet = 0;
   private inv = new THREE.Matrix4(); private mat = new THREE.Matrix4(); private lines: Reins | null = null;
-  /** Somebody is up. */ get on() { return this.st !== 'free'; } get riding() { return this.st === 'ride'; }
-  /** How much of a gallop it is, 0 to 1. */ get rush() { return this.def && this.riding ? smooth(this.def.walk, this.def.run, Math.abs(this.v)) : 0; }
+  /** Somebody is up, here or in the air. */ get on() { return this.st !== 'free' || !!G.flight?.on; } /** Up on something with feet. */ get busy() { return this.st !== 'free'; } get riding() { return this.st === 'ride' || !!G.flight?.riding; }
+  /** How far away it is wise to be from whatever is being ridden. */ get dread() { return this.st === 'ride' ? (this.def!.big ? 8.5 : 6.5) : G.flight?.riding ? 8 : 0; }
+  /** How much of a gallop it is, 0 to 1. */ get rush() { return this.def && this.st === 'ride' ? smooth(this.def.walk, this.def.run, Math.abs(this.v)) : G.flight?.rush ?? 0; }
 
   init() {
     const P = () => G.player, inp0 = () => Math.hypot(inp.x, inp.y) < 0.1; let near: Back | null = null;
-    for (const d of MOUNTS) act({ id: `up-${d.id}`, era: d.era, r: d.reach, rank: -0.4, label: d.label, at: (o) => { near = this.nearest(d); return near ? o.copy(near.pos).setY(near.pos.y + Math.min(1.7, this.height(near) * 0.62)) : o.set(0, -99, 0); }, when: () => this.st === 'free' && !G.ride.on && !G.foes?.busy && !G.cast.busy.has(this.nearest(d)), run: () => this.mount(d, near ?? this.nearest(d)!) });
+    for (const d of MOUNTS) act({ id: `up-${d.id}`, era: d.era, r: d.reach, rank: -0.4, label: d.label, at: (o) => { near = this.nearest(d); return near ? o.copy(near.pos).setY(near.pos.y + Math.min(1.7, this.height(near) * 0.62)) : o.set(0, -99, 0); }, when: () => !this.on && !G.ride.on && !G.foes?.busy && !G.cast.busy.has(this.nearest(d)), run: () => this.mount(d, near ?? this.nearest(d)!) });
     act({ id: 'down', era: null, r: 9, up: 9, in: ['ride'], label: tx('Get down', 'Turun'), at: (o) => o.copy(P().pos).setY(P().pos.y + 1.15), when: () => this.st === 'ride' && this.t > 1.4 && !this.air && this.blow < 0 && Math.abs(this.v) < 0.7 && inp0(), run: () => this.dismount() });
     on('arrive', () => this.reset());
   }
@@ -198,15 +199,15 @@ export class Mounts {
   }
   /** Everybody ahead of it, once each. */
   private cone(b: Back, reach: number, arc: number, w: Omit<Win, 'from' | 'to' | 'reach' | 'arc'>) { const h = this.yaw; for (const f of (G.foes?.here ?? []) as Foe[]) { if (!f.solid || f.hp <= 0 || this.hit.has(f)) continue; const dx = f.pos.x - b.pos.x, dz = f.pos.z - b.pos.z, l = Math.hypot(dx, dz); if (l - f.r > reach + this.def!.nose || Math.abs(f.pos.y - b.pos.y) > 2.4 || Math.abs(wrapPi(Math.atan2(dx, dz) - h)) > arc + Math.atan2(f.r, Math.max(l, 0.4))) continue; this.hit.add(f); this.land1(f, w, reach, arc); } }
-  private shock(at: V3, R: number, w: Omit<Win, 'from' | 'to' | 'reach' | 'arc'>) { for (const f of (G.foes?.here ?? []) as Foe[]) if (f.solid && f.hp > 0 && Math.hypot(f.pos.x - at.x, f.pos.z - at.z) - f.r < R && Math.abs(f.pos.y - at.y) < 2) this.land1(f, w, R, 4); }
+  shock(at: V3, R: number, w: Omit<Win, 'from' | 'to' | 'reach' | 'arc'>) { for (const f of (G.foes?.here ?? []) as Foe[]) if (f.solid && f.hp > 0 && Math.hypot(f.pos.x - at.x, f.pos.z - at.z) - f.r < R && Math.abs(f.pos.y - at.y) < 2) this.land1(f, w, R, 4); }
   private land1(f: Foe, w: Omit<Win, 'from' | 'to' | 'reach' | 'arc'>, reach: number, arc: number) { G.brolly.connect(G.player, f, { from: 0, to: 0, reach, arc, ...w }); }
   /** At a run, people get out of the way. Those who do not are helped. */
   private bowl(dt: number, d: MountDef, b: Back, fx: number, fz: number) {
     for (const [f, t] of this.bumped) { if (t < dt) this.bumped.delete(f); else this.bumped.set(f, t - dt); } if (Math.abs(this.v) < 4.2) return;
     for (const f of (G.foes?.here ?? []) as Foe[]) { if (!f.solid || f.hp <= 0 || this.bumped.has(f)) continue; const dx = f.pos.x - b.pos.x - fx * d.nose * 0.6, dz = f.pos.z - b.pos.z - fz * d.nose * 0.6; if (Math.hypot(dx, dz) > d.r + f.r + 0.35 || Math.abs(f.pos.y - b.pos.y) > 1.8 || dx * fx + dz * fz < -0.4) continue; this.bumped.set(f, 1.1); this.land1(f, { dmg: d.big ? 2 : 1.2, push: Math.abs(this.v) * 0.85, lift: 4.4, kind: 'heavy', stop: 0.04 }, 3, 4); this.v *= 0.86; }
   }
-  private ring(p: V3, R: number, hex: string) { G.fx.add({ x: p.x, y: p.y + 0.09, z: p.z, size: 0.5, grow: R * 2.6, life: 0.42, kind: 7, hex, a: 0.9, wind: 0, drag: 0 }); }
-  private shake(k: number) { if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, k); inp.buzz(k, 120); }
+  ring(p: V3, R: number, hex: string) { G.fx.add({ x: p.x, y: p.y + 0.09, z: p.z, size: 0.5, grow: R * 2.6, life: 0.42, kind: 7, hex, a: 0.9, wind: 0, drag: 0 }); }
+  shake(k: number) { if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, k); inp.buzz(k, 120); }
   private dust(p: { x: number; y: number; z: number }, n: number, sp: number) { const y = groundAt(p.x, p.z, p.y + 0.6).y; if (G.iceY == null && y < U.uWater.value) return; G.fx.burst(n, { x: p.x, y: y + 0.12, z: p.z, size: 0.17, grow: 0.8, life: 0.5, hex: DUST[G.era], a: 0.5, vy: 0.45, drag: 2.8 }, this.def?.big ? 0.9 : 0.45, sp); }
   private sparkle(b: Back, n: number) { const F = G.fx, k = n < 1 ? (F.rand() < n ? 1 : 0) : n; for (let i = 0; i < k; i++) F.add({ x: b.pos.x + (F.rand() - 0.5) * 1.6, y: b.pos.y + 0.3 + F.rand() * 1.8, z: b.pos.z + (F.rand() - 0.5) * 1.6, vx: (F.rand() - 0.5) * 1.6, vy: 0.3 + F.rand(), vz: (F.rand() - 0.5) * 1.6, size: 0.07 + 0.08 * F.rand(), life: 0.8 + F.rand() * 0.7, kind: i % 3 ? 2 : 4, hex: i % 2 ? '#ffe79a' : '#ffd0a0', a: 0.95, g: -0.2, drag: 1.2 }); }
 }

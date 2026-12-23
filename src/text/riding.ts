@@ -7,6 +7,13 @@ export const RIDING = {
   toggle: tx('once: rather faster', 'sekali tekan: jauh lebih cepat'),
   leap: tx('over it, whatever it is', 'lompati saja, apa pun itu'),
   off: tx('stand still first: get down', 'berhenti dulu: turun'),
+  // with wings
+  sky: tx('Sitting on somebody with wings', 'Duduk di atas yang punya sayap'),
+  up: tx('once: off we go. Hold: higher', 'sekali tekan: terbang. Tahan: makin tinggi'),
+  dive: tx('hold: wings in, and down', 'tahan: lipat sayap, lalu menukik'),
+  divetoggle: tx('once: wings in, and down', 'sekali tekan: lipat sayap, lalu menukik'),
+  land: tx('land. On the ground: get down', 'mendarat. Sudah di tanah: turun'),
+  hop: tx('over the side, with the umbrella', 'terjun dengan payung'),
 };
 /** Everybody has something they are good at. */
 export const TRICKS: Record<string, Tx> = {
@@ -16,5 +23,6 @@ export const TRICKS: Record<string, Tx> = {
   elephant: tx('a trunk full of fountain', 'semburkan air dari belalai'),
   stag: tx('toss the antlers, and mind the light', 'ayunkan tanduknya, awas silau'),
   crab: tx('bring the big claw down', 'hantamkan capit besarnya'),
+  ptero: tx('one great clap of the wings', 'satu kepakan sayap sekuat badai'),
 };
-export const BACKS = (n: number) => tx(`Broad backs, ${n} of 6`, `Punggung lebar, ${n} dari 6`);
+export const BACKS = (n: number) => tx(`Broad backs, ${n} of 7`, `Punggung lebar, ${n} dari 7`);

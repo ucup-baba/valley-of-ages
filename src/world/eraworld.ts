@@ -24,6 +24,7 @@ export class EraWorld {
   /** Things with a life of their own; run every frame while this age is on stage. */ ticks: ((dt: number, near: boolean) => void)[] = [];
   /** Named sub-worlds that exist only when the story says so. */ when: Record<string, () => boolean> = {};
   /** Circles kept free of random planting. */ keep: [number, number, number][] = [];
+  /** Treetops, for whoever flies: place, radius, height. */ crowns: [number, number, number, number][] = [];
   lifts: any[] = []; zips: any[] = []; actors: any[] = []; lamps: { x: number; y: number; z: number; k: number; on?: () => boolean }[] = []; built = false;
   private cells = new Map<string, Cell>(); private meshes: { m: THREE.Mesh; v: string; tuft: boolean; x: number; z: number }[] = [];
   constructor(public i: number, pathWidth: number) {
@@ -42,10 +43,10 @@ export class EraWorld {
   green(k = this.r()) { const e = ERAS[this.i]; return mixHex(e.leafA, e.leafB, k); }
   tree(name: string, x: number, z: number, s = 1, solid = true) {
     const y = this.h(x, z), sp = SPECIES[name]; this.forest.add(name, x, y - 0.15, z, s, this.r() * TAU, col('#ffffff').clone().multiplyScalar(this.r.range(0.86, 1.1)), this.r); if (solid) this.cols.add({ t: 'c', x, z, y0: y - 1, y1: y + sp.h * s * 0.6, r: Math.max(0.22, sp.trunk * s * 1.15), noStand: true, noCam: sp.trunk * s < 0.35 });
-    this.mask.disc(x, z, sp.r * s * 0.95, 3, 0.55, 0.8); this.keep.push([x, z, 1.3 * s]);
+    if (sp.h * s > 1.5) this.crowns.push([x, z, sp.r * s, y + sp.h * s]); this.mask.disc(x, z, sp.r * s * 0.95, 3, 0.55, 0.8); this.keep.push([x, z, 1.3 * s]);
   }
   /** A tree somewhere other than the ground: roof gardens, floating pots. */
-  treeAt(name: string, x: number, y: number, z: number, s = 1) { this.forest.add(name, x, y, z, s, this.r() * TAU, col('#ffffff').clone().multiplyScalar(this.r.range(0.9, 1.08)), this.r); }
+  treeAt(name: string, x: number, y: number, z: number, s = 1) { this.crowns.push([x, z, SPECIES[name].r * s, y + SPECIES[name].h * s]); this.forest.add(name, x, y, z, s, this.r() * TAU, col('#ffffff').clone().multiplyScalar(this.r.range(0.9, 1.08)), this.r); }
   /** Seeded random planting that respects paths, water, slopes and everything already placed. */
   scatter(o: ScatterOpt, fn: (x: number, z: number, y: number, i: number) => void, seed = 0) {
     const r = rng(seed * 91 + this.i * 1013 + 7), [cx, cz, R] = o.area ?? [0, 0, 112]; let made = 0; const done: [number, number][] = [], v = new THREE.Vector3();
