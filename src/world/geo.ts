@@ -94,24 +94,24 @@ export class Geo {
 
   /** The general curved surface: a grid of points from f(u, v), smooth normals, optional seam. */
   surf(nu: number, nv: number, f: (u: number, v: number) => V, o: SurfOpt = {}): this {
-    const b = this.S, s = b.n, W = nu + 1, N: V[] = []; this.hue = this.r() * 40;
+    const b = this.S, s = b.n, W = nu + 1, n = W * (nv + 1), N = new Float64Array(n * 3); this.hue = this.r() * 40;
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const u = i / nu, w = j / nv, p = f(u, w); o.color?.(u, w);
-      const tu = u * (o.us ?? 1), tw = w * (o.vs ?? 1), id = this.put(b, p.x, p.y, p.z, o.swap ? tw : tu, o.swap ? tu : tw, o.ao ? o.ao(u, w) : 1); o.weight?.(u, w, id); N.push(v());
+      const tu = u * (o.us ?? 1), tw = w * (o.vs ?? 1), id = this.put(b, p.x, p.y, p.z, o.swap ? tw : tu, o.swap ? tu : tw, o.ao ? o.ao(u, w) : 1); o.weight?.(u, w, id);
     }
-    const face = (a: number, c: number, d: number) => {
-      const A = this.wpos(b, s + a), n = this.wpos(b, s + c).sub(A).cross(this.wpos(b, s + d).sub(A)); if (o.flip) n.negate();
-      if (n.lengthSq() < 1e-14) return;
-      N[a].add(n); N[c].add(n); N[d].add(n); if (o.flip) b.tri(s + a, s + d, s + c); else b.tri(s + a, s + c, s + d);
+    const P = b.pos, flip = !!o.flip, face = (a: number, c: number, d: number) => {
+      const i = (s + a) * 3, j = (s + c) * 3, k = (s + d) * 3, ax = P[i], ay = P[i + 1], az = P[i + 2], ux = P[j] - ax, uy = P[j + 1] - ay, uz = P[j + 2] - az, vx = P[k] - ax, vy = P[k + 1] - ay, vz = P[k + 2] - az;
+      let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; if (flip) { x = -x; y = -y; z = -z; }
+      if (x * x + y * y + z * z < 1e-14) return;
+      a *= 3; c *= 3; d *= 3; N[a] += x; N[a + 1] += y; N[a + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z; N[d] += x; N[d + 1] += y; N[d + 2] += z; if (flip) b.tri(i / 3, k / 3, j / 3); else b.tri(i / 3, j / 3, k / 3);
     };
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * W + i; face(a, a + W, a + 1); face(a + 1, a + W, a + W + 1); }
-    if (o.close) for (let j = 0; j <= nv; j++) { const a = j * W, c = a + nu; N[a].add(N[c]); N[c].copy(N[a]); }
+    if (o.close) for (let j = 0; j <= nv; j++) { const a = j * W * 3, c = a + nu * 3; for (let q = 0; q < 3; q++) N[c + q] = N[a + q] += N[c + q]; }
     for (const j of [0, nv]) { // poles: every copy of a collapsed row shares one normal
       const a = j * W; if (this.wpos(b, s + a).distanceToSquared(this.wpos(b, s + a + (nu >> 1))) > 1e-8) continue;
-      const sum = v(); for (let i = 0; i <= nu; i++) sum.add(N[a + i]); for (let i = 0; i <= nu; i++) N[a + i].copy(sum);
+      for (let q = 0; q < 3; q++) { let sum = 0; for (let i = 0; i <= nu; i++) sum += N[(a + i) * 3 + q]; for (let i = 0; i <= nu; i++) N[(a + i) * 3 + q] = sum; }
     }
-    if (o.nrm) for (let k = 0; k < N.length; k++) N[k].copy(o.nrm((k % W) / nu, ((k / W) | 0) / nv)).transformDirection(this.m);
-    for (let k = 0; k < N.length; k++) this.nrm(b, s + k, N[k].lengthSq() ? N[k].normalize() : v(0, 1, 0));
+    const t = v(); for (let k = 0; k < n; k++) { if (o.nrm) t.copy(o.nrm((k % W) / nu, ((k / W) | 0) / nv)).transformDirection(this.m); else t.set(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]); this.nrm(b, s + k, t.lengthSq() ? t.normalize() : t.set(0, 1, 0)); }
     return this;
   }
   /** Flat polygon (convex or not) from world-agnostic local points, counter-clockwise when seen from the front. */

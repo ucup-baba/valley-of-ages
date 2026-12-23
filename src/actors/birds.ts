@@ -8,12 +8,14 @@ import { Rig } from './rig';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const E = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 export type Wing = 'bird' | 'ptero';
+/** Shapes already made, by kind and colours: a flock wears one between them. */
+const MADE = new Map<string, Rig>();
 /** Something with two wings of two parts each. Span about 1 for a bird, 5 for a pterosaur. */
 export class Flyer {
   rig: Rig; root: THREE.Group; pos = V(); vel = V(0, 0, 1); yaw = 0; roll = 0; pitch = 0; flap = 0; glide = 0; private t: number; perched = 0;
   constructor(public kind: Wing, public s = 1, seed = 1, hex = '#f7f3ea', tip = '#4a5560') {
-    this.t = seed * 1.7; const P = kind === 'ptero', n = (this.rig = new Rig({ body: [0, 0, 0], head: [0, 0.03, P ? 0.42 : 0.16], tail: [0, 0, P ? -0.35 : -0.15], aL: [0.05, 0.03, 0], bL: [P ? 0.62 : 0.3, 0.03, 0], aR: [-0.05, 0.03, 0], bR: [P ? -0.62 : -0.3, 0.03, 0] })), g = n.geo, B = n.id;
-    if (!P) {
+    this.t = seed * 1.7; const P = kind === 'ptero', n = (this.rig = new Rig({ body: [0, 0, 0], head: [0, 0.03, P ? 0.42 : 0.16], tail: [0, 0, P ? -0.35 : -0.15], aL: [0.05, 0.03, 0], bL: [P ? 0.62 : 0.3, 0.03, 0], aR: [-0.05, 0.03, 0], bR: [P ? -0.62 : -0.3, 0.03, 0] })), g = n.geo, B = n.id, make = kind + hex + tip, like = MADE.get(make);
+    if (like) { /* nothing to draw */ } else if (!P) {
       g.bone(B.body).set('fur', hex).surf(12, 12, (u, v) => { const a = u * TAU, z = lerp(-0.2, 0.17, v), r = 0.062 * Math.sin(Math.PI * clamp(v * 0.93 + 0.05)) ** 0.7; return V(Math.cos(a) * r, Math.sin(a) * r * 0.95, z); }, { close: true, flip: true, swap: true, us: 0.6, vs: 0.6 });
       g.bone(B.head).at(0, 0.03, 0.16, () => { g.ball(0.042, 0.042, 0.05, 10); g.set('bone', '#e2a13c').at(0, -0.004, 0.044, () => g.surf(7, 3, (u, v) => { const a = u * TAU, q = 0.014 * (1 - v); return V(Math.cos(a) * q, Math.sin(a) * q * 0.8 - v * v * 0.008, v * 0.05); }, { close: true, flip: true })); g.set('ceramic', '#1b1613'); for (const s of [1, -1]) g.at(s * 0.032, 0.012, 0.022, () => g.ball(0.006, 0.0075, 0.0075, 6)); });
       g.bone(B.tail).set('fur', tip); for (const f of [false, true]) g.surf(6, 2, (u, v) => V((u - 0.5) * lerp(0.03, 0.15, v), f ? -0.002 : 0.002, -0.15 - v * (0.15 - 0.035 * Math.abs(u - 0.5) * 2)), { flip: !f, swap: true, us: 0.5, vs: 0.4 });
@@ -24,7 +26,7 @@ export class Flyer {
       g.bone(B.tail).set('scale', D).rod(V(0, 0, -0.35), V(0, -0.01, -0.75), 0.03, 0.008, 6); for (const s of [1, -1]) g.set('scale', A).rod(V(s * 0.06, -0.05, -0.34), V(s * 0.13, -0.08, -0.72), 0.03, 0.012, 6);
       for (const s of [1, -1]) { for (const f of [false, true]) g.surf(22, 6, (u, v) => { const x = lerp(0.04, 2.35, u ** 1.1), le = 0.16 * Math.sin(u * Math.PI * 0.75) - 0.32 * smooth(0.35, 1, u), ch = lerp(0.62, 0.02, smooth(0.0, 1, u) ** 0.8) * (1 - 0.13 * Math.sin(u * Math.PI * 3) ** 2); return V(s * x, 0.03 + (f ? -0.006 : 0.006) - 0.05 * Math.sin(v * Math.PI) * (1 - u), le - v * ch); }, { flip: (s > 0) === f, us: 5, vs: 1.4, color: (u, v) => { g.set('leather', mixHex(v < 0.12 ? A : M, D, 0.55 * smooth(0.75, 1, u) + 0.35 * smooth(0.7, 1, v))); const L = s > 0 ? 'L' : 'R', k = smooth(0.24, 0.32, u); g.bone(u < 0.03 ? B.body : B['a' + L], B['b' + L], k); } }); g.bone(B[s > 0 ? 'bL' : 'bR']).set('bone', '#e8d9b8').at(s * 0.64, 0.05, 0.2, () => g.lathe([[0.016, 0], [0, 0.07]], 5), 0, 1.2); }
     }
-    n.finish(heroPlain(), P); this.root = n.root; this.root.scale.setScalar(s);
+    n.finish(heroPlain(), P, like); if (!like) MADE.set(make, n); this.root = n.root; this.root.scale.setScalar(s);
   }
   /** Moves the wings and places the body; `eff` 0 glides, 1 beats hard. */
   update(dt: number, eff: number) {

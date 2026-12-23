@@ -96,6 +96,14 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 - Tombol apa pun menghentikannya seketika (paling lama 67 ms, diukur `tools/still.mjs stop`).
 - Di musim dingin hanya dipilih kebiasaan yang muat di antara dua hembusan angin.
 
+### Pemuatan
+
+- Seluruh lembah dibentuk di perangkat pemain, jadi lamanya ditentukan prosesor, bukan unduhan.
+- Hewan dan burung sejenis memakai satu bentuk bersama. Yang pertama dibentuk, sisanya meminjam (`MADE` di `actors/quad.ts` dan `actors/birds.ts`, `like` untuk lawan).
+- Shader dikirim ke kartu grafis sejak awal lewat `Renderer.prime`, supaya selesai selagi zaman berikutnya masih disusun.
+- Gambar zaman lain untuk adegan pembuka dan jurnal diambil sekali potret (`Renderer.plates`), lalu dibaca tanpa menghentikan halaman.
+- Pekerjaan dipotong kira-kira tiap 12 ms supaya gambar rancangan di halaman judul tetap bergerak.
+
 ### Pemasangan
 
 - `build.mjs` menaruh ikon, gambar sampul, `manifest.webmanifest`, dan `licenses.txt` di samping `index.html`. Halaman tetap bisa dibuka langsung dari berkas.

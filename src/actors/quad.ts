@@ -27,10 +27,10 @@ export const spl = (r: number[][], t: number): number[] => { const n = r.length 
 type Paint = (a: number, t: number, sin: number) => void;
 /** The trunk of the body: rows of [z, y, half width, height above, depth below] from rump to chest. */
 export function hull(K: Kit, rows: number[][], seg: number, nv: number, o: { paint?: Paint; bump?: (a: number, z: number) => number; us?: number; vs?: number; swap?: boolean } = {}) {
-  const { g, B, d } = K, H = d.len / 2;
-  g.surf(K.S(seg), K.S(nv), (u, v) => { const [z, y, rx, up, dn] = spl(rows, v), a = u * TAU, s = Math.sin(a), k = 1 + (o.bump?.(a, z) ?? 0); return V(Math.cos(a) * Math.max(0, rx) * k, y + s * Math.max(0, s > 0 ? up : dn) * k, z); }, {
+  const { g, B, d } = K, H = d.len / 2; let at = -1, row: number[] = null; const ring = (v: number) => (v === at ? row : (row = spl(rows, (at = v))));
+  g.surf(K.S(seg), K.S(nv), (u, v) => { const [z, y, rx, up, dn] = ring(v), a = u * TAU, s = Math.sin(a), k = 1 + (o.bump?.(a, z) ?? 0); return V(Math.cos(a) * Math.max(0, rx) * k, y + s * Math.max(0, s > 0 ? up : dn) * k, z); }, {
     close: true, flip: true, swap: o.swap, us: (o.us ?? 2) * (K.uv ?? 1), vs: (o.vs ?? d.len * 1.4) * (K.uv ?? 1), ao: (u) => lerp(0.62, 1, smooth(-0.9, 0.3, Math.sin(u * TAU))),
-    color: (u, v) => { const z = spl(rows, v)[0], a = u * TAU; if (z < 0) g.bone(B.hip, B.mid, smooth(-H, 0, z)); else g.bone(B.mid, B.sh, smooth(0, H, z)); o.paint?.(a, v, Math.sin(a)); },
+    color: (u, v) => { const z = ring(v)[0], a = u * TAU; if (z < 0) g.bone(B.hip, B.mid, smooth(-H, 0, z)); else g.bone(B.mid, B.sh, smooth(0, H, z)); o.paint?.(a, v, Math.sin(a)); },
   });
 }
 /** A tube along a chain of bones: necks run forwards, tails backwards, trunks down. */
@@ -59,6 +59,8 @@ const X = V(), Y = V(), Z = V(), MT = new THREE.Matrix4();
 const along = (dir: V3, right: V3): Q4 => { Z.copy(dir).normalize(); Y.crossVectors(Z, right); if (Y.lengthSq() < 1e-6) Y.set(0, 1, 0); Y.normalize(); X.crossVectors(Y, Z); return new THREE.Quaternion().setFromRotationMatrix(MT.makeBasis(X, Y, Z)); };
 const E = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 
+/** The first body made from each set of measurements. Its flock wears the same shape, so that six sheep cost no more to make than one. */
+const MADE = new WeakMap<QuadDef, Quad>();
 /** A four-legged animal: where its feet are, how its back carries, what its neck is doing. */
 export class Quad {
   rig: Rig; root: THREE.Group; feet: Foot[] = []; phase = 0; v = 0; yaw = 0; clock: number; head = new THREE.Object3D(); crown = new THREE.Object3D(); mouth = new THREE.Object3D();
@@ -71,8 +73,8 @@ export class Quad {
     for (let i = 0; i < d.neck.n; i++) names['n' + i] = [0, nb[0], nb[1] + i * d.neck.seg]; const hz = nb[1] + d.neck.n * d.neck.seg; names.head = [0, nb[0], hz]; if (d.jaw) names.jaw = [0, nb[0] + d.jaw[0], hz + d.jaw[1]]; if (d.ears) { names.eL = [d.ears[0], nb[0] + d.ears[1], hz + d.ears[2]]; names.eR = [-d.ears[0], nb[0] + d.ears[1], hz + d.ears[2]]; }
     for (let i = 0; i < d.tail.n; i++) names['t' + i] = [0, d.hip + d.tail.y, -d.len / 2 - d.tail.z - i * d.tail.seg]; if (d.trunk) for (let i = 0; i < d.trunk.n; i++) names['k' + i] = [0, nb[0] + d.trunk.y - i * d.trunk.seg, hz + d.trunk.z];
     for (const w of ['f', 'h'] as const) for (const sd of [1, -1]) { const q = d[w], [a, b, k] = q.l, S = w + (sd > 0 ? 'L' : 'R'), z = (w === 'f' ? 1 : -1) * (d.len / 2) + q.z; names[S + 0] = [sd * q.w, a + b + k, z]; names[S + 1] = [sd * q.w, b + k, z]; names[S + 2] = [sd * q.w, k, z]; this.feet.push({ p: V(), from: V(), to: V(), down: true, t: 1, off: 0, pitch: 0, x: sd * q.w * (d.heavy ? 1 : 0.92), z }); }
-    const r = (this.rig = new Rig(names)); this.feet.forEach((f, i) => (f.off = OFF.walk[i])); const like = skin?.like as Quad | undefined; r.geo.wob = 0; if (!like) d.build({ g: r.geo, B: r.id, d, S: (n) => n, hi: true }); r.finish(skin?.mat ?? heroPlain(), skin?.ink ?? true, like?.rig); this.root = r.root;
-    let low = like?.lo.geometry; if (!low) { const lg = new Geo(); lg.S = new Buf(false, true); d.build({ g: lg, B: r.id, d, S: (n) => Math.max(4, Math.round(n * 0.5)), hi: false }); low = lg.S.geometry(false); } this.lo = new THREE.SkinnedMesh(low, skin?.mat ?? heroPlain()); this.lo.bind(r.mesh.skeleton, new THREE.Matrix4()); this.lo.frustumCulled = false; this.lo.visible = false; r.root.add(this.lo);
+    const r = (this.rig = new Rig(names)); this.feet.forEach((f, i) => (f.off = OFF.walk[i])); const like = (skin?.like ?? MADE.get(d)) as Quad | undefined; if (!like) MADE.set(d, this); r.geo.wob = 0; if (!like) d.build({ g: r.geo, B: r.id, d, S: (n) => n, hi: true }); r.finish(skin?.mat ?? heroPlain(), skin?.ink ?? true, like?.rig); this.root = r.root;
+    let low = like?.lo.geometry; if (!low) { const lg = new Geo(); lg.S = new Buf(false, true); d.build({ g: lg, B: r.id, d, S: (n) => Math.max(4, Math.round(n * 0.5)), hi: false }); low = lg.S.geometry(false); } this.lo = new THREE.SkinnedMesh(low, skin?.mat ?? heroPlain()); this.lo.bind(r.mesh.skeleton, new THREE.Matrix4()); this.lo.frustumCulled = false; this.lo.boundingSphere = low.boundingSphere; this.lo.visible = false; r.root.add(this.lo);
     this.root.scale.setScalar(s); this.root.add(this.head, this.crown, this.mouth); this.set('stand', true);
   }
   set(p: NeckPose, now = false) { const [a, b, c] = this.d.pose[p]; this.goal.np = a; this.goal.nc = b; this.goal.hp = c; if (now) Object.assign(this.cur, this.goal); }

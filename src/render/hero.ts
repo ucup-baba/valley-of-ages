@@ -198,5 +198,5 @@ export function foeSkin(u: FoeU, face?: ScreenU) { return { mat: heroMaterial(fa
 export type Skin = ReturnType<typeof foeSkin> & { /** A body of the same make whose shape can be used again. */ like?: any };
 /** Gives a mesh its outline. The line follows the mesh: same shape, same bones. */
 export function outline(m: THREE.Mesh | THREE.SkinnedMesh, mat = inkMaterial()): THREE.Mesh {
-  const s = m as THREE.SkinnedMesh; let q: THREE.Mesh; if (s.isSkinnedMesh) { const k = new THREE.SkinnedMesh(m.geometry, mat); k.bind(s.skeleton, s.bindMatrix); q = k; } else q = new THREE.Mesh(m.geometry, mat); q.frustumCulled = m.frustumCulled; q.userData.ink = true; return q;
+  const s = m as THREE.SkinnedMesh; let q: THREE.Mesh; if (s.isSkinnedMesh) { const k = new THREE.SkinnedMesh(m.geometry, mat); k.bind(s.skeleton, s.bindMatrix); k.boundingSphere = s.boundingSphere; q = k; } else q = new THREE.Mesh(m.geometry, mat); q.frustumCulled = m.frustumCulled; q.userData.ink = true; return q;
 }

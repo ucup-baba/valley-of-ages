@@ -18,25 +18,25 @@ export function rng(seed: number): Rng {
   return f;
 }
 
-export function hash3(x: number, y: number, z = 0, s = 0): number {
-  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647) + Math.imul(s, 1274126177)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h = Math.imul(h ^ (h >>> 15), 2246822519);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+const KX = 374761393, KY = 668265263, KZ = 2147483647, KS = 1274126177;
+/** Stirs an integer into 0..1. */
+const stir = (h: number): number => { h = Math.imul(h ^ (h >>> 13), 1274126177); h = Math.imul(h ^ (h >>> 15), 2246822519); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export function hash3(x: number, y: number, z = 0, s = 0): number { return stir((Math.imul(x, KX) + Math.imul(y, KY) + Math.imul(z, KZ) + Math.imul(s, KS)) | 0); }
 const q = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
 /** Smooth value noise in -1..1. */
 export function noise2(x: number, y: number, s = 0): number {
   const ix = Math.floor(x), iy = Math.floor(y), u = q(x - ix), v = q(y - iy);
-  const a = hash3(ix, iy, 0, s), b = hash3(ix + 1, iy, 0, s), c = hash3(ix, iy + 1, 0, s), d = hash3(ix + 1, iy + 1, 0, s);
+  // neighbours differ by one constant, so each corner of the cell costs an addition instead of four products
+  const h = (Math.imul(ix, KX) + Math.imul(iy, KY) + Math.imul(s, KS)) | 0, a = stir(h), b = stir((h + KX) | 0), c = stir((h + KY) | 0), d = stir((h + KX + KY) | 0);
   return (a + (b - a) * u + (c + (d - c) * u - a - (b - a) * u) * v) * 2 - 1;
 }
 export function noise3(x: number, y: number, z: number, s = 0): number {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), u = q(x - ix), v = q(y - iy), w = q(z - iz);
-  const L = (a: number, b: number, t: number) => a + (b - a) * t;
-  const f = (k: number) => L(L(hash3(ix, iy, k, s), hash3(ix + 1, iy, k, s), u), L(hash3(ix, iy + 1, k, s), hash3(ix + 1, iy + 1, k, s), u), v);
-  return L(f(iz), f(iz + 1), w) * 2 - 1;
+  const h = (Math.imul(ix, KX) + Math.imul(iy, KY) + Math.imul(iz, KZ) + Math.imul(s, KS)) | 0, g = (h + KZ) | 0;
+  const a0 = stir(h), b0 = stir((h + KX) | 0), c0 = stir((h + KY) | 0), d0 = stir((h + KX + KY) | 0), a1 = stir(g), b1 = stir((g + KX) | 0), c1 = stir((g + KY) | 0), d1 = stir((g + KX + KY) | 0);
+  const p0 = a0 + (b0 - a0) * u, q0 = c0 + (d0 - c0) * u, p1 = a1 + (b1 - a1) * u, q1 = c1 + (d1 - c1) * u, n0 = p0 + (q0 - p0) * v, n1 = p1 + (q1 - p1) * v;
+  return (n0 + (n1 - n0) * w) * 2 - 1;
 }
 export function fbm2(x: number, y: number, oct = 4, s = 0): number {
   let a = 0.5, r = 0, n = 0;

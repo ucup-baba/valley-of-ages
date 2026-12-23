@@ -75,12 +75,12 @@ const DEV = new URLSearchParams(location.search).get('dev'), quick = DEV === '';
 const canvas = document.getElementById('view') as HTMLCanvasElement; if (!quick) loadSave(); G.save = save; applyPage();
 let title: Title = null, opening: Opening, journal: Journal, thumbs: Touch, pace: Pace, panel: Panel, sky: THREE.Object3D, motes: Motes, blueTo = 0, redraw = 2;
 /** Lets the page breathe while the valley is being put together. */
-let t0 = performance.now(); const breathe = () => new Promise<void>((r) => { let d = false; const f = () => { if (d) return; d = true; t0 = performance.now(); r(); }; requestAnimationFrame(f); setTimeout(f, 60); });
+const nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)); let t0 = performance.now(); const door = new MessageChannel(), breathe = () => new Promise<void>((r) => { door.port1.onmessage = () => { t0 = performance.now(); r(); }; door.port2.postMessage(0); });
 
 async function load() {
-  const at = async (p: number) => { title?.progress(p); if (!quick && performance.now() - t0 > 13) await breathe(); }; await at(0.02);
+  const at = async (p: number) => { title?.progress(p); if (quick || performance.now() - t0 < 12) return; if (G.r) G.r.prime(G.r.scene); await breathe(); }; await at(0.02);
   const R = (G.r = new Renderer(canvas)); pace = G.pace = new Pace(); R.resize(innerWidth, innerHeight, quick ? Math.min(devicePixelRatio, 1.5) : pace.dpr); await at(0.06);
-  U.uPaint.value = paintTexture(); await at(0.09); atlasUniform.value = plantAtlas(phone() ? 256 : 384); await at(0.14);
+  R.gl.initTexture((U.uPaint.value = paintTexture())); await at(0.09); R.gl.initTexture((atlasUniform.value = plantAtlas(phone() ? 256 : 384))); await at(0.14);
   const T = (G.terrain = new Terrain()); U.uHeight.value = T.heightTex; const tg = T.build(groundMaterial()); R.show(tg, { reflect: true, shadow: 'static' }); R.scene.add(tg); await at(0.18);
   sky = skyDome(); R.show(sky, { reflect: true }); R.scene.add(sky); const water = (R.water = new Water()); R.show(water.mesh, { late: true }); R.scene.add(water.mesh); if (!quick) pace.apply(); else R.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5));
   const grass = (G.grass = new Grass()); R.show(grass.group); R.scene.add(grass.group); const fx = (G.fx = new Particles()); motes = new Motes(); R.show(fx.mesh, { late: true }); R.show(motes.mesh, { late: true }); R.scene.add(fx.mesh, motes.mesh); await at(0.22);
@@ -93,11 +93,11 @@ async function load() {
     G.time += dt; inp.poll(dt); I.updateLater(dt); I.updateTurns(dt); I.updateActs(); talk.update(dt); brolly.update(dt); const [mine, theirs] = brolly.pace(dt); P.update(mine); trip.update(dt); fire.update(dt); scene.update(dt); ending.update(dt); if (G.mode === 'title') title?.camera(dt); G.cam.update(dt); world.update(dt); cast.update(dt); foes.update(theirs); keeps.update(theirs); inp.hot = foes.close; ride.update(dt); story.update(dt); side.update(dt); hints.update(dt); fx.update(dt); motes.update(dt, R.q.grass); water.update(dt);
     if (G.mode === 'play' || G.mode === 'machine') { save.stats.time += dt; const p = P.safe; save.x = p.x; save.z = p.z; save.yaw = P.yaw; if (!quick) autosave(dt); } inp.endFrame();
   };
-  G.draw = () => { U.uTime.value = G.time; U.uPlayer.value.copy(P.pos); const c = R.camera; if (G.eye) { c.position.set(...(G.eye.slice(0, 3) as [number, number, number])); c.lookAt(G.eye[3], G.eye[4], G.eye[5]); c.fov = G.eye[6] ?? 52; } c.updateMatrixWorld(); c.updateProjectionMatrix(); world.cull(); const v = G.eye || G.mode === 'title' || G.mode === 'ending' ? c.position : P.pos; grass.update(v, c.getWorldDirection(new THREE.Vector3()), R.q.grass); R.frame(v); };
+  G.draw = (light = false) => { U.uTime.value = G.time; U.uPlayer.value.copy(P.pos); const c = R.camera; if (G.eye) { c.position.set(...(G.eye.slice(0, 3) as [number, number, number])); c.lookAt(G.eye[3], G.eye[4], G.eye[5]); c.fov = G.eye[6] ?? 52; } c.updateMatrixWorld(); c.updateProjectionMatrix(); world.cull(); const v = G.eye || G.mode === 'title' || G.mode === 'ending' ? c.position : P.pos; grass.update(v, c.getWorldDirection(new THREE.Vector3()), R.q.grass); if (light) R.shade(v); else R.frame(v); };
   G.fit = () => (quick ? R.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5)) : pace.apply());
   /** For tests: runs the game without drawing. */
   G.sim = (sec: number, s: any = null, dt = 1 / 60) => { inp.script = s; for (let t = 0; t < sec; t += dt) { G.step(dt); if (s?.jump) s.jump = false; } inp.script = null; };
-  if (!quick) { let n = 0; for (const _ of takeGlimpses()) { void _; await at(0.84 + (0.15 * ++n) / 6); await breathe(); } } restore();
+  if (!quick) { R.prime(R.scene); for (const till = performance.now() + 8000; !R.primed && performance.now() < till; ) await nap(6); let n = 0; const later: Promise<void>[] = []; for (const _ of takeGlimpses(later)) { void _; await at(0.84 + (0.15 * ++n) / 6); } await Promise.race([Promise.allSettled(later), nap(3000)]); } restore();
 }
 /** Puts everything where the save says: a fresh start is only a very short save. */
 function restore() {

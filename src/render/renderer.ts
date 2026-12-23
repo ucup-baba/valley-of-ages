@@ -145,6 +145,19 @@ export class Renderer {
     if (this.shS.width !== this.q.shadow) { this.shS.depthTexture.dispose(); this.shS.dispose(); this.shS = this.depthTarget(this.q.shadow); U.uShS.value = this.shS.depthTexture; this.staticDirty = true; }
     this.water?.fancy(this.q.fancyWater);
   }
+  private sent = new Set<string>();
+  /**
+   * Sends the shaders of everything under `o` that is new, and of their twins for the shadows, off to be compiled.
+   * The driver does that on its own time while the rest of the valley is being put together; asked for only at the first picture, it would all have to be waited for.
+   */
+  prime(o: THREE.Object3D) {
+    const list: any[] = [], add = (c: any, m: THREE.Material) => { const k = m.uuid + m.version + (c.isSkinnedMesh ? 's' : '') + (c.isInstancedMesh ? 'i' : ''); if (this.sent.has(k)) return; this.sent.add(k); list.push(Object.create(c, { material: { value: m } })); };
+    o.traverse((c: any) => { if (!c.isMesh && !c.isPoints && !c.isLine) return; add(c, c.material); if (c.material.userData.depth) add(c, c.material.userData.depth); });
+    for (const m of Object.values(this.m)) add(this.quad, m);
+    if (list.length) this.gl.compile({ traverse: (f: any) => list.forEach(f), traverseVisible: () => { /* no lamps of three's own in here */ } } as any, this.camera, this.scene);
+  }
+  /** Whether everything sent so far has come back. */
+  get primed() { return this.gl.info.programs.every((p: any) => p.isReady()); }
   private blit(mat: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) { this.quad.material = mat; this.gl.setRenderTarget(to); this.gl.render(this.quadScene, this.quadCam); }
 
   private shadow(cam: THREE.OrthographicCamera, rt: THREE.WebGLRenderTarget, layer: number, half: number, c: THREE.Vector3, out: THREE.Matrix4) {
@@ -165,8 +178,9 @@ export class Renderer {
   /** Called with every instance of every tree switched on, once per age. */
   onStatic: (begin: boolean) => void = () => {};
 
-  frame(focus: THREE.Vector3) {
-    const { gl, scene, camera, q, m } = this;
+  /** What the light does, without the picture: enough to go before a snapshot. */
+  shade(focus: THREE.Vector3) {
+    const { gl, scene, camera } = this;
     gl.info.reset();
     scene.updateMatrixWorld();
     camera.updateMatrixWorld(); camera.updateProjectionMatrix();
@@ -175,6 +189,9 @@ export class Renderer {
       this.staticDirty = false;
     }
     if (U.uShK.value.y > 0) this.shadow(this.dynCam, this.shD, LAYER.castDynamic, 20, focus, U.uShDM.value);
+  }
+  frame(focus: THREE.Vector3) {
+    this.shade(focus); const { gl, scene, camera, q, m } = this;
     const inWater = this.water?.mesh.visible, late = 1 << LAYER.late;
     if (q.fancyWater && inWater) {
       // mirror the camera in the water, and draw a reduced valley
@@ -228,25 +245,29 @@ export class Renderer {
     f.uCanvas.value.set(this.gl.domElement.width, this.gl.domElement.height).multiplyScalar(900 / this.gl.domElement.height);
     this.blit(m.final, to);
   }
-  /** Draws the scene from another camera into a small picture, for cyanotype plates and portal glimpses. */
-  snapshot(cam: THREE.PerspectiveCamera, w: number, h: number, raw = false, scene = this.scene): HTMLCanvasElement {
+  /** Draws the scene from another camera into a small picture. */
+  snapshot(cam: THREE.PerspectiveCamera, w: number, h: number, raw = false, scene = this.scene): HTMLCanvasElement { const hdr = this.expose(cam, w, h, scene), c = this.develop(hdr, w, raw); hdr.depthTexture.dispose(); hdr.dispose(); this.gl.setRenderTarget(null); return c; }
+  /** One look at the valley, developed twice: a square in colour from the middle, for the holes in the sky, and the whole as a blueprint, for the journal. They fill in when the graphics card gets round to it; `later` says when. */
+  plates(cam: THREE.PerspectiveCamera, w: number, h: number, square: boolean, later: Promise<void>[]) { const hdr = this.expose(cam, w, h, this.scene), a = square ? this.develop(hdr, h, true, later) : null, b = this.develop(hdr, w, false, later); hdr.depthTexture.dispose(); hdr.dispose(); this.gl.setRenderTarget(null); return [a, b]; }
+  private expose(cam: THREE.PerspectiveCamera, w: number, h: number, scene: THREE.Scene) {
     const hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
-    const ldr = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }), gl = this.gl;
+    const gl = this.gl;
     cam.aspect = w / h; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); scene.updateMatrixWorld();
     cam.layers.set(LAYER.main); U.uPxH.value = h; gl.setRenderTarget(hdr); gl.clear(true, true, false); gl.render(scene, cam);
     if (scene === this.scene) { this.water.fancy(false); cam.layers.set(LAYER.late); gl.setRenderTarget(hdr); gl.render(scene, cam); this.water.fancy(this.q.fancyWater); }
-    const f = this.m.final.uniforms, keep = [f.uFade.value, f.uFlash.value, f.uBlue.value];
+    return hdr;
+  }
+  /** Turns what `expose` caught into a picture `cw` wide, taken from the middle. */
+  private develop(hdr: THREE.WebGLRenderTarget, cw: number, raw: boolean, later?: Promise<void>[]): HTMLCanvasElement {
+    const w = hdr.width, h = hdr.height, gl = this.gl, ldr = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }), f = this.m.final.uniforms, keep = [f.uFade.value, f.uFlash.value, f.uBlue.value];
     f.uFade.value = f.uFlash.value = 0; f.uBlue.value = raw ? 0 : 1; f.uAo.value = this.white; f.uRays.value = f.uBloom.value = this.black; f.uScene.value = hdr.texture; f.uDepth.value = hdr.depthTexture;
     f.uPx.value.set(1 / w, 1 / h); f.uFxaa.value = 1; f.uCanvas.value.set(w, h);
     this.blit(this.m.final, ldr);
     [f.uFade.value, f.uFlash.value, f.uBlue.value] = keep;
-    const buf = new Uint8Array(w * h * 4); gl.readRenderTargetPixels(ldr, 0, 0, w, h, buf);
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d'), img = x.createImageData(w, h);
-    for (let j = 0; j < h; j++) img.data.set(buf.subarray((h - 1 - j) * w * 4, (h - j) * w * 4), j * w * 4);
-    x.putImageData(img, 0, 0);
-    hdr.depthTexture.dispose(); hdr.dispose(); ldr.dispose(); gl.setRenderTarget(null);
-    return c;
+    const buf = new Uint8Array(cw * h * 4), x0 = (w - cw) >> 1, c = document.createElement('canvas'); c.width = cw; c.height = h;
+    const print = () => { const x = c.getContext('2d'), img = x.createImageData(cw, h); for (let j = 0; j < h; j++) img.data.set(buf.subarray((h - 1 - j) * cw * 4, (h - j) * cw * 4), j * cw * 4); x.putImageData(img, 0, 0); };
+    if (later) later.push(gl.readRenderTargetPixelsAsync(ldr, x0, 0, cw, h, buf).then(print)); else { gl.readRenderTargetPixels(ldr, x0, 0, cw, h, buf); print(); }
+    ldr.dispose(); return c;
   }
   /** Marks a mesh (tree) as visible in the main view and, optionally, in shadows and reflections. */
   show(o: THREE.Object3D, opt: { shadow?: 'static' | 'dynamic'; reflect?: boolean; late?: boolean } = {}) {

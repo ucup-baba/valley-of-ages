@@ -118,7 +118,7 @@ Penguji di `tools/` berjalan selama `npm run dev` menyala. Yang paling sering di
 
 ## Memasang versi baru
 
-Setiap perubahan yang di-push ke cabang `main` diperiksa, dibangun, dan dipasang ke GitHub Pages secara otomatis oleh [`.github/workflows/pages.yml`](.github/workflows/pages.yml). Biasanya selesai dalam satu sampai dua menit.
+Setiap perubahan yang di-push ke cabang `main` diperiksa, dibangun, dan dipasang ke GitHub Pages secara otomatis oleh [`.github/workflows/pages.yml`](.github/workflows/pages.yml). Biasanya selesai dalam waktu kurang dari dua menit.
 
 ## Karya orang lain di dalamnya
 

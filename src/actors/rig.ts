@@ -31,7 +31,7 @@ export class Rig {
     for (const b of this.bones) { this.root.add(b); b.updateMatrix(); b.matrixWorld.copy(b.matrix); }
     this.root.add(this.mesh);
     this.mesh.bind(new THREE.Skeleton(this.bones), new THREE.Matrix4());
-    this.mesh.frustumCulled = false; this.geo = null; if (line) this.root.add((this.ink = outline(this.mesh, line === true ? undefined : line)));
+    this.mesh.frustumCulled = false; this.mesh.boundingSphere = g.boundingSphere; this.geo = null; if (line) this.root.add((this.ink = outline(this.mesh, line === true ? undefined : line)));
     return this;
   }
   set(name: string, p: V, q?: THREE.Quaternion) { const b = this.bones[this.id[name]]; b.position.copy(p); if (q) b.quaternion.copy(q); return b; }

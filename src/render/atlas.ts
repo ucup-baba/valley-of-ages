@@ -74,16 +74,18 @@ export function plantAtlas(tile: number): THREE.DataTexture {
 function withMips(img: ImageData, tile: number): THREE.DataTexture {
   type L = { data: Uint8ClampedArray; width: number; height: number };
   const mips: L[] = [{ data: img.data, width: img.width, height: img.height }], CUT = 0.42 * 255;
-  const cover = (m: L, t: number, i: number, k: number) => { let n = 0; const X = (i % 8) * t, Y = (i >> 3) * t; for (let y = 0; y < t; y++) for (let x = 0; x < t; x++) if (m.data[((Y + y) * m.width + X + x) * 4 + 3] * k > CUT) n++; return n / (t * t); };
-  const want = Array.from({ length: 32 }, (_, i) => cover(mips[0], tile, i, 1));
+  // how many pixels of a tile have each alpha; after that, trying another strength needs no second look at the pixels
+  const count = (m: L, t: number, i: number) => { const H = new Uint32Array(256), X = (i % 8) * t, Y = (i >> 3) * t; for (let y = 0; y < t; y++) for (let x = 0, k = ((Y + y) * m.width + X) * 4 + 3; x < t; x++, k += 4) H[m.data[k]]++; return H; };
+  const cover = (H: Uint32Array, t: number, k: number) => { let n = 0; for (let a = 0; a < 256; a++) if (a * k > CUT) n += H[a]; return n / (t * t); };
+  const want = Array.from({ length: 32 }, (_, i) => cover(count(mips[0], tile, i), tile, 1));
   while (mips[mips.length - 1].width > 8) {
-    const s = mips[mips.length - 1], w = s.width >> 1, h = Math.max(1, s.height >> 1), d = new Uint8ClampedArray(w * h * 4), t = Math.max(1, w >> 3);
+    const s = mips[mips.length - 1], w = s.width >> 1, h = Math.max(1, s.height >> 1), d = new Uint8ClampedArray(w * h * 4), t = Math.max(1, w >> 3), D = s.data, near = [0, 4, s.width * 4, s.width * 4 + 4];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      let R = 0, G = 0, B = 0, A = 0, W = 0; for (const o of [0, 1, s.width, s.width + 1]) { const k = (y * 2 * s.width + x * 2 + o) * 4, a = s.data[k + 3] + 0.5; R += s.data[k] * a; G += s.data[k + 1] * a; B += s.data[k + 2] * a; A += s.data[k + 3]; W += a; }
+      let R = 0, G = 0, B = 0, A = 0, W = 0; const at = (y * 2 * s.width + x * 2) * 4; for (let q = 0; q < 4; q++) { const k = at + near[q], a = D[k + 3] + 0.5; R += D[k] * a; G += D[k + 1] * a; B += D[k + 2] * a; A += D[k + 3]; W += a; }
       const k = (y * w + x) * 4; d[k] = R / W; d[k + 1] = G / W; d[k + 2] = B / W; d[k + 3] = A / 4;
     }
     const m = { data: d, width: w, height: h }; mips.push(m);
-    if (t >= 4) for (let i = 0; i < 32; i++) { let lo = 0.5, hi = 4; for (let q = 0; q < 8; q++) { const k = (lo + hi) / 2; if (cover(m, t, i, k) < want[i]) lo = k; else hi = k; } const X = (i % 8) * t, Y = (i >> 3) * t; for (let y = 0; y < t; y++) for (let x = 0; x < t; x++) { const k = ((Y + y) * w + X + x) * 4 + 3; d[k] = d[k] * hi; } }
+    if (t >= 4) for (let i = 0; i < 32; i++) { const H = count(m, t, i); let lo = 0.5, hi = 4; for (let q = 0; q < 8; q++) { const k = (lo + hi) / 2; if (cover(H, t, k) < want[i]) lo = k; else hi = k; } const X = (i % 8) * t, Y = (i >> 3) * t; for (let y = 0; y < t; y++) for (let x = 0; x < t; x++) { const k = ((Y + y) * w + X + x) * 4 + 3; d[k] = d[k] * hi; } }
   }
   for (let l = mips.length - 2; l >= 0; l--) { const m = mips[l], p = mips[l + 1]; for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) { const k = (y * m.width + x) * 4; if (m.data[k + 3] < 8) { const q = (Math.min(p.height - 1, y >> 1) * p.width + Math.min(p.width - 1, x >> 1)) * 4; m.data[k] = p.data[q]; m.data[k + 1] = p.data[q + 1]; m.data[k + 2] = p.data[q + 2]; } } }
   const out = mips.map((m) => ({ data: new Uint8Array(m.data.buffer), width: m.width, height: m.height }));

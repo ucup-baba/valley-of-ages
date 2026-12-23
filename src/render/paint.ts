@@ -8,13 +8,13 @@ import { clamp } from '../core/math';
  */
 export function paintTexture(): THREE.DataTexture {
   const S = 256, out = new Uint8Array(S * S * 4), q = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
-  const grad = (ix: number, iy: number, px: number, py: number, dx: number, dy: number, s: number) => {
-    const a = hash3(((ix % px) + px) % px, ((iy % py) + py) % py, 0, s) * Math.PI * 2;
-    return Math.cos(a) * dx + Math.sin(a) * dy;
-  };
+  // every layer has its own seed, so its lattice of directions can be worked out once and kept under that number
+  const dirs: Float64Array[] = [], pins: Float64Array[] = [];
+  const lattice = (px: number, py: number, s: number) => { const l = (dirs[s] = new Float64Array(px * py * 2)); for (let y = 0, k = 0; y < py; y++) for (let x = 0; x < px; x++) { const a = hash3(x, y, 0, s) * Math.PI * 2; l[k++] = Math.cos(a); l[k++] = Math.sin(a); } return l; };
   const perlin = (x: number, y: number, px: number, py: number, s: number) => {
-    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = q(fx), v = q(fy);
-    const a = grad(ix, iy, px, py, fx, fy, s), b = grad(ix + 1, iy, px, py, fx - 1, fy, s), c = grad(ix, iy + 1, px, py, fx, fy - 1, s), d = grad(ix + 1, iy + 1, px, py, fx - 1, fy - 1, s);
+    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = q(fx), v = q(fy), l = dirs[s] ?? lattice(px, py, s);
+    const x0 = ((ix % px) + px) % px, x1 = (x0 + 1) % px, y0 = (((iy % py) + py) % py) * px, y1 = ((((iy + 1) % py) + py) % py) * px, A = (y0 + x0) * 2, B = (y0 + x1) * 2, C = (y1 + x0) * 2, D = (y1 + x1) * 2;
+    const a = l[A] * fx + l[A + 1] * fy, b = l[B] * (fx - 1) + l[B + 1] * fy, c = l[C] * fx + l[C + 1] * (fy - 1), d = l[D] * (fx - 1) + l[D + 1] * (fy - 1);
     return (a + (b - a) * u + (c + (d - c) * u - a - (b - a) * u) * v) * 1.4;
   };
   const fbm = (u: number, v: number, px: number, py: number, oct: number, s: number) => {
@@ -23,12 +23,12 @@ export function paintTexture(): THREE.DataTexture {
     return r;
   };
   const worley = (u: number, v: number, p: number, s: number) => {
-    const x = u * p, y = v * p, ix = Math.floor(x), iy = Math.floor(y); let m = 9;
+    const x = u * p, y = v * p, ix = Math.floor(x), iy = Math.floor(y); let m = 81, l = pins[s];
+    if (!l) { l = pins[s] = new Float64Array(p * p * 2); for (let cy = 0, k = 0; cy < p; cy++) for (let cx = 0; cx < p; cx++) { l[k++] = hash3(cx, cy, 1, s); l[k++] = hash3(cx, cy, 2, s); } }
     for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
-      const cx = ((ix + i) % p + p) % p, cy = ((iy + j) % p + p) % p;
-      m = Math.min(m, Math.hypot(ix + i + hash3(cx, cy, 1, s) - x, iy + j + hash3(cx, cy, 2, s) - y));
+      const k = (((iy + j + p) % p) * p + ((ix + i + p) % p)) * 2, dx = ix + i + l[k] - x, dy = iy + j + l[k + 1] - y, d = dx * dx + dy * dy; if (d < m) m = d;
     }
-    return m;
+    return Math.sqrt(m);
   };
   for (let y = 0, k = 0; y < S; y++) for (let x = 0; x < S; x++, k += 4) {
     const u = x / S, v = y / S;

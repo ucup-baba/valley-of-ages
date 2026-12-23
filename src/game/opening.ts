@@ -12,8 +12,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Pictures of the other ages, taken while the plans are being drawn up. */
 export const glimpse: Record<number, HTMLCanvasElement> = {}, engraving: Record<number, HTMLCanvasElement> = {};
 const VIEW: Record<number, number[]> = { 0: [34, 9, 26, 62, 15, -44, 50], 1: [-22, 6.5, 2, -40, 4.4, -14, 46], 2: [-14, 8, 16, -48, 6, -20, 46], 3: [8, 9, 12, -46, 14, -26, 50], 4: [-10, 6, -2, -47, 7, -19, 42], 5: [10, 8, 4, -36, 3, 60, 50] };
-export function* takeGlimpses(): Generator<void> {
-  const R = G.r, cam = new THREE.PerspectiveCamera(50, 1, 0.1, 900), was = G.era, eye = G.eye; for (const e of [0, 1, 3, 4, 5, 2]) { const v = VIEW[e]; G.world.setEra(e); G.enterEra(e); G.cast.settle(true); G.cast.update(0.016); G.eye = v; G.draw(); cam.position.set(v[0], v[1], v[2]); cam.lookAt(v[3], v[4], v[5]); cam.fov = v[6]; if (e !== 5 && e !== 2) glimpse[e] = R.snapshot(cam, 256, 256, true); engraving[e] = R.snapshot(cam, 360, 200); yield; }
+export function* takeGlimpses(later: Promise<void>[]): Generator<void> {
+  const R = G.r, cam = new THREE.PerspectiveCamera(50, 1, 0.1, 900), was = G.era, eye = G.eye; for (const e of [0, 1, 3, 4, 5, 2]) { const v = VIEW[e]; G.world.setEra(e); G.enterEra(e); G.cast.settle(true); G.cast.update(0.016); G.eye = v; G.draw(true); cam.position.set(v[0], v[1], v[2]); cam.lookAt(v[3], v[4], v[5]); cam.fov = v[6]; const [a, b] = R.plates(cam, 460, 256, e !== 5 && e !== 2, later); if (a) glimpse[e] = a; engraving[e] = b; yield; }
   G.eye = eye; G.world.setEra(was); G.enterEra(was); G.cast.settle(true);
 }
 interface Hole { m: THREE.Mesh; u: Record<string, { value: any }>; at: THREE.Vector3; e: number; t0: number }
