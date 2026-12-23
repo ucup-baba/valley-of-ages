@@ -6,7 +6,7 @@
 
 Game eksplorasi 3D yang bisa ditamatkan, dalam **bahasa Indonesia dan Inggris**. Satu lembah yang sama dijelajahi dalam enam zaman dengan mesin waktu kuningan, dan apa yang dilakukan di satu zaman mengubah zaman lainnya.
 
-> *In English:* a complete 3D exploration game for the browser, playable in English and Indonesian. One valley, six ages, a brass time machine, six animals to ride, a lake full of life, and an umbrella for when the locals pick a fight. Everything you see and hear is made by code: no models, no textures, no recordings. The rest of this page is in Indonesian.
+> *In English:* a complete 3D exploration game for the browser, playable in English and Indonesian. One valley, six ages, a brass time machine, six animals to ride, a lake full of life (and a fishing rod inside the umbrella), and what else an umbrella is good for when the locals pick a fight. Everything you see and hear is made by code: no models, no textures, no recordings. The rest of this page is in Indonesian.
 
 ## Ceritanya
 
@@ -50,6 +50,14 @@ Danau dan lautnya berpenghuni: 32 jenis, dari amonit dan plesiosaurus sampai pau
 
 Payung yang dibalik jadi perahu, lengkap dengan dayungnya. Bagian dalamnya kering, dan ia oleng kalau menabrak batu.
 
+### Memancing
+
+Di dalam gagang payung ada joran. Berdirilah di tepi air (atau di lubang es) sambil menghadap ke danau, lalu tekan tombol aksi. Tahan tombolnya untuk melempar, tunggu pelampungnya tenggelam, lalu tarik.
+
+![Memancing: menunggu, menahan ikan di tengah bar, dan memamerkan hasilnya](docs/gambar/pancing.jpg)
+
+Setelah kena, jaga ikannya di **tengah bar tegak**: tahan tombol untuk menarik ke atas, lepas supaya turun. Terlalu ke atas, senarnya putus. Terlalu ke bawah, ikannya lolos di sela batu. Ada 31 tangkapan di enam zaman, dan yang paling besar memang bukan untuk ditangkap. Ikan yang disimpan di bak batu tahun 1899 masih berenang di museum tahun 2140.
+
 ## Kontrol
 
 | Aksi | Keyboard dan mouse | Gamepad (Xbox) | Sentuh |
@@ -61,6 +69,7 @@ Payung yang dibalik jadi perahu, lengkap dengan dayungnya. Bagian dalamnya kerin
 | Buka payung (melayang) | Spasi lagi di udara | A lagi di udara | lompat lagi di udara |
 | Lari, menukik, menyelam | Shift | RT | tombol lari |
 | Payung jadi perahu | Spasi saat berenang | A saat berenang | tombol lompat saat berenang |
+| Memancing: melempar, menarik | tahan Spasi (atau klik) | tahan A | tahan di sisi kanan layar |
 | Naik dan turun dari hewan | E di dekatnya, E lagi saat ia berhenti | X | tombol aksi |
 | Aksi, bicara | E | X | tombol aksi |
 | Ayun payung | Q atau klik kiri | RB | tombol ayun |
@@ -134,7 +143,7 @@ TypeScript dan [three.js](https://threejs.org), dibundel [esbuild](https://esbui
 | `src/render/` | renderer, bahan, langit, air, rumput, partikel |
 | `src/world/` | bentuk lembah, tumbuhan, terumbu, dan bangunan keenam zaman |
 | `src/actors/` | tokoh, hewan, penghuni air, lawan, dan animasinya |
-| `src/game/` | pemain, pertarungan, tunggangan, perahu, isi laut, cerita, tugas sampingan, petunjuk, ending |
+| `src/game/` | pemain, pertarungan, tunggangan, perahu, memancing, isi laut, cerita, tugas sampingan, petunjuk, ending |
 | `src/text/` | semua teks, Inggris dan Indonesia berdampingan |
 | `src/ui/`, `src/audio/` | tampilan dan suara |
 | `tools/` | penguji otomatis dan pemotret layar (perlu Google Chrome) |
@@ -149,6 +158,7 @@ Penguji di `tools/` berjalan selama `npm run dev` menyala. Yang paling sering di
 | `node tools/rides.mjs` | keenam hewan: naik, jalan, lompat, jurus, turun |
 | `node tools/fly.mjs` | pterosaurus: lepas landas, terbang ke segala arah tanpa menembus apa pun, mendarat, pulang sendiri |
 | `node tools/ride.mjs` | si leher panjang mengantar ke tiga tempat tinggi |
+| `node tools/fish.mjs` | memancing di tiap zaman: semua tangkapan, senar putus, ikan lolos, dan ikan yang disimpan |
 | `node tools/boat.mjs` | perahu payung menepi dengan benar dari segala arah |
 | `node tools/dry.mjs` | tidak ada air di dalam perahu payung, juga saat oleng |
 | `node tools/pools.mjs` | semua penghuni air bisa ditemui |

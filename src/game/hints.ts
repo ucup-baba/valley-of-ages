@@ -16,7 +16,7 @@ export class Hints {
     const mode = settings.hints, g = G.story?.goal, P = G.player, hud = G.hud, play = G.mode === 'play' && !G.talk.active; if (!g || !hud) return; if (g.key !== this.key) { this.key = g.key; this.ease(); }
     const F = G.cast.flocks[G.era]; if (mode === 'never') { this.level = 0; if (F) F.goal = null; hud.pin = hud.guideOn = false; return; }
     if (play && !G.travel.moving) {
-      const d = g.pos ? Math.hypot(g.pos.x - P.pos.x, g.pos.z - P.pos.z) : 0, busy = P.state === 'sit' || P.state === 'ride' || P.state === 'zip' || P.hand.kind === 'carrot' || G.cast.calf && G.save.f.calf === 'follow' && G.era === 1 || G.hud.talT > 0 || !!G.foes?.busy || !!G.brolly?.out, still = Math.hypot(inp.x, inp.y) < 0.1;
+      const d = g.pos ? Math.hypot(g.pos.x - P.pos.x, g.pos.z - P.pos.z) : 0, busy = P.state === 'sit' || P.state === 'ride' || P.state === 'zip' || P.state === 'fish' || P.hand.kind === 'carrot' || G.cast.calf && G.save.f.calf === 'follow' && G.era === 1 || G.hud.talT > 0 || !!G.foes?.busy || !!G.brolly?.out, still = Math.hypot(inp.x, inp.y) < 0.1;
       if (d < this.best - 2.5) { this.best = d; this.t = Math.max(0, this.t - 9); } else if (d > this.best + 25) this.best = d + 25; const near = d < 6; if (!busy) this.t += dt * (near ? 0.5 : still ? 0.55 : 1); }
     let l = 0; for (const s of STEPS) if (this.t > s) l++; if (mode === 'always') l = 5; this.level = l; hud.pin = l >= 4; hud.guideOn = l >= 5;
     if (F) { const free = l >= 1 && g.pos && g.key !== 'free'; F.goal = free ? g.pos : null; }

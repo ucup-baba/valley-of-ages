@@ -9,7 +9,7 @@ type V3 = THREE.Vector3;
 /** Something that can be done, somewhere, by pressing the one button. */
 export interface Act {
   id: string; era: number | null; /** World position of the thing; the label sits on it. */ at: (o: V3) => V3; r: number; label: Txt; run: () => void;
-  when?: () => boolean; /** Wins over nearer things. */ rank?: number; /** States in which it can be done. */ in?: State[]; /** Vertical reach. */ up?: number; /** Label height above `at`. */ lift?: number; /** The label keeps to the lower middle of the screen, out of the view. */ dock?: boolean;
+  when?: () => boolean; /** Wins over nearer things. */ rank?: number; /** States in which it can be done. */ in?: State[]; /** Vertical reach. */ up?: number; /** Label height above `at`. */ lift?: number; /** The label keeps to the lower middle of the screen, out of the view; or to the corner; or somebody else shows it. */ dock?: boolean | 'corner' | 'none';
 }
 export const acts: Act[] = [], P = new THREE.Vector3(); const GROUND: State[] = ['ground'];
 export let current: Act | null = null; export const spot = new THREE.Vector3();

@@ -33,7 +33,9 @@ export class Brolly {
   get shaken() { return this.iframe > 0.25 || this.out; }
   /** How much of a moment passes for Merryn and for everybody else: blows land with a jolt, parries stop the clock. */
   pace(dt: number): [number, number] { this.beat = dt; this.stop -= dt; this.slow -= dt; this.last -= dt; if (this.stop > 0) return [dt * 0.04, dt * 0.04]; if (this.slow > 0) return [dt * 0.62, dt * 0.16]; if (this.last > 0) return [dt * 0.4, dt * 0.4]; return [dt, dt]; }
-  private get able() { const P = G.player; return G.mode === 'play' && !P.frozen && !P.goal && !blockedBy.size && !G.talk.active && !G.scene.on && !G.ending.on && !G.travel.open && !G.travel.moving && !G.mounts?.on && !this.out; }
+  /** Stops the clock for a moment, and lets it start again slowly. */
+  freeze(sec: number, slow = 0) { this.stop = Math.max(this.stop, sec); this.slow = Math.max(this.slow, sec + slow); }
+  private get able() { const P = G.player; return G.mode === 'play' && !P.frozen && !P.goal && !blockedBy.size && !G.talk.active && !G.scene.on && !G.ending.on && !G.travel.open && !G.travel.moving && !G.mounts?.on && P.state !== 'fish' && !this.out; }
   /** Reads the buttons, once a frame and in real time. */
   update(dt: number) {
     const P = G.player as Player, able = this.able, near = !!G.foes?.near; if (this.out) this.tea(dt);

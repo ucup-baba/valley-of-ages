@@ -103,6 +103,14 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 - Yang kecil menghindar, yang besar tidak peduli. Lumba-lumba dan anjing laut malah mendekat.
 - Penghuni pertama, beberapa yang istimewa, dan yang ke-32 punya komentar sendiri. Jumlahnya dicatat di jurnal dan di halaman akhir.
 
+### Memancing
+
+- Joran dan gulungannya ada di dalam payung (`actors/tackle.ts`). Senarnya satu rantai Verlet yang menegang dan mengendur, jorannya melengkung sesuai tarikan.
+- `game/angler.ts` memegang urutannya: siap, ayun, lempar, tunggu, gigit, tarik, angkat, pamer, lepas. Tempat memancing dicari sendiri di depan pemain, di tepi danau mana pun atau di lubang es.
+- Tarik-menarik dengan ikan dihitung di `game/tussle.ts` tanpa gambar sama sekali, jadi tingkat sulitnya bisa disimulasikan ribuan kali. Ikan di tengah bar menambah kemajuan, di ujung atas senar tegang, di ujung bawah senar kendur. Pengaturan perkelahian "santai" juga membuat ikannya lebih sabar.
+- 31 tangkapan (`text/fishing.ts`): ikan, makhluk lain, satu barang aneh per zaman, dan yang raksasa. Yang raksasa sengaja tidak bisa menang: ia pergi membawa umpannya, dan itu lucu.
+- Ikan yang disimpan di bak batu tahun 1899 (`game/tanks.ts`) ada di akuarium museum tahun 2140, asalkan kalengnya jadi dikubur.
+
 ### Pertarungan payung
 
 | Zaman | Lawan | Pemimpin |

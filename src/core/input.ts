@@ -18,7 +18,7 @@ class Input {
   /** Filled by tests and by scripted walks; wins over real devices while set. */
   script: { x: number; y: number; sprint?: boolean; jump?: boolean; attack?: boolean; guard?: boolean } | null = null; /** Somebody is itching for an argument: the mouse button swings at once instead of waiting to see whether it is a drag. */ hot = false; private click = { t: 0, x: 0, y: 0, on: false };
   private drag: { id: number; x: number; y: number } | null = null;
-  private src: Record<string, Partial<Record<Btn, boolean>>> = { kb: {}, touch: {}, pad: {}, script: {} };
+  private src: Record<string, Partial<Record<Btn, boolean>>> = { kb: {}, mouse: {}, touch: {}, pad: {}, script: {} };
 
   attach(el: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -29,7 +29,7 @@ class Input {
       if ((e.target === el || e.target === document.body) && /^(Space|Arrow|Tab)/.test(e.code) && e.code !== 'Tab') e.preventDefault();
     });
     addEventListener('keyup', (e) => { this.keys.delete(e.code); const b = KEYS[e.code]; if (b) this.src.kb[b] = false; });
-    addEventListener('blur', () => { this.keys.clear(); this.src.kb = {}; this.src.touch = {}; this.drag = null; });
+    addEventListener('blur', () => { this.keys.clear(); this.src.kb = {}; this.src.mouse = {}; this.src.touch = {}; this.drag = null; });
     el.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') { this.use('touch'); return; }
       this.use('kb'); el.focus({ preventScroll: true }); if (e.button === 0 && !document.pointerLockElement) { if (settings.mouseFree) { const p: any = el.requestPointerLock?.(); p?.catch?.(() => {}); } this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } }
@@ -41,8 +41,8 @@ class Input {
     });
     const up = (e: PointerEvent) => { if (this.drag?.id === e.pointerId) this.drag = null; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     // the left button swings, the right one guards. Mouse events, because a second button pressed during a drag is no pointer event
-    el.addEventListener('mousedown', (e) => { if (this.device === 'touch') return; if (e.button === 2) { this.src.kb.guard = true; this.tap('guard'); } if (e.button !== 0) return; const locked = document.pointerLockElement === el; if (settings.mouseFree && !locked) return; this.click = { t: performance.now(), x: e.clientX, y: e.clientY, on: !this.hot && !locked }; if (this.hot || locked) this.tap('attack'); });
-    addEventListener('mouseup', (e) => { if (e.button === 2) this.src.kb.guard = false; const c = this.click; if (e.button === 0 && c.on) { c.on = false; if (performance.now() - c.t < 260 && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 7) this.tap('attack'); } });
+    el.addEventListener('mousedown', (e) => { if (this.device === 'touch') return; if (e.button === 2) { this.src.kb.guard = true; this.tap('guard'); } if (e.button !== 0) return; this.src.mouse.attack = true; const locked = document.pointerLockElement === el; if (settings.mouseFree && !locked) return; this.click = { t: performance.now(), x: e.clientX, y: e.clientY, on: !this.hot && !locked }; if (this.hot || locked) this.tap('attack'); });
+    addEventListener('mouseup', (e) => { if (e.button === 2) this.src.kb.guard = false; if (e.button === 0) this.src.mouse.attack = false; const c = this.click; if (e.button === 0 && c.on) { c.on = false; if (performance.now() - c.t < 260 && Math.hypot(e.clientX - c.x, e.clientY - c.y) < 7) this.tap('attack'); } });
     el.addEventListener('wheel', (e) => { this.zoom += e.deltaY * 0.0012; e.preventDefault(); }, { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }

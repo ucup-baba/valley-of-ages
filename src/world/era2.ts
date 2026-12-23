@@ -11,6 +11,8 @@ const { V } = P;
 export const HOUSE = { x: -51, z: -20, yaw: P.face([-51, -20], [0, 0]) };
 /** Point in the garden: `a` metres to the house's right (its local x), `f` metres in front of it. */
 export const houseAt = (a: number, f: number): XZ => { const c = Math.cos(HOUSE.yaw), s = Math.sin(HOUSE.yaw); return [HOUSE.x + a * c + f * s, HOUSE.z - a * s + f * c]; };
+/** A stone trough with room for a guest, and where whoever is in it will be on show in 2140. */
+export const POND: XZ = houseAt(-3.3, 7), TANK: XZ = houseAt(-5, -1.6);
 
 /** Tregarron Cottage: cream walls, deep thatch, one lamp in the window. */
 export function cottage(g: Geo) {
@@ -96,6 +98,10 @@ export function meadow(W: EraWorld, k = 1) {
 export function* buildHome(W: EraWorld): Generator<void> {
   const hy = W.h(HOUSE.x, HOUSE.z);
   P.pinnacle(W, 24, '#b3aa9c', '#8b8b92', 0.6); P.highRock(W, '#a9a69c'); W.put(...AT.stone, P.STONE_YAW, (g) => P.theStone(g, '#a5a49c', 0.3, 0.8)); W.mask.disc(...AT.stone, 2.4, 1, 0.8, 0.6); yield;
+  W.put(...POND, HOUSE.yaw, (g) => { // a round trough, older than the house
+    g.set('stone', '#aaa294', 0.05).lathe([[1.36, -0.4], [1.32, 0.1], [1.33, 0.4], [1.27, 0.49], [1.1, 0.5], [1.04, 0.46], [1.02, 0.02]], 26); g.set('stone', '#6f7f78', 0.05).at(0, 0.02, 0, () => g.cyl(1.03, 1.03, 0.04, 26)); for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.2 + 0.72 * g.r(); g.set('stone', ['#8d9a90', '#a8a08e', '#75867f'][i % 3], 0.06).at(Math.cos(a) * r, 0.05, Math.sin(a) * r, () => g.ball(0.05 + 0.05 * g.r(), 0.03, 0.05, 7)); }
+    for (let i = 0; i < 9; i++) { const a = i * 0.698 + 0.2; g.set('stone', '#8a8376').at(Math.cos(a) * 1.345, 0.2, Math.sin(a) * 1.345, () => g.box(0.03, 0.52, 0.035, { mid: true, b: 0.01 }), -a); } for (const [a, n] of [[0.7, 4], [2.6, 5], [4.4, 3]]) g.mat('plant', { sway: 0.2 }).color('#6f9a55', 0.12).clump(V(Math.cos(a) * 1.34, 0.08, Math.sin(a) * 1.34), 0.2, n, TILE.ivy, 0.34); g.set('wood', '#8a6b4c', 0.06).at(1.62, 0, 0.72, () => { g.cyl(0.13, 0.16, 0.26, 12, 0.02); g.set('iron', '#6a6f72').at(0, 0.22, 0, () => g.torus(0.158, 0.008, 16, 5)); g.set('linen', '#e7d3a2').at(0, 0.2, 0, () => g.cyl(0.135, 0.135, 0.03, 12)); }); g.hitCyl(0, -0.4, 0, 1.34, 0.9, { noStand: true, noCam: true });
+  }); W.mask.disc(...POND, 1.42, 1, 1, 0.2).disc(...POND, 1.6, 3, 1, 0.3); W.keep.push([...POND, 2.1]);
   W.put(HOUSE.x, HOUSE.z, HOUSE.yaw, cottage); W.mask.rect(HOUSE.x, HOUSE.z, 5.6, 3.8, HOUSE.yaw, 1, 1, 0.6).rect(HOUSE.x, HOUSE.z, 6.2, 4.4, HOUSE.yaw, 3, 0.8, 1.4); { const [wx, wz] = houseAt(7.4, 0.9); W.mask.rect(wx, wz, 2.6, 3, HOUSE.yaw, 1, 1, 0.6).rect(wx, wz, 3.2, 3.6, HOUSE.yaw, 3, 0.8, 1.2); } W.keep.push([HOUSE.x, HOUSE.z, 8.5], [...houseAt(7.4, 1), 5]); { const [lx, lz] = houseAt(2.95, 4.1); W.lamps.push({ x: lx, y: hy + 1.8, z: lz, k: 0.2 }); } yield;
   // front garden
   const gate: XZ = houseAt(-0.4, 14.2), F = (a: number, f: number) => houseAt(a, f); P.fence(W, [F(-11.5, 1), F(-11.5, 13.6), F(-2.2, 14.4)], { picket: true, hex: '#f3eee0', h: 0.95 }); P.fence(W, [F(1.3, 14.4), F(10.6, 13.4), F(11.6, 5)], { picket: true, hex: '#f3eee0', h: 0.95 });

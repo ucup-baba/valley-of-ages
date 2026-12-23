@@ -31,3 +31,4 @@
   .gemrow { gap: .9rem; } .pieces { gap: .16rem; } .pieces li { line-height: 1.12; } .pieces b { font-size: .86rem; } .pieces span { font-size: 1.02rem; line-height: 1.12; } .aim { margin-top: .65rem; padding: .5rem .9rem .55rem 1rem; } .aim p { line-height: 1.24; } .aim .note { margin-top: .1rem; } .legend { padding-top: .5rem; }
   .prints { gap: .55rem 1.1rem; } .print .im { aspect-ratio: 16 / 10; } .folk { gap: .5rem; } .who .face { width: 58px; height: 58px; }
 }
+@media (max-height: 790px) and (min-height: 481px) and (min-width: 761px) { .prints { width: 82%; gap: .4rem 1rem; } .prints.n2 { width: 100%; grid-template-columns: 1fr 1fr; } .prints + .les { margin-top: .7rem; } }
