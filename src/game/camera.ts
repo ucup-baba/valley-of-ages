@@ -61,7 +61,7 @@ export class Cam {
     const beasts = (G.dynCols ?? []).filter((c: any) => c.r && Math.hypot(c.x - b.x, c.z - b.z) > 0.45 && Math.hypot(c.x - a.x, c.z - a.z) > 0.45), q = b.clone().setY(b.y + height);
     for (const s of [1, -1]) for (const t of [-0.55, -0.25, -0.95]) for (const up of [0, 0.7]) {
       const p = m.clone().addScaledVector(side, s * R).addScaledVector(d, t * R * 1.1); p.y = Math.max(m.y + height * 1.02 + up, G.terrain.h(p.x, p.z) + 1.05);
-      let sc = p.distanceTo(G.r.camera.position) * -0.06 - up * 0.9 - (t < -0.9 ? 0.5 : 0) - (p.y < groundAt(p.x, p.z, p.y).y + 1 ? 3 : 0); for (let i = 1; i < 9; i++) { const w = p.clone().lerp(q, i / 10); if (blocked(w.x, w.y, w.z, 0.1)) sc -= 1; if (w.y < groundAt(w.x, w.z, w.y).y + 0.55) sc -= 0.4; for (const c of beasts) if (Math.hypot(c.x - w.x, c.z - w.z) < c.r + 0.16 && w.y < c.y1 + 0.35) sc -= 0.8; } if (sc > bs) { bs = sc; best = p; }
+      let sc = p.distanceTo(G.r.camera.position) * -0.06 - up * 0.9 - (t < -0.9 ? 0.5 : 0) - (p.y < groundAt(p.x, p.z, p.y).y + 1 ? 3 : 0); for (let i = 1; i < 9; i++) { const w = p.clone().lerp(q, i / 10); if (blocked(w.x, w.y, w.z, 0.1)) sc -= 1; if (w.y < groundAt(w.x, w.z, w.y).y + 0.55) sc -= 0.4; for (const c of beasts) if (Math.hypot(c.x - w.x, c.z - w.z) < c.r + 0.16 && w.y < c.y1 + 0.35 && w.y > c.y0 - 0.2) sc -= 0.8; } if (sc > bs) { bs = sc; best = p; }
     }
     const look = m.clone().lerp(b, 0.28); look.y = lerp(a.y, b.y, 0.5) + height * 0.86; this.to({ pos: best, look, fov: 36 }, 0.9);
   }

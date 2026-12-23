@@ -190,7 +190,7 @@ export class Player {
     if (!ice && pos.y < water - 0.9 && water - g.y > 1.3) { const v = -vel.y; vel.y = 0; this.wantUmb = false; this.set('swim'); emit('splash', pos.x, pos.z, clamp(v / 8, 0.4, 2)); return; }
     if (pos.y <= g.y && vel.y <= 0.01) {
       pos.y = g.y; this.col = g.col; const fell = this.fallTop - g.y, v = -vel.y; this.airborne = false; this.wantUmb = false; if (g.col?.bounce) { vel.y = g.col.bounce; this.fallTop = pos.y; this.airborne = true; emit('bounce', g.col); this.set('air'); this.t = 0.2; return; }
-      emit('land', this.surf, v); G.cam.kick(clamp(v * 0.14, 0, 2.2)); this.land.kick(-clamp(v * 0.13, 0.15, 2.2)); this.biped.reset(pos, this.yaw); this.spd = this.speed; this.set(fell > 5.5 && v > 11 || (this.spd > 8 && v > 5) ? 'roll' : 'ground');
+      emit('land', this.surf, v); G.cam.kick(clamp(v * 0.14, 0, 2.2)); this.land.kick(-clamp(v * 0.13, 0.15, 2.2)); this.biped.reset(pos, this.yaw); this.spd = this.speed; this.set((fell > 5.5 && v > 11 || (this.spd > 8 && v > 5)) && g.col?.tag !== 'longneck' ? 'roll' : 'ground'); // nobody does somersaults on somebody’s back
     }
   }
   private jump() { this.buffer = 0; this.vel.y = 6.1; this.jumpHeld = true; this.hop = 0; this.fallTop = this.pos.y; this.airborne = true; this.coyote = 0; save.stats.jumps++; emit('jump'); this.set('air'); this.pos.y += 0.02; if (!settings.umbrellaToggle) this.wantUmb = true; }

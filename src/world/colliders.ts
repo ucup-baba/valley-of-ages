@@ -45,7 +45,7 @@ export class Colliders {
 }
 const all = (x: number, z: number, r: number): Col[] => {
   const a = (G.cols as Colliders)?.near(x, z, r) ?? [];
-  for (const d of G.dynCols ?? []) if (Math.hypot(d.x - x, d.z - z) < r + (d.r ?? Math.hypot(d.hx, d.hz))) a.push(d);
+  for (const d of G.dynCols ?? []) { const dx = d.x - x, dz = d.z - z, q = r + (d.r ?? Math.hypot(d.hx, d.hz)); if (dx * dx + dz * dz < q * q) a.push(d); }
   return a;
 };
 
