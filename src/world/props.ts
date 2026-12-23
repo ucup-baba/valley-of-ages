@@ -116,7 +116,7 @@ export function win(g: Geo, w: number, h: number, o: { lit?: number; frame?: str
 export function door(g: Geo, w: number, h: number, hex: string, arch = false) {
   g.set('wood', '#6f5139', 0.05); for (const s of [-1, 1]) g.at((s * (w + 0.1)) / 2, 0, 0, () => g.box(0.13, h + 0.1, 0.18)); g.at(0, h + 0.02, 0, () => g.box(w + 0.3, 0.15, 0.2));
   const n = 5; for (let i = 0; i < n; i++) g.set('wood', hex, 0.07).at(-w / 2 + ((i + 0.5) * w) / n, 0.02, 0.02, () => g.box(w / n - 0.008, h - 0.02, 0.07, { b: 0.012 }));
-  g.set('iron', '#4b4f55'); for (const y of [0.35, h - 0.4]) g.at(-0.06, y, 0.075, () => g.box(w * 0.86, 0.06, 0.02, { mid: true, b: 0.008 })); g.set('brass', '#dcae4d').at(w * 0.36, h * 0.48, 0.12, () => g.ball(0.045)); void arch;
+  g.set('iron', '#4b4f55'); for (const y of [0.35, h - 0.4]) g.at(-0.06, y, 0.075, () => g.box(w * 0.86, 0.06, 0.02, { mid: true, b: 0.008 })); g.set('brass', '#dcae4d').at(w * 0.36, h * 0.48, 0.12, () => g.ball(0.045));
 }
 /** Thick thatch over a box w (x) by d (z); the ridge runs along x and the ends droop. Origin: middle of the wall tops. */
 export function thatch(g: Geo, w: number, d: number, h: number, o: { over?: number; t?: number; hex?: string; dormers?: number[] } = {}) {

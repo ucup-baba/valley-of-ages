@@ -5,8 +5,8 @@ import { chain, hull, leg, quill, spl, type Kit, type QuadDef } from './quad';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Origin of the head bone in the rest pose. */
-const headZ = (d: QuadDef) => d.len / 2 + d.neck.z + d.neck.n * d.neck.seg, headY = (d: QuadDef) => d.sh + d.neck.y;
-const inHead = (K: Kit, fn: () => void, bone = 'head') => { K.g.bone(K.B[bone]).at(0, headY(K.d), headZ(K.d), fn); };
+export const headZ = (d: QuadDef) => d.len / 2 + d.neck.z + d.neck.n * d.neck.seg, headY = (d: QuadDef) => d.sh + d.neck.y;
+export const inHead = (K: Kit, fn: () => void, bone = 'head') => { K.g.bone(K.B[bone]).at(0, headY(K.d), headZ(K.d), fn); };
 /** Both eyes, as an animated film would draw them: a dark rim, a coloured iris, a wide pupil and two lights. `sl` tips the lid: anger. */
 export const eyes = (K: Kit, x: number, y: number, z: number, r: number, hex = '#1c1512', lid = '', iris = '#9a6230', o: { sl?: number; flat?: boolean; slit?: boolean; out?: number; glow?: number; /** Heavy lids that dip towards the nose: how far down they come. */ cross?: number } = {}) => {
   const g = K.g, R = r * 1.45; for (const s of [1, -1]) g.at(s * x, y, z, () => {
@@ -19,9 +19,9 @@ export const eyes = (K: Kit, x: number, y: number, z: number, r: number, hex = '
 };
 /** A shaped solid along z, from rows of [z, y, half width, up, down]: muzzles, skulls, beaks. */
 export const shape = (K: Kit, rows: number[][], seg: number, nv: number, paint?: (a: number, t: number) => void, pow = 1) => { const g = K.g, n = rows.length - 1; g.surf(K.S(seg), K.S(nv), (u, v) => { const x = v * n, i = Math.min(n - 1, x | 0), f = x - i, e = f * f * (3 - 2 * f), r = rows[i].map((q, k) => lerp(q, rows[i + 1][k], k ? e : f)), a = u * TAU, s = Math.sin(a), c = Math.cos(a), k = pow === 1 ? 1 : (Math.abs(c) ** pow + Math.abs(s) ** pow) ** (-1 / pow); return V(c * r[2] * k, r[1] + s * (s > 0 ? r[3] : r[4]) * k, r[0]); }, { close: true, flip: true, swap: true, us: rows[1][2] * 6 * (K.uv ?? 1), vs: Math.abs(rows[n][0] - rows[0][0]) * 1.2 * (K.uv ?? 1), color: paint ? (u, v) => paint(u * TAU, v) : undefined }); };
-const hoof = (K: Kit, L: { x: number; z: number; ankle: number; bone: number }, r: number, hex: string, split = true) => { const g = K.g; g.bone(L.bone).set('bone', hex); for (const s of split && K.hi ? [1, -1] : [0]) g.at(L.x + s * r * 0.36, 0, L.z + r * 0.25, () => g.lathe([[0, 0], [r * (s ? 0.62 : 1), 0], [r * (s ? 0.58 : 0.92), L.ankle * 0.5], [r * 0.42, L.ankle * 1.15], [0, L.ankle * 1.2]], K.S(9))); };
+export const hoof = (K: Kit, L: { x: number; z: number; ankle: number; bone: number }, r: number, hex: string, split = true) => { const g = K.g; g.bone(L.bone).set('bone', hex); for (const s of split && K.hi ? [1, -1] : [0]) g.at(L.x + s * r * 0.36, 0, L.z + r * 0.25, () => g.lathe([[0, 0], [r * (s ? 0.62 : 1), 0], [r * (s ? 0.58 : 0.92), L.ankle * 0.5], [r * 0.42, L.ankle * 1.15], [0, L.ankle * 1.2]], K.S(9))); };
 const paw = (K: Kit, L: { x: number; z: number; ankle: number; bone: number }, r: number, hex: string, toe = '#2d2622') => { const g = K.g; g.bone(L.bone).set('fur', hex).at(L.x, L.ankle * 0.52, L.z + r * 0.35, () => g.ball(r * 0.9, L.ankle * 0.56, r * 1.25, K.S(10))); if (K.hi) for (let i = 0; i < 4; i++) g.at(L.x + (i - 1.5) * r * 0.46, L.ankle * 0.34, L.z + r * (1.42 - Math.abs(i - 1.5) * 0.16), () => { g.set('fur', hex).ball(r * 0.27, L.ankle * 0.33, r * 0.34, 7); g.set('bone', toe).at(0, -L.ankle * 0.08, r * 0.3, () => g.ball(r * 0.07, r * 0.08, r * 0.14, 5)); }); };
-const pad = (K: Kit, L: { x: number; z: number; ankle: number; bone: number }, r: number, mat: 'fur' | 'scale' | 'skin', hex: string, nail: string, n: number) => { const g = K.g; g.bone(L.bone).set(mat, hex).at(L.x, 0, L.z, () => g.lathe([[0, 0], [r * 1.04, 0], [r * 1.1, L.ankle * 0.25], [r * 0.96, L.ankle * 0.9], [r * 0.86, L.ankle * 1.5], [0, L.ankle * 1.6]], K.S(14))); if (K.hi) for (let i = 0; i < n; i++) { const a = lerp(-0.95, 0.95, n > 1 ? i / (n - 1) : 0.5); g.set('bone', nail).at(L.x + Math.sin(a) * r * 1.0, L.ankle * 0.2, L.z + Math.cos(a) * r * 1.0, () => g.ball(r * 0.2, L.ankle * 0.32, r * 0.16, 8), a); } };
+export const pad = (K: Kit, L: { x: number; z: number; ankle: number; bone: number }, r: number, mat: 'fur' | 'scale' | 'skin', hex: string, nail: string, n: number) => { const g = K.g; g.bone(L.bone).set(mat, hex).at(L.x, 0, L.z, () => g.lathe([[0, 0], [r * 1.04, 0], [r * 1.1, L.ankle * 0.25], [r * 0.96, L.ankle * 0.9], [r * 0.86, L.ankle * 1.5], [0, L.ankle * 1.6]], K.S(14))); if (K.hi) for (let i = 0; i < n; i++) { const a = lerp(-0.95, 0.95, n > 1 ? i / (n - 1) : 0.5); g.set('bone', nail).at(L.x + Math.sin(a) * r * 1.0, L.ankle * 0.2, L.z + Math.cos(a) * r * 1.0, () => g.ball(r * 0.2, L.ankle * 0.32, r * 0.16, 8), a); } };
 
 // ---------------------------------------------------------------- sheep
 export const SHEEP: QuadDef = {
@@ -43,19 +43,20 @@ export const SHEEP: QuadDef = {
 };
 
 // ---------------------------------------------------------------- the lantern deer of 802,701
-export const DEER: QuadDef = {
-  id: 'deer', hip: 1.02, sh: 1.0, len: 0.82, gallop: true, f: { w: 0.1, drop: 0.2, z: 0.02, l: [0.4, 0.4, 0.075], pole: 1 }, h: { w: 0.11, drop: 0.18, z: 0, l: [0.44, 0.42, 0.075], pole: -1 },
+/** `c` coat, `l` belly, `dk` back and shins. */
+export const deerDef = (o: { id: string; c: string; l: string; dk: string; spot?: string }): QuadDef => ({
+  id: o.id, hip: 1.02, sh: 1.0, len: 0.82, gallop: true, f: { w: 0.1, drop: 0.2, z: 0.02, l: [0.4, 0.4, 0.075], pole: 1 }, h: { w: 0.11, drop: 0.18, z: 0, l: [0.44, 0.42, 0.075], pole: -1 },
   neck: { n: 3, seg: 0.155, y: 0.05, z: 0.08 }, tail: { n: 2, seg: 0.08, y: 0.08, z: 0.1, a: -0.6, c: -0.4 }, ears: [0.055, 0.075, -0.02], jaw: [-0.02, 0.05],
   pose: { stand: [1.0, 0.25, -0.05], graze: [-0.85, -0.5, -0.8], alert: [1.25, 0.2, 0.08], run: [0.75, 0.1, 0.02], down: [-0.2, 0, -0.4] },
   build(K) {
-    K.uv = 1.7; const { g, B, d } = K, C = '#b98253', L0 = '#ecd9b4', DK = '#7d5236', r = rng(5);
+    K.uv = 1.7; const { g, B, d } = K, C = o.c, L0 = o.l, DK = o.dk, r = rng(5);
     hull(K, [[-0.58, 1.04, 0.01, 0.01, 0.01], [-0.53, 1.03, 0.105, 0.11, 0.12], [-0.38, 1.01, 0.15, 0.135, 0.19], [-0.1, 0.99, 0.142, 0.13, 0.165], [0.18, 0.98, 0.15, 0.135, 0.2], [0.38, 1.0, 0.13, 0.14, 0.2], [0.5, 1.03, 0.085, 0.1, 0.13], [0.55, 1.04, 0.01, 0.01, 0.01]], 20, 18, { us: 1.6, swap: true, paint: (_, t, s) => g.set('fur', mixHex(mixHex(L0, C, smooth(-0.75, -0.2, s)), DK, smooth(0.72, 1, s) * 0.7)) });
-    if (K.hi) for (let i = 0; i < 34; i++) { const s = i % 2 ? 1 : -1, z = lerp(-0.46, 0.3, (i >> 1) / 16) + r.range(-0.02, 0.02), y = 1.0 + r.range(-0.02, 0.1), a = Math.asin(clamp((y - 1.0) / 0.135)), x = Math.cos(a) * lerp(0.15, 0.142, 0.5); if (z < 0) g.bone(B.hip, B.mid, smooth(-0.41, 0, z)); else g.bone(B.mid, B.sh, smooth(0, 0.41, z)); g.set('glow', '#ffe3a0', 0, { emit: 0.5 }).at(s * (x - 0.004), y, z, () => g.ball(0.006, r.range(0.011, 0.018), r.range(0.011, 0.018), 7)); }
+    if (K.hi) for (let i = 0; i < 34; i++) { const s = i % 2 ? 1 : -1, z = lerp(-0.46, 0.3, (i >> 1) / 16) + r.range(-0.02, 0.02), y = 1.0 + r.range(-0.02, 0.1), a = Math.asin(clamp((y - 1.0) / 0.135)), x = Math.cos(a) * lerp(0.15, 0.142, 0.5); if (z < 0) g.bone(B.hip, B.mid, smooth(-0.41, 0, z)); else g.bone(B.mid, B.sh, smooth(0, 0.41, z)); g.set('glow', o.spot ?? '#ffe3a0', 0, { emit: 0.5 }).at(s * (x - 0.004), y, z, () => g.ball(0.006, r.range(0.011, 0.018), r.range(0.011, 0.018), 7)); }
     chain(K, 'n', 3, 0.155, V(0, headY(d), d.len / 2 + d.neck.z), 'fwd', (t) => [lerp(0.1, 0.054, smooth(0, 0.8, t)), lerp(0.145, 0.066, smooth(0, 0.8, t))], 12, 5, { swap: true, root: B.sh, from: -0.4, paint: (_, t, s) => g.set('fur', mixHex(L0, C, smooth(-0.85, -0.2, s))) });
     chain(K, 't', 2, 0.08, V(0, d.hip + d.tail.y, -d.len / 2 - d.tail.z), 'back', (t) => [lerp(0.045, 0.02, t), lerp(0.03, 0.014, t)], 7, 3, { swap: true, root: B.hip, paint: (_, t, s) => g.set('fur', s < 0 ? '#fbf3e0' : C) });
     for (const w of ['f', 'h'] as const) for (const s of [1, -1] as const) { const hind = w === 'h', L = leg(K, w, s, (t) => (t < 0.42 ? lerp(hind ? 0.12 : 0.082, 0.034, smooth(0, 0.42, t)) : lerp(0.034, 0.02, smooth(0.42, 0.8, t)) + 0.007 * smooth(0.08, 0, Math.abs(t - 0.5))), 9, { flat: 0.7, paint: (t) => g.set('fur', mixHex(C, DK, smooth(0.45, 0.9, t))) }); hoof(K, L, 0.03, '#33261d'); }
     inHead(K, () => {
-      shape(K, [[-0.075, 0.0, 0.008, 0.008, 0.008], [-0.05, 0.008, 0.053, 0.056, 0.055], [0.03, 0.01, 0.051, 0.052, 0.054], [0.1, -0.008, 0.034, 0.033, 0.038], [0.165, -0.02, 0.026, 0.023, 0.026], [0.188, -0.024, 0.005, 0.005, 0.005]], 14, 12, (_, t) => g.set('fur', t > 0.86 ? '#2b1f1b' : mixHex(C, '#d8b383', smooth(0.5, 0.8, t)))); eyes(K, 0.044, 0.02, 0.035, 0.0155, '#20130c', DK, '#a4622c');
+      shape(K, [[-0.075, 0.0, 0.008, 0.008, 0.008], [-0.05, 0.008, 0.053, 0.056, 0.055], [0.03, 0.01, 0.051, 0.052, 0.054], [0.1, -0.008, 0.034, 0.033, 0.038], [0.165, -0.02, 0.026, 0.023, 0.026], [0.188, -0.024, 0.005, 0.005, 0.005]], 14, 12, (_, t) => g.set('fur', t > 0.86 ? '#2b1f1b' : mixHex(C, mixHex(C, L0, 0.6), smooth(0.5, 0.8, t)))); eyes(K, 0.044, 0.02, 0.035, 0.0155, '#20130c', DK, '#a4622c');
       for (const s of [1, -1]) { // antlers with small lights hung in them
         const beam = [V(s * 0.03, 0.05, -0.02), V(s * 0.075, 0.17, -0.08), V(s * 0.15, 0.3, -0.1), V(s * 0.19, 0.43, -0.04), V(s * 0.17, 0.54, 0.04)]; g.set('bone', '#dcc7a0').tube(beam, (t) => lerp(0.015, 0.006, t), K.S(7), { rows: K.S(12) });
         const tines: [V3, V3][] = [[V(s * 0.05, 0.11, -0.05), V(s * 0.08, 0.2, 0.06)], [V(s * 0.12, 0.25, -0.1), V(s * 0.21, 0.33, -0.17)], [V(s * 0.17, 0.36, -0.08), V(s * 0.27, 0.44, 0.0)]]; for (const [a, b] of tines) g.set('bone', '#dcc7a0').tube([a, a.clone().lerp(b, 0.5).add(V(0, -0.012, 0)), b], (t) => lerp(0.01, 0.004, t), 6, { rows: 5 });
@@ -65,7 +66,8 @@ export const DEER: QuadDef = {
     inHead(K, () => { g.set('fur', '#e2c79c').at(0, -0.044, 0.09, () => g.ball(0.02, 0.012, 0.062, K.S(8))); }, 'jaw');
     for (const s of [1, -1]) g.bone(B[s > 0 ? 'eL' : 'eR']).at(s * 0.055, headY(d) + 0.075, headZ(d) - 0.02, () => { g.set('fur', C).at(s * 0.04, 0.03, 0, () => g.ball(0.028, 0.06, 0.012, K.S(9)), 0, 0, s * -0.95); g.set('fur', L0).at(s * 0.04, 0.028, 0.008, () => g.ball(0.018, 0.046, 0.008, K.S(8)), 0, 0, s * -0.95); });
   },
-};
+});
+export const DEER = deerDef({ id: 'deer', c: '#b98253', l: '#ecd9b4', dk: '#7d5236' });
 type V3 = THREE.Vector3;
 
 // ---------------------------------------------------------------- dogs (and their less civil cousins)
@@ -120,7 +122,7 @@ export const CAT: QuadDef = {
 
 // ---------------------------------------------------------------- mammoth, and a small one with opinions
 export const mammothDef = (calf: boolean): QuadDef => ({
-  id: calf ? 'calf' : 'mammoth', hip: 2.05, sh: 2.4, len: 1.7, heavy: true, lod: 2, stride: 2.0, f: { w: 0.42, drop: 0.7, z: 0.02, l: [0.82, 0.72, 0.2], pole: 1 }, h: { w: 0.42, drop: 0.5, z: 0.04, l: [0.76, 0.66, 0.2], pole: 1 },
+  id: calf ? 'calf' : 'mammoth', saddle: ['n0', 3.2, 1.12], hip: 2.05, sh: 2.4, len: 1.7, heavy: true, lod: 2, stride: 2.0, f: { w: 0.42, drop: 0.7, z: 0.02, l: [0.82, 0.72, 0.2], pole: 1 }, h: { w: 0.42, drop: 0.5, z: 0.04, l: [0.76, 0.66, 0.2], pole: 1 },
   neck: { n: 1, seg: 0.42, y: 0.28, z: 0.22 }, tail: { n: 3, seg: 0.24, y: 0.02, z: 0.5, a: -1.2, c: -0.2 }, trunk: { n: 7, seg: calf ? 0.17 : 0.27, y: -0.32, z: 0.5 }, ears: [0.4, 0.05, -0.05], jaw: [-0.36, 0.3],
   pose: { stand: [0.15, 0, -0.1], graze: [-0.25, 0, -0.35], alert: [0.4, 0, 0.12], run: [0.2, 0, 0.0], down: [-0.3, 0, -0.4] },
   build(K) {
@@ -145,7 +147,7 @@ export const MAMMOTH = mammothDef(false), CALF = mammothDef(true);
 
 // ---------------------------------------------------------------- three horns
 export const TRIKE: QuadDef = {
-  id: 'trike', hip: 1.95, sh: 1.6, len: 1.9, heavy: true, lod: 2, stride: 2.0, f: { w: 0.52, drop: 0.35, z: 0, l: [0.62, 0.5, 0.17], pole: -1 }, h: { w: 0.5, drop: 0.4, z: 0.05, l: [0.8, 0.62, 0.18], pole: 1 },
+  id: 'trike', saddle: ['sh', 2.16, 0.56], hip: 1.95, sh: 1.6, len: 1.9, heavy: true, lod: 2, stride: 2.0, f: { w: 0.52, drop: 0.35, z: 0, l: [0.62, 0.5, 0.17], pole: -1 }, h: { w: 0.5, drop: 0.4, z: 0.05, l: [0.8, 0.62, 0.18], pole: 1 },
   neck: { n: 1, seg: 0.4, y: 0.02, z: 0.35 }, tail: { n: 5, seg: 0.46, y: 0.0, z: 0.55, a: -0.42, c: 0.35 }, jaw: [-0.2, 0.3],
   pose: { stand: [-0.12, 0, -0.12], graze: [-0.55, 0, -0.55], alert: [0.15, 0, 0.12], run: [-0.05, 0, -0.1], down: [-0.45, 0, -0.35] },
   build(K) {

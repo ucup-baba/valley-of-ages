@@ -4,13 +4,13 @@ import { emit } from './g';
 export interface Save {
   v: number; started: boolean; era: number; x: number; z: number; yaw: number; inMachine: boolean;
   f: Record<string, any>; shards: number[]; seen: string[]; said: string[]; visited: number[]; causes: string[]; finds: string[];
-  stats: { time: number; walked: number; flown: number; swum: number; jumps: number; trips: number; tea: number; /** Packs seen off, single foes seen off, hits landed, parries, the longest run of hits, and sit-downs with tea. */ scuffles: number; seenOff: number; hits: number; parries: number; best: number; rests: number };
+  stats: { time: number; walked: number; flown: number; swum: number; jumps: number; trips: number; tea: number; /** Packs seen off, single foes seen off, hits landed, parries, the longest run of hits, and sit-downs with tea. */ scuffles: number; seenOff: number; hits: number; parries: number; best: number; rests: number; /** Metres on somebody else's feet. */ rode: number };
 }
 const KEY = 'valley-of-ages.save';
 const fresh = (): Save => ({
   v: 1, started: false, era: 2, x: 3, z: 5, yaw: 0, inMachine: false,
   f: {}, shards: [], seen: [], said: [], visited: [2], causes: [], finds: [],
-  stats: { time: 0, walked: 0, flown: 0, swum: 0, jumps: 0, trips: 0, tea: 0, scuffles: 0, seenOff: 0, hits: 0, parries: 0, best: 0, rests: 0 },
+  stats: { time: 0, walked: 0, flown: 0, swum: 0, jumps: 0, trips: 0, tea: 0, scuffles: 0, seenOff: 0, hits: 0, parries: 0, best: 0, rests: 0, rode: 0 },
 });
 export let save: Save = fresh();
 

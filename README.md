@@ -6,7 +6,7 @@
 
 Game eksplorasi 3D yang bisa ditamatkan, dalam **bahasa Indonesia dan Inggris**. Satu lembah yang sama dijelajahi dalam enam zaman dengan mesin waktu kuningan, dan apa yang dilakukan di satu zaman mengubah zaman lainnya.
 
-> *In English:* a complete 3D exploration game for the browser, playable in English and Indonesian. One valley, six ages, a brass time machine, and an umbrella for when the locals pick a fight. Everything you see and hear is made by code: no models, no textures, no recordings. The rest of this page is in Indonesian.
+> *In English:* a complete 3D exploration game for the browser, playable in English and Indonesian. One valley, six ages, a brass time machine, six animals to ride, a lake full of life, and an umbrella for when the locals pick a fight. Everything you see and hear is made by code: no models, no textures, no recordings. The rest of this page is in Indonesian.
 
 ## Ceritanya
 
@@ -22,6 +22,29 @@ Tiap zaman juga punya penghuni yang suka cari gara-gara, lengkap dengan pemimpin
 
 ![Bertarung dengan payung](docs/gambar/tarung.jpg)
 
+### Menunggang
+
+Di setiap zaman ada satu hewan besar yang mau ditunggangi. Dekati pelan-pelan, lalu tekan tombol aksi. Tiap hewan punya jurus sendiri, dan lawan yang diseruduk biasanya memilih pulang.
+
+| Zaman | Hewan | Jurusnya |
+|---|---|---|
+| Raksasa | Triceratops | menyeruduk |
+| Musim Dingin | Mammoth | meniup belalai, lalu menghentak |
+| Rumah | Biscuit, si kuda | berdiri di kaki belakang, lalu menghantam turun |
+| Kota | Marigold, si gajah | menyemburkan air |
+| Taman | Rusa tua | mengayunkan tanduk yang menyala |
+| Pantai | Kepiting raksasa | menghantamkan capit |
+
+![Enam hewan tunggangan](docs/gambar/tunggangan.jpg)
+
+### Di dalam air
+
+Danau dan lautnya berpenghuni: 32 jenis, dari amonit dan plesiosaurus sampai paus terakhir. Dasarnya juga berubah: karang purba di zaman raksasa, es berlubang di musim dingin, terumbu yang dipulihkan di tahun 2140, taman bercahaya di masa jauh, dan karang pucat di akhir waktu. Yang sudah ditemui dicatat di jurnal.
+
+![Isi air di enam zaman](docs/gambar/laut.jpg)
+
+Payung yang dibalik jadi perahu, lengkap dengan dayungnya. Bagian dalamnya kering, dan ia oleng kalau menabrak batu.
+
 ## Kontrol
 
 | Aksi | Keyboard dan mouse | Gamepad (Xbox) | Sentuh |
@@ -32,6 +55,8 @@ Tiap zaman juga punya penghuni yang suka cari gara-gara, lengkap dengan pemimpin
 | Lompat | Spasi | A | tombol lompat |
 | Buka payung (melayang) | Spasi lagi di udara | A lagi di udara | lompat lagi di udara |
 | Lari, menukik, menyelam | Shift | RT | tombol lari |
+| Payung jadi perahu | Spasi saat berenang | A saat berenang | tombol lompat saat berenang |
+| Naik dan turun dari hewan | E di dekatnya, E lagi saat ia berhenti | X | tombol aksi |
 | Aksi, bicara | E | X | tombol aksi |
 | Ayun payung | Q atau klik kiri | RB | tombol ayun |
 | Tangkis | X atau klik kanan | LB | tombol tangkis |
@@ -44,6 +69,8 @@ Tiap zaman juga punya penghuni yang suka cari gara-gara, lengkap dengan pemimpin
 
 **Jurus payung.** Ayun berkali-kali untuk rangkaian tebas, balik, tusuk, letup. Lompat setelah pukulan kena akan melempar lawan ke udara. Tangkisan yang dibuka tepat saat serangan datang membuat lawan goyah. Merryn punya lima cangkir ketenangan. Kalau habis, ia hanya duduk sebentar untuk minum teh, karena tidak ada layar "game over". Perkelahian bisa dibuat pelan atau dimatikan di pengaturan.
 
+**Di atas hewan,** Shift membuatnya berlari, Spasi melompat, dan tombol ayun mengeluarkan jurusnya.
+
 **Kalau dibiarkan diam,** Merryn mencari kesibukan sendiri, begitu juga tokoh lainnya. Tekan tombol apa saja dan ia langsung siap.
 
 ## Main di HP
@@ -52,7 +79,7 @@ Tiap zaman juga punya penghuni yang suka cari gara-gara, lengkap dengan pemimpin
 - Di Android, game masuk ke layar penuh sendiri pada ketukan pertama.
 - Di iPhone, layar penuh hanya bisa lewat **Bagikan → Tambah ke Layar Utama**, lalu buka dari ikonnya.
 - Pengaturan dan jurnal berbentuk buku. Geser kiri atau kanan untuk membalik halaman.
-- Kalau terasa berat, buka Pengaturan → Gambar → Kualitas → Rendah. Pilihan Otomatis menyesuaikan sendiri.
+- Kalau terasa berat, buka Pengaturan → Gambar → Kualitas → Rendah. Pilihan Otomatis menyesuaikan sendiri: gambarnya makin tajam selama HP-nya sanggup.
 
 Permainan tersimpan otomatis di browser yang dipakai. Menghapus data situs berarti menghapus simpanannya.
 
@@ -98,9 +125,9 @@ TypeScript dan [three.js](https://threejs.org), dibundel [esbuild](https://esbui
 |---|---|
 | `src/core/` | matematika, input, bahasa, pengaturan, simpanan |
 | `src/render/` | renderer, bahan, langit, air, rumput, partikel |
-| `src/world/` | bentuk lembah, tumbuhan, dan bangunan keenam zaman |
-| `src/actors/` | tokoh, hewan, lawan, dan animasinya |
-| `src/game/` | pemain, pertarungan, cerita, tugas sampingan, petunjuk, ending |
+| `src/world/` | bentuk lembah, tumbuhan, terumbu, dan bangunan keenam zaman |
+| `src/actors/` | tokoh, hewan, penghuni air, lawan, dan animasinya |
+| `src/game/` | pemain, pertarungan, tunggangan, perahu, isi laut, cerita, tugas sampingan, petunjuk, ending |
 | `src/text/` | semua teks, Inggris dan Indonesia berdampingan |
 | `src/ui/`, `src/audio/` | tampilan dan suara |
 | `tools/` | penguji otomatis dan pemotret layar (perlu Google Chrome) |
@@ -112,10 +139,18 @@ Penguji di `tools/` berjalan selama `npm run dev` menyala. Yang paling sering di
 | `node tools/play.mjs wander` | menamatkan game dari halaman judul sampai ending |
 | `node tools/hands.mjs` | keyboard, mouse, sentuh, dan gamepad |
 | `node tools/blows.mjs` | setiap serangan lawan bisa ditangkis atau dihindari |
+| `node tools/rides.mjs` | keenam hewan: naik, jalan, lompat, jurus, turun |
+| `node tools/boat.mjs` | perahu payung menepi dengan benar dari segala arah |
+| `node tools/dry.mjs` | tidak ada air di dalam perahu payung, juga saat oleng |
+| `node tools/pools.mjs` | semua penghuni air bisa ditemui |
+| `node tools/swim.mjs` | ikan tidak keluar dari air, dasar danau, atau tepian |
+| `node tools/solid.mjs` | tidak ada orang atau hewan yang bisa ditembus |
 | `node tools/still.mjs stop` | gerak diam langsung berhenti saat tombol ditekan |
 | `node tools/panel.mjs coba` | papan mesin waktu di sembilan ukuran layar |
 | `node tools/turn.mjs` | HP dipegang tegak, mendatar, dan dalam mode "Situs desktop" |
 | `node tools/pocket.mjs` | buku pengaturan dan jurnal di HP |
+| `node tools/adapt.mjs` | gambar makin tajam di HP yang kuat, dan tetap lancar di HP yang lemah |
+| `node tools/steady.mjs` | tampilan tidak pernah bergeser dari tempatnya |
 | `node tools/cover.mjs` | membuat ulang gambar sampul, ikon, dan gambar di halaman ini |
 
 ## Memasang versi baru

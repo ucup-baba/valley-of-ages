@@ -1,4 +1,4 @@
-import { emit, G, on } from '../core/g';
+import { emit, on } from '../core/g';
 import { inp } from '../core/input';
 
 /** Whatever has the player's attention: menus, the machine's panel, a conversation. Keyboard and pad both steer the top one. */
@@ -36,4 +36,4 @@ on('btn', (b: string, ev?: KeyboardEvent) => {
 });
 /** The left stick also steers menus, one step per push. */
 let stick = 0; export function navStick(dt: number) { stick -= dt; if (!top() || top().free || inp.device === 'kb' || inp.device === 'touch') return; const x = inp.x, y = inp.y; if (Math.max(Math.abs(x), Math.abs(y)) < 0.5) { stick = 0; return; } if (stick > 0) return; stick = 0.24; if (Math.abs(x) > Math.abs(y)) { if (!nudge(document.activeElement as HTMLElement, Math.sign(x))) move(Math.sign(x), 0); } else move(0, -Math.sign(y)); }
-void G;
+

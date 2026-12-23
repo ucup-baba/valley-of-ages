@@ -1,10 +1,11 @@
 import { emit } from '../core/g';
 import { inp } from '../core/input';
-import { fill, L, numberFmt, tx, type Tx } from '../core/i18n';
+import { L, numberFmt, tx, type Tx } from '../core/i18n';
 import { save } from '../core/state';
 import { settings } from '../core/settings';
 import { END } from '../text/ending';
 import { LOOSE, SIGHTS } from '../text/lines';
+import { SEA } from '../text/sea';
 import { announce, clear, h, svg, ui } from './dom';
 import { crystalSvg } from './icons';
 import { enter, leave } from './nav';
@@ -20,8 +21,8 @@ export class EndUi {
   line(t: Tx | null, daisy = false) { this.shown = !!t; this.p.classList.remove('in'); if (!t) return; clear(this.p); if (daisy) this.p.append(svg(DAISY)); const s = L(t); for (const [i, w] of s.split(' ').entries()) this.p.append(h('span', { class: 'w', style: { '--i': String(i) } }, w), ' '); if (settings.both) this.p.append(h('small', {}, t[settings.lang === 'id' ? 0 : 1])); void this.p.offsetWidth; this.p.classList.add('in'); announce(s); }
   stats(go: () => void) {
     this.line(null); clear(this.p); this.skip.hidden = true; const s = save.stats, S = END.stats, m = (v: number): Tx => (v >= 1000 ? [`${numberFmt(+(v / 1000).toFixed(1))} km`, `${(v / 1000).toFixed(1).replace('.', ',')} km`] : [`${Math.round(v)} m`, `${Math.round(v)} m`]), mins = Math.max(1, Math.round(s.time / 60)), time: Tx = mins < 60 ? [`${mins} min`, `${mins} menit`] : [`${Math.floor(mins / 60)} h ${mins % 60} min`, `${Math.floor(mins / 60)} jam ${mins % 60} menit`];
-    const effects = save.causes.length, row = (k: string, v: Tx | string) => h('div', {}, h('dt', {}, S[k]), h('dd', {}, v)); void fill; void effects;
-    this.sheet = h('div', { class: 'sheet stats on', attr: { role: 'dialog', 'aria-label': S.head } }, h('div', { html: crystalSvg(save.shards, 60) }), h('h2', {}, S.head), h('dl', {}, row('time', time), row('trips', String(s.trips)), row('walked', m(s.walked)), row('flown', m(s.flown)), row('swum', m(s.swum)), row('jumps', String(s.jumps)), row('sights', `${save.seen.length} / ${SIGHTS.length}`), row('loose', `${(save.f.loose ?? []).length} / ${LOOSE.length}`), row('causes', String(save.causes.length)), s.scuffles ? row('scuffles', String(s.scuffles)) : null, s.best > 2 ? row('best', String(s.best)) : null),
+    const row = (k: string, v: Tx | string) => h('div', {}, h('dt', {}, S[k]), h('dd', {}, v));
+    this.sheet = h('div', { class: 'sheet stats on', attr: { role: 'dialog', 'aria-label': S.head } }, h('div', { html: crystalSvg(save.shards, 60) }), h('h2', {}, S.head), h('dl', {}, row('time', time), row('trips', String(s.trips)), row('walked', m(s.walked)), row('flown', m(s.flown)), row('swum', m(s.swum)), s.rode > 5 ? row('rode', m(s.rode)) : null, save.f.sea?.length ? row('sea', `${save.f.sea.length} / ${SEA.length}`) : null, row('jumps', String(s.jumps)), row('sights', `${save.seen.length} / ${SIGHTS.length}`), row('loose', `${(save.f.loose ?? []).length} / ${LOOSE.length}`), row('causes', String(save.causes.length)), s.scuffles ? row('scuffles', String(s.scuffles)) : null, s.best > 2 ? row('best', String(s.best)) : null),
       h('div', { class: 'row' }, h('button', { class: 'btn', click: () => { emit('ui', 'ok'); go(); } }, tx('Go on exploring', 'Lanjut menjelajah')), h('button', { class: 'btn quiet', click: () => { emit('ui', 'ok'); credits(); } }, tx('Credits', 'Kredit')))); this.el.append(this.sheet); leave(this.el); enter(this.sheet, () => go());
   }
   close() { if (this.sheet) { leave(this.sheet); this.sheet.remove(); this.sheet = null; } leave(this.el); this.el.remove(); }

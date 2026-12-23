@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
+import { clamp, damp, dampAngle, lerp } from '../core/math';
 import { G } from '../core/g';
 import { faceUniforms, heroMaterial, type FaceU } from '../render/hero';
 import { Rig, Strand, aim, ik } from './rig';
@@ -15,10 +15,10 @@ type V3 = THREE.Vector3;
 export class Pose {
   y = 0; z = 0; x = 0; pitch = 0; roll = 0; yaw = 0; spine = 0; bend = 0; twist = 0; headP = 0; headY = 0; headR = 0;
   hl = V(0.25, -0.5, 0.05); hr = V(-0.25, -0.5, 0.05); el = V(0.35, -0.2, -1); er = V(-0.35, -0.2, -1);
-  fl = V(0.1, 0, 0); fr = V(-0.1, 0, 0); tl = 0; tr = 0; kl = 0.12; kr = 0.12;
+  fl = V(0.1, 0, 0); fr = V(-0.1, 0, 0); tl = 0; tr = 0; kl = 0.12; kr = 0.12; /** How far up the knees want to go. */ ku = 0.12;
   /** How far the fingers are closed: 0 flat, 0.3 at rest, 1 a fist. */ gl = 0.3; gr = 0.3; /** Turns the hands about the forearm, and bends them at the wrist. */ wl = 0; wr = 0; bl = 0; br = 0;
   /** 0: feet are given relative to the ground point; 1: relative to the hips, so they turn with the body. */ fs = 0;
-  private static nums = ['y', 'z', 'x', 'pitch', 'roll', 'yaw', 'spine', 'bend', 'twist', 'headP', 'headY', 'headR', 'tl', 'tr', 'kl', 'kr', 'gl', 'gr', 'wl', 'wr', 'bl', 'br', 'fs'] as const;
+  private static nums = ['y', 'z', 'x', 'pitch', 'roll', 'yaw', 'spine', 'bend', 'twist', 'headP', 'headY', 'headR', 'tl', 'tr', 'kl', 'kr', 'ku', 'gl', 'gr', 'wl', 'wr', 'bl', 'br', 'fs'] as const;
   approach(t: Pose, k: number, dt: number) {
     const a = 1 - Math.exp(-k * dt); for (const n of Pose.nums) (this as any)[n] += ((t as any)[n] - (this as any)[n]) * a;
     for (const n of ['hl', 'hr', 'el', 'er', 'fl', 'fr'] as const) this[n].lerp(t[n], a);
@@ -48,13 +48,13 @@ function build(L: Look, face: FaceU): Rig {
   if (len) for (let i = 0; i < COLS; i++) { const a = skirtAngle(i), x = Math.sin(a) * 0.14, z = Math.cos(a) * 0.108; names['k' + i] = [x, y0, z]; names['K' + i] = [x * 1.25, y0 - len / 2, z * 1.25]; }
   if (L.scarf) for (const s of 'ab') for (let i = 0; i < SCARF; i++) names['s' + s + i] = [s === 'a' ? 0.045 : -0.02, 1.47 - i * 0.145, -0.095];
   for (const [i, q] of (L.swing ?? []).entries()) for (let j = 0; j < q.n; j++) names[`q${i}_${j}`] = [q.at[0] * k, 1.56 + (0.085 + q.at[1] - j * q.seg) * k, q.at[2] * k];
-  const r = new Rig(names); r.geo.wob = 0; WARDROBE[L.style](new Tailor(r.geo, L, r.id)); return r.finish(heroMaterial(face), true);
+  const r = new Rig(names), pen = r.geo; pen.wob = 0; return r.finish(heroMaterial(face), true, undefined, () => WARDROBE[L.style](new Tailor(pen, L, r.id)));
 }
 /** Sets out a face from its description. */
 function features(L: Look, U: FaceU) {
-  const f = L.face, k = L.head ?? 1, e = f.eye ?? [0.31, 0.265, 0.195, 0.51], C = (u: { value: THREE.Color }, h: string) => u.value.set(h);
-  U.uF0.value.set(10 / k, 1.56 + (0.085 - EYE) * k, f.nose ?? -0.47, f.mouthY ?? -0.80); U.uEye.value.set(...e); U.uEye2.value.set(f.tilt ?? 0.06, f.lashes ?? 1, f.irisK ?? 1, f.fringe ?? 0.86); U.uBrow.value.set(0, 0, f.browT ?? 0.026, f.browY ?? 0.46);
-  U.uMark.value.set(f.blush ?? 0.3, f.freckles ?? 0, f.years ?? 0, f.paint ?? 0); C(U.uIrisA, f.iris[0]); C(U.uIrisB, f.iris[1]); C(U.uLash, f.lash ?? '#2a1c22'); C(U.uBrowC, f.brow ?? '#' + new THREE.Color(L.hair).multiplyScalar(0.55).getHexString()); C(U.uLip, f.lip ?? '#7a2f2c'); C(U.uPaintC, f.paintC ?? '#a8452c');
+  const f = L.face, k = L.head ?? 1, e = f.eye ?? [0.285, 0.25, 0.185, 0.53], C = (u: { value: THREE.Color }, h: string) => u.value.set(h);
+  U.uF0.value.set(10 / k, 1.56 + (0.085 - EYE) * k, f.nose ?? -0.42, f.mouthY ?? -0.725); U.uEye.value.set(...e); U.uEye2.value.set(f.tilt ?? 0.06, f.lashes ?? 1, f.irisK ?? 1, f.fringe ?? 0.86); U.uBrow.value.set(0, 0, f.browT ?? 0.018, f.browY ?? 0.47);
+  U.uMark.value.set(f.blush ?? 0.3, f.freckles ?? 0, f.years ?? 0, f.paint ?? 0); C(U.uIrisA, f.iris[0]); C(U.uIrisB, f.iris[1]); C(U.uLash, f.lash ?? '#2a1c22'); C(U.uBrowC, f.brow ?? '#' + new THREE.Color(L.hair).multiplyScalar(0.55).getHexString()); C(U.uLip, f.lip ?? '#7a2f2c'); C(U.uPaintC, f.paintC ?? '#a8452c'); U.uHem.value = 1.055 - (L.coat ?? 0.6); if (L.print) { const c = new THREE.Color(L.print[1]); U.uPrint.value.set(c.r, c.g, c.b, L.print[0] + Math.min(0.98, L.print[2])); }
 }
 
 /** One person: a body, a pose, and the small involuntary things that make them look alive. */
@@ -62,13 +62,14 @@ export class Human {
   rig: Rig; root: THREE.Group; pose = new Pose(); goal = new Pose(); scale: number; /** The drawn face. */ face = faceUniforms();
   yaw = 0; look: V3 | null = null; talk = 0; brow = 0; blinkT = 2; stress = 0; /** Where the eyes point, on top of the head: -1 to 1 each way. */ gaze = V(); mood: Feeling = 'calm';
   wind = V(); handL = new THREE.Object3D(); handR = new THREE.Object3D(); back = new THREE.Object3D(); headTop = new THREE.Object3D();
-  private skirt: Strand[] = []; private scarf: Strand[] = []; private hair: Strand[] = []; private lid = 1; private mouth = 0; private hy = 0; private hp = 0; private clock: number; private bagS = V(); private now: Look2 = { ...FEEL.calm }; private moodT = 0; private under: Feeling = 'calm'; private dart = V(); private dartT = 1; private g = V();
+  private skirt: Strand[] = []; private scarf: Strand[] = []; /** Which way whatever the scarf lies on is, point by point, and which way its inner side has turned. */ private lie: V3[][] = []; private inner: V3[][] = []; private hair: Strand[] = []; private lid = 1; private mouth = 0; private hy = 0; private hp = 0; private clock: number; private bagS = V(); private now: Look2 = { ...FEEL.calm }; private moodT = 0; private under: Feeling = 'calm'; private dart = V(); private dartT = 1; private g = V();
+  /** Where the water stands, for cloth that floats in it. */ level = -999; /** Keeps cloth where there is room for it, when the ground is not simply level: inside a boat, over the back of an animal. */ room: ((p: V3, gap: number) => void) | null = null; /** How much of the coat is gathered up, for sitting: 0 none. */ gather = 0; /** How hard the water she swims through presses the coat to her legs, 0..1. */ flow = 0;
   /** World-space ankle targets from the walker, or null to use the pose's own feet. */
   feet: { p: V3; pitch: number; yaw: number; down?: boolean }[] | null = null; footW = 0;
   constructor(public L: Look, seed = 1) {
     features(L, this.face); this.rig = build(L, this.face); this.root = this.rig.root; this.scale = L.h ?? 1; this.root.scale.setScalar(this.scale); this.clock = seed * 3.7;
     if (L.coat) for (let i = 0; i < COLS; i++) this.skirt.push(new Strand(3, (L.coat / 2) * this.scale, 0.1));
-    if (L.scarf) for (let i = 0; i < 2; i++) this.scarf.push(new Strand(SCARF, 0.145 * this.scale));
+    if (L.scarf) for (let i = 0; i < 2; i++) { this.scarf.push(new Strand(SCARF, 0.145 * this.scale)); for (const l of [this.lie, this.inner]) l.push(Array.from({ length: SCARF }, () => V())); }
     for (const q of L.swing ?? []) this.hair.push(new Strand(q.n, q.seg * (L.head ?? 1) * this.scale, 0.42));
     this.root.add(this.handL, this.handR, this.back, this.headTop);
   }
@@ -92,7 +93,16 @@ export class Human {
   puff() { const m = this.eyes(V()), f = this.facing(V()), q = this.scale; m.addScaledVector(f, 0.17 * q); m.y -= 0.075 * q; for (let i = 0; i < 4; i++) G.fx?.add({ x: m.x + f.x * i * 0.03, y: m.y, z: m.z + f.z * i * 0.03, vx: f.x * (0.26 + i * 0.13), vy: 0.04 + 0.035 * i, vz: f.z * (0.26 + i * 0.13), size: 0.03 + i * 0.011, grow: 0.1 + 0.02 * i, life: 0.95 + i * 0.16, kind: 10, hex: '#ffffff', a: 0.28, drag: 1.6, wind: 0.22 }); }
   private paint() {
     const U = this.face, K = this.L.face, N = this.now, br = this.brow, open = (K.open ?? 1) * N.open * this.lid, tk = this.mouth, mo = Math.max(N.mouth * (1 - tk * 0.4), tk * 0.72), wide = (K.mouth ?? 0.13) * N.wide * (1 - tk * 0.18 * (1 - N.mouth));
-    U.uLid.value.set(open, open, N.smile, 0); U.uBrow.value.x = N.lift + br * 0.5 + tk * 0.10; U.uBrow.value.y = N.slant + (K.browTilt ?? 0); U.uMouth.value.set(mo, wide, N.curve * (K.smile ?? 1), N.round); U.uGaze.value.set(clamp(this.g.x, -1, 1), clamp(this.g.y, -1, 1), N.iris, N.spark); U.uMark.value.x = (K.blush ?? 0.3) + N.blush;
+    U.uLid.value.set(open, open, N.smile, K.lid ?? 0); U.uBrow.value.x = N.lift + br * 0.5 + tk * 0.10; U.uBrow.value.y = N.slant + (K.browTilt ?? 0); U.uMouth.value.set(mo, wide, N.curve * (K.smile ?? 1), N.round); U.uGaze.value.set(clamp(this.g.x, -1, 1), clamp(this.g.y, -1, 1), N.iris, N.spark); U.uMark.value.x = (K.blush ?? 0.3) + N.blush;
+  }
+  /** Somewhere along the hem of the coat, or on a sleeve: where drops fall from. */
+  hem(u: number) { const n = this.skirt.length; if (n && u < 0.8) return this.skirt[Math.min(n - 1, (u / 0.8) * n | 0)].p[2].clone(); return this.root.localToWorld((u < 0.9 ? this.handL : this.handR).position.clone()); }
+  /** What hangs behind lies on the coat, not in it. */
+  private over(p: V3, pel: V3) {
+    const n = this.skirt.length; if (!n) return; const c = this.root.localToWorld(pel.clone()); if (p.y > c.y + 0.1 || p.y < c.y - this.L.coat * this.scale * 1.1) return;
+    const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) || 1e-3, a = Math.atan2(dx, dz) - this.yaw; let R = 0, sum = 0;
+    for (let i = 0; i < n; i++) { const w = Math.max(0, Math.cos(a - skirtAngle(i)) - 0.55); if (w <= 0) continue; const q = this.skirt[i].p, j = p.y > q[1].y ? 0 : 1, f = clamp((p.y - q[j].y) / (q[j + 1].y - q[j].y || 1e-3)); R += w * w * Math.hypot(lerp(q[j].x, q[j + 1].x, f) - c.x, lerp(q[j].z, q[j + 1].z, f) - c.z); sum += w * w; }
+    if (sum) { R = R / sum + 0.035 * this.scale; if (d < R) { p.x += (dx / d) * (R - d); p.z += (dz / d) * (R - d); } }
   }
   /** Solves the whole body for this frame. `pos` is the ground point between the feet. */
   update(dt: number, pos: V3, k = 14) {
@@ -113,7 +123,7 @@ export class Human {
     this.hy = dampAngle(this.hy, ty, 6, dt); this.hp = damp(this.hp, tp, 6, dt);
     const qh = E(this.hp + (this.look ? 0 : 0) + P.pitch * 0.35 * (P.pitch > 1 ? 0 : 1), this.hy + (this.look ? 0 : P.yaw * 0.2), P.headR + P.roll * 0.3), body = P.pitch > 0.9 || P.pitch < -0.6; if (body) qh.premultiply(qc.clone().slerp(Q(), 0.25));
     const head = neck.clone().add(V(0, 0.08, 0).applyQuaternion(qc.clone().slerp(qh, 0.5)));
-    rig.set('pelvis', pel, qp); rig.set('spine', spine, qs); rig.set('chest', chest, qc); rig.set('neck', neck, qc.clone().slerp(qh, 0.5)); const hb = rig.set('head', head, qh);
+    rig.set('pelvis', pel, qp); rig.set('spine', spine, qs); rig.set('chest', chest, qc); rig.set('neck', neck, qc.clone().slerp(qh, 0.5)); rig.set('head', head, qh);
     this.headTop.position.copy(head).add(V(0, 0.24, 0).applyQuaternion(qh)); this.back.position.copy(chest); this.back.quaternion.copy(qc);
     // legs
     const front = V(0, 0, 1).applyQuaternion(qp), hips: V3[] = [], knees: V3[] = [];
@@ -121,13 +131,13 @@ export class Human {
       const sd = i ? -1 : 1, hip = pel.clone().add(V(sd * 0.092, -0.04, 0).applyQuaternion(qp)), f = (i ? P.fr : P.fl).clone(); let pit = i ? P.tr : P.tl, fy = 0;
       f.y += 0.09; if (P.fs > 0.001) f.lerp(f.clone().sub(V(0, HIP + 0.04, 0)).applyQuaternion(qp).add(pel), P.fs);
       if (this.feet && this.footW > 0) { const w = this.feet[i], q = w.p.clone().applyMatrix4(inv); f.lerp(q, this.footW); pit = lerp(pit, w.pitch, this.footW); fy = (w.yaw - this.yaw) * this.footW; }
-      const kn = i ? P.kr : P.kl, pole = front.clone().multiplyScalar(1).add(V(sd * kn, 0.12, 0)), knee = ik(hip, f, LEG, SHIN, pole);
+      const kn = i ? P.kr : P.kl, pole = front.clone().multiplyScalar(1).add(V(sd * kn, P.ku, 0)), knee = ik(hip, f, LEG, SHIN, pole);
       rig.set('thigh' + S, hip, aim(knee.clone().sub(hip), pole)); rig.set('shin' + S, knee, aim(f.clone().sub(knee), pole)); rig.set('foot' + S, f, E(pit, fy + sd * 0.12, 0)); hips.push(hip); knees.push(knee);
     }
     // arms
-    const mid = chest.clone().add(V(0, 0.15, 0).applyQuaternion(qc)), wx = SH * lerp(1, this.L.w ?? 1, 0.85);
+    const mid = chest.clone().add(V(0, 0.15, 0).applyQuaternion(qc)), wx = SH * lerp(1, this.L.w ?? 1, 0.85), joints: V3[] = [];
     for (const [i, S] of ['L', 'R'].entries()) {
-      const sd = i ? -1 : 1, sh = mid.clone().add(V(sd * wx, 0, 0).applyQuaternion(qc)), h = mid.clone().add((i ? P.hr : P.hl).clone().applyQuaternion(qc)), pole = (i ? P.er : P.el).clone().applyQuaternion(qc), elb = ik(sh, h, ARM, FORE + 0.02, pole);
+      const sd = i ? -1 : 1, sh = mid.clone().add(V(sd * wx, 0, 0).applyQuaternion(qc)), h = mid.clone().add((i ? P.hr : P.hl).clone().applyQuaternion(qc)), pole = (i ? P.er : P.el).clone().applyQuaternion(qc), elb = ik(sh, h, ARM, FORE + 0.02, pole); joints.push(sh, elb, h);
       rig.set('arm' + S, sh, aim(elb.clone().sub(sh), pole.clone().negate())); const qf = aim(h.clone().sub(elb), pole.clone().negate()); rig.set('fore' + S, elb, qf);
       const qhand = qf.clone().multiply(E(i ? P.br : P.bl, (i ? -1 : 1) * 0.3 + (i ? P.wr : P.wl), 0)); rig.set('hand' + S, h, qhand); const o = i ? this.handR : this.handL; o.position.copy(h).add(V(-sd * 0.016, -0.052, 0.006).applyQuaternion(qhand)); o.quaternion.copy(qhand);
       // fingers: two joints that close towards the palm, and a thumb that closes over them
@@ -138,32 +148,52 @@ export class Human {
     const W = root.matrixWorld, toW = (p: V3) => p.clone().applyMatrix4(W), wq = root.quaternion, wind = this.wind, step = Math.min(dt, 1 / 40);
     const near = !G.r || G.r.camera.position.distanceToSquared(pos) < 900;
     if (this.skirt.length) {
-      const kw = knees.map(toW), hw = hips.map(toW), low = [rig.bones[rig.id.footL].position, rig.bones[rig.id.footR].position].map(toW), rad = 0.085 * s, len = this.L.coat;
+      const kw = knees.map(toW), hw = hips.map(toW), low = [rig.bones[rig.id.footL].position, rig.bones[rig.id.footR].position].map(toW), rad = 0.085 * s, len = this.L.coat, mid = [hw, kw, low].map((q) => q[0].clone().add(q[1]).multiplyScalar(0.5)), wide = [hw, kw, low].map((q) => q[0].distanceTo(q[1]) * 0.5), legs = V(0, -1, 0).applyQuaternion(qp).applyQuaternion(wq);
       for (let c = 0; c < COLS; c++) {
-        const a = skirtAngle(c), out = V(Math.sin(a), 0, Math.cos(a)), an = pel.clone().add(V(Math.sin(a) * 0.14, 0.08, Math.cos(a) * 0.108).applyQuaternion(qp)), aw = toW(an), dw = V(out.x * 0.17, -1, out.z * 0.17).applyQuaternion(qp).normalize().applyQuaternion(wq), ow = out.clone().applyQuaternion(qp).applyQuaternion(wq), st = this.skirt[c];
+        const a = skirtAngle(c), out = V(Math.sin(a), 0, Math.cos(a)), an = pel.clone().add(V(Math.sin(a) * 0.14, 0.08, Math.cos(a) * 0.108).applyQuaternion(qp)), aw = toW(an), dw = V(out.x * 0.17, -1, out.z * 0.17).applyQuaternion(qp).normalize().applyQuaternion(wq), ow = out.clone().applyQuaternion(qp).applyQuaternion(wq), st = this.skirt[c], sh = 1 - 0.66 * this.gather; st.seg = (len / 2) * s * sh;
         if (near) st.step(step, aw, dw, wind, 3.2, 9, (p, i) => {
           for (let l = 0; l < 2; l++) { // keep the panel outside both legs
             const A = i === 1 ? hw[l] : kw[l], Bp = i === 1 ? kw[l] : low[l], d = Bp.clone().sub(A), t = clamp(p.clone().sub(A).dot(d) / d.lengthSq()), q = A.clone().addScaledVector(d, t), e = p.clone().sub(q), dist = e.dot(ow);
             if (dist < rad) p.addScaledVector(ow, (rad - dist) * 0.9);
           }
-          const g0 = pos.y + 0.03; if (p.y < g0) p.y = g0;
-        });
-        const m1 = st.p[1].clone().applyMatrix4(inv), m2 = st.p[2].clone().applyMatrix4(inv), of = V(Math.sin(a), 0, Math.cos(a)).applyQuaternion(qp), fr = V(0, 0, 1).applyQuaternion(qp); void of;
+          if (this.flow > 0.01) { // a stream closes a coat
+            const A = mid[i - 1], d = mid[i].clone().sub(A), t = clamp(p.clone().sub(A).dot(d) / (d.lengthSq() || 1)), q = A.clone().addScaledVector(d, t), e = p.clone().sub(q), l = e.length(), most = (i === 1 ? 0.13 : 0.115) * s + wide[i] * 0.9; if (l > most) p.addScaledVector(e, (most / l - 1) * 0.7 * this.flow);
+          }
+          if (this.room) this.room(p, 0.035); else if (p.y < pos.y + 0.03 && this.flow < 0.5) p.y = pos.y + 0.03;
+          const low1 = (p.x - aw.x) * legs.x + (p.y - aw.y) * legs.y + (p.z - aw.z) * legs.z, least = st.seg * (i === 1 ? 0.02 : 0.12); if (low1 < least) p.addScaledVector(legs, least - low1); // it may stand out like a dancer's, but never turn over
+        }, this.level);
+        const m1 = st.p[1].clone().applyMatrix4(inv), m2 = st.p[2].clone().applyMatrix4(inv), fr = V(0, 0, 1).applyQuaternion(qp);
         if (!near) { m1.copy(an).add(V(out.x * 0.05, -len / 2, out.z * 0.05)); m2.copy(m1).add(V(out.x * 0.04, -len / 2, out.z * 0.04)); }
-        rig.set('k' + c, an.clone().add(V(0, 0, 0)), aim(m1.clone().sub(an).add(V(-out.x * 0.035, 0, -out.z * 0.027)), fr)); rig.set('K' + c, m1, aim(m2.clone().sub(m1).add(V(-out.x * 0.035, 0, -out.z * 0.027)), fr));
+        rig.set('k' + c, an.clone().add(V(0, 0, 0)), aim(m1.clone().sub(an).add(V(-out.x * 0.035, 0, -out.z * 0.027)), fr)).scale.y = sh; rig.set('K' + c, m1, aim(m2.clone().sub(m1).add(V(-out.x * 0.035, 0, -out.z * 0.027)), fr)).scale.y = sh;
       }
     }
     if (near) for (const [i, st] of this.scarf.entries()) {
-      const n = i ? 'sb' : 'sa', an = neck.clone().add(V(i ? -0.02 : 0.045, -0.01, -0.095).applyQuaternion(qc)), aw = toW(an), bk = toW(chest), rr = 0.17 * s;
-      st.step(step, aw, V(0, -1, -0.25).applyQuaternion(wq), wind, 2.1, 6.5, (p) => { const d = p.clone().sub(bk); d.y = 0; const l = d.length(); if (l < rr && p.y < aw.y && p.y > pos.y + 0.7 * s) p.addScaledVector(d.divideScalar(l || 1), rr - l); if (p.y < pos.y + 0.04) p.y = pos.y + 0.04; });
-      for (let j = 0; j < SCARF; j++) { const p = st.p[j].clone().applyMatrix4(inv), q = st.p[Math.min(SCARF - 1, j + 1)].clone().applyMatrix4(inv), o = j === SCARF - 1 ? p.clone().sub(st.p[SCARF - 2].clone().applyMatrix4(inv)) : q.sub(p); rig.set(n + j, p, aim(o, V(0, 0.15, 1).applyAxisAngle(V(0, 1, 0), Math.sin(this.clock * 2 + j) * 0.25))); }
+      const n = i ? 'sb' : 'sa', an = neck.clone().add(V(i ? -0.02 : 0.045, -0.01, -0.095).applyQuaternion(qc)), aw = toW(an), bk = toW(chest), rr = 0.17 * s, J = joints.map(toW), lie = this.lie[i];
+      st.step(step, aw, V(0, -1, -0.25).applyQuaternion(wq), wind, 2.1, 6.5, (p, j) => {
+        const d = p.clone().sub(bk); d.y = 0; const l = d.length(); if (l < rr && p.y < aw.y && p.y > pel.y * s + pos.y) p.addScaledVector(d.divideScalar(l || 1), rr - l);
+        for (const [a, b, r] of LIMBS) if (outside(p, J[a], J[b], r * s)) lie[j].lerp(EN, 0.25); this.over(p, pel); if (this.room) this.room(p, 0.05); else if (p.y < pos.y + 0.04) p.y = pos.y + 0.04;
+      }, this.level);
+      // it lies flat on whatever it touches, and carries that turn on down to the fringe
+      const pt = st.p.map((p) => p.clone().applyMatrix4(inv)), un = wq.clone().invert(), flat = V(0, 0, 1), was = V(0, -1, 0), slow = 1 - Math.exp(-11 * dt);
+      for (let j = 0; j < SCARF; j++) {
+        const o = (j < SCARF - 1 ? pt[j + 1].clone().sub(pt[j]) : pt[j].clone().sub(pt[j - 1])).normalize(), f = this.inner[i][j]; flat.applyQuaternion(Q().setFromUnitVectors(was, o)).sub(lie[j].clone().applyQuaternion(un)); flat.addScaledVector(o, -flat.dot(o)).normalize(); was.copy(o); lie[j].multiplyScalar(1 - Math.min(1, dt * 5));
+        f.addScaledVector(o, -f.dot(o)); if (f.lengthSq() < 0.02) f.copy(flat); f.normalize(); f.applyAxisAngle(o, Math.atan2(EN.crossVectors(f, flat).dot(o), f.dot(flat)) * slow); // cloth takes a moment to turn over
+        rig.set(n + j, pt[j], aim(o, f.clone().applyAxisAngle(o, Math.sin(this.clock * 2 + j) * 0.2)));
+      }
     }
     for (const [i, st] of this.hair.entries()) {
       const sw = this.L.swing[i], an = head.clone().add(V(sw.at[0], sw.at[1] + 0.085, sw.at[2]).multiplyScalar(hk).applyQuaternion(qh)), dn = V(0, -1, 0).applyQuaternion(qh), ow = V(sw.at[0], 0, sw.at[2]).normalize().applyQuaternion(qh).applyQuaternion(wq), hd = toW(head.clone().add(V(0, 0.02 * hk, 0).applyQuaternion(qh))), rr = 0.112 * hk * s;
-      if (near) st.step(step, toW(an), dn.clone().applyQuaternion(wq), wind, 3.4, 6, (p) => { const d = p.clone().sub(hd), q = d.dot(ow); if (d.length() < rr * 1.25 && q < rr) p.addScaledVector(ow, (rr - q) * 0.5); }); const h = st.p.map((p, j) => (near ? p.clone().applyMatrix4(inv) : an.clone().addScaledVector(dn, j * sw.seg * hk)));
+      if (near) st.step(step, toW(an), dn.clone().applyQuaternion(wq), wind, 3.4, 6, (p) => { const d = p.clone().sub(hd), q = d.dot(ow); if (d.length() < rr * 1.25 && q < rr) p.addScaledVector(ow, (rr - q) * 0.5); }, this.level); const h = st.p.map((p, j) => (near ? p.clone().applyMatrix4(inv) : an.clone().addScaledVector(dn, j * sw.seg * hk)));
       for (let j = 0; j < sw.n; j++) rig.set(`q${i}_${j}`, h[j], aim(j < sw.n - 1 ? h[j + 1].clone().sub(h[j]) : h[j].clone().sub(h[j - 1]), V(0, 0, 1).applyQuaternion(qh)));
     }
     if (rig.id.bag != null) { this.bagS.lerp(V(P.roll * 0.5, 0, P.pitch * 0.5), 0.2); rig.set('bag', pel.clone().add(V(-0.17, 0.04, 0.02).applyQuaternion(qp)), qp.clone().multiply(E(-this.bagS.z, 0, this.bagS.x))); }
   }
 }
-const MR = new THREE.Matrix4(), QR = new THREE.Quaternion();
+const MR = new THREE.Matrix4(), QR = new THREE.Quaternion(), EN = V();
+/** What a scarf cannot hang through: the shoulders, and both arms. Joints are shoulder, elbow and wrist, left and then right. */
+const LIMBS: [number, number, number][] = [[0, 3, 0.088], [0, 1, 0.084], [1, 2, 0.068], [3, 4, 0.084], [4, 5, 0.068]];
+/** Moves a point out of a limb from `a` to `b`. Which way that was is left in EN. */
+const outside = (p: V3, a: V3, b: V3, r: number) => {
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy + (p.z - a.z) * dz) / (dx * dx + dy * dy + dz * dz || 1)), x = p.x - a.x - dx * t, y = p.y - a.y - dy * t, z = p.z - a.z - dz * t, l = Math.hypot(x, y, z); if (l >= r || l < 1e-5) return false;
+  const k = (r - l) / l; p.x += x * k; p.y += y * k; p.z += z * k; EN.set(x / l, y / l, z / l); return true;
+};

@@ -1,4 +1,4 @@
-import { emit, G, on } from '../core/g';
+import { emit, on } from '../core/g';
 import { inp } from '../core/input';
 import { L, tx, type Tx } from '../core/i18n';
 import { host } from '../core/phone';
@@ -77,4 +77,4 @@ function booklet(o: Opts, S: ReturnType<typeof subjects>, off: (() => void)[], s
 }
 const stopper = (off: (() => void)[]) => { const c = new AbortController(); off.push(() => c.abort()); return c.signal; };
 on('fullscreen', toggleFull); on('setting', applyPage);
-void G;
+

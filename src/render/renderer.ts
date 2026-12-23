@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { U } from './uniforms';
 import { COMMON } from './glsl';
 import { clamp } from '../core/math';
+import { settings } from '../core/settings';
 import type { Water } from './water';
 
 /** Layers: what each camera is allowed to see. */
@@ -119,7 +120,6 @@ export class Renderer {
         float l0 = dot(c, vec3(.3, .59, .11));
         c *= 1. + (pg.b - .5) * .075 + (ph.a - .5) * .085; c = mix(vec3(l0), c, 1.02);
         c = max(c, 0.); c = c / (1. + max(c - .8, 0.) * .55); // only the brightest values are compressed
-        c = mix(c, c * vec3(.62, .95, 1.12), uUnder * .75);
         c *= 1. - .30 * smoothstep(.38, .85, r); c = mix(c, vec3(.80, .89, 1.) * (.75 + .35 * ph.a), uCold * smoothstep(.34, .8, r + (pg.r - .5) * .3));
         c = mix(c, mix(vec3(.003, .022, .062), vec3(.66, .83, .93), pow(sat(l0 * 1.12), 1.55)), uBlue);
         c = mix(c, vec3(.86, .97, 1.) * 1.2, uFlash); c = mix(c, uFadeCol * (.9 + .2 * ph.a), uFade);
@@ -191,7 +191,7 @@ export class Renderer {
     if (U.uShK.value.y > 0) this.shadow(this.dynCam, this.shD, LAYER.castDynamic, 20, focus, U.uShDM.value);
   }
   frame(focus: THREE.Vector3) {
-    this.shade(focus); const { gl, scene, camera, q, m } = this;
+    this.shade(focus); const { gl, scene, camera, q, m } = this, sunk = camera.position.y < U.uWater.value - 0.02 && U.uIce.value < 0.5; U.uSea.value.w = this.sea(camera.position.y, q.fancyWater); this.fx.under.value = sunk ? (settings.reduceMotion ? 0.2 : 1) : 0;
     const inWater = this.water?.mesh.visible, late = 1 << LAYER.late;
     if (q.fancyWater && inWater) {
       // mirror the camera in the water, and draw a reduced valley
@@ -249,13 +249,15 @@ export class Renderer {
   snapshot(cam: THREE.PerspectiveCamera, w: number, h: number, raw = false, scene = this.scene): HTMLCanvasElement { const hdr = this.expose(cam, w, h, scene), c = this.develop(hdr, w, raw); hdr.depthTexture.dispose(); hdr.dispose(); this.gl.setRenderTarget(null); return c; }
   /** One look at the valley, developed twice: a square in colour from the middle, for the holes in the sky, and the whole as a blueprint, for the journal. They fill in when the graphics card gets round to it; `later` says when. */
   plates(cam: THREE.PerspectiveCamera, w: number, h: number, square: boolean, later: Promise<void>[]) { const hdr = this.expose(cam, w, h, this.scene), a = square ? this.develop(hdr, h, true, later) : null, b = this.develop(hdr, w, false, later); hdr.depthTexture.dispose(); hdr.dispose(); this.gl.setRenderTarget(null); return [a, b]; }
+  /** How the water is to be drawn for an eye at this height: 1 from inside it, -1 from above without the means to look into it, 0 with. */
+  private sea(y: number, fancy: boolean) { return U.uIce.value > 0.5 ? 0 : y < U.uWater.value - 0.02 ? 1 : fancy ? 0 : -1; }
   private expose(cam: THREE.PerspectiveCamera, w: number, h: number, scene: THREE.Scene) {
     const hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
     const gl = this.gl;
     cam.aspect = w / h; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); scene.updateMatrixWorld();
-    cam.layers.set(LAYER.main); U.uPxH.value = h; gl.setRenderTarget(hdr); gl.clear(true, true, false); gl.render(scene, cam);
+    const sea = U.uSea.value.w; U.uSea.value.w = scene === this.scene ? this.sea(cam.position.y, false) : 0; cam.layers.set(LAYER.main); U.uPxH.value = h; gl.setRenderTarget(hdr); gl.clear(true, true, false); gl.render(scene, cam);
     if (scene === this.scene) { this.water.fancy(false); cam.layers.set(LAYER.late); gl.setRenderTarget(hdr); gl.render(scene, cam); this.water.fancy(this.q.fancyWater); }
-    return hdr;
+    U.uSea.value.w = sea; return hdr;
   }
   /** Turns what `expose` caught into a picture `cw` wide, taken from the middle. */
   private develop(hdr: THREE.WebGLRenderTarget, cw: number, raw: boolean, later?: Promise<void>[]): HTMLCanvasElement {

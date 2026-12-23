@@ -1,10 +1,8 @@
-import * as THREE from 'three';
 import { emit, G, on } from '../core/g';
 import { inp } from '../core/input';
-import { damp } from '../core/math';
 import { settings } from '../core/settings';
 import type { Npc } from '../actors/npc';
-import { GOALS, NUDGE, SIGHTS } from '../text/lines';
+import { GOALS, NUDGE } from '../text/lines';
 import { WHO } from '../text/who';
 
 /** When help arrives, in seconds of getting nowhere: birds, somebody calling out, a glint, the words, the distance. */
@@ -24,7 +22,6 @@ export class Hints {
     if (F) { const free = l >= 1 && g.pos && g.key !== 'free'; F.goal = free ? g.pos : null; }
     if (l >= 2 && play && this.called === 0) { this.called = 1; this.callOut(g.key); } if (l >= 4 && play && this.called === 1 && mode !== 'always') { this.called = 2; G.hud.say(GOALS[g.key].hint); }
     if (l >= 3 && g.pos && play) { const p = g.pos, d = p.distanceTo(P.pos), fx = G.fx; this.acc += dt * 7; while (this.acc > 1) { this.acc--; const a = fx.rand() * 6.283, r = 0.35 + fx.rand() * 0.5; fx.add({ x: p.x + Math.cos(a) * r, y: p.y + 0.2 + fx.rand() * 1.1, z: p.z + Math.sin(a) * r, vy: 0.5, size: d > 40 ? 0.16 : 0.055, life: 1.2, kind: 2, hex: '#ffe9a0', a: 1 }); } if (d > 25 && fx.rand() < dt * 3) fx.add({ x: p.x, y: p.y + 1.4, z: p.z, size: Math.min(3, d / 26), life: 0.8, kind: 2, hex: '#ffd977', a: 0.4 }); this.chime -= dt; if (this.chime < 0 && d > 8) { this.chime = 9; emit('glint', p); } }
-    void damp; void THREE; void SIGHTS;
   }
   /** Whoever is nearest calls across; if nobody is, Merryn remembers. */
   private callOut(key: string) {

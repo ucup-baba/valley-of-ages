@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { emit, G } from '../core/g';
 import { inp } from '../core/input';
 import { clamp, damp, ease, lerp, smooth, TAU } from '../core/math';
-import { flag, save, touch, writeSave } from '../core/state';
+import { save, touch, writeSave } from '../core/state';
 import { settings } from '../core/settings';
 import { MACHINE } from '../actors/machine';
 
@@ -50,6 +50,6 @@ export class Travel {
       const f = this.s - Math.floor(this.s), turns = settings.reduceMotion ? 1 : 5; G.world.sunSpin = f < 0.0005 ? 0 : f * TAU * turns; G.world.apply(this.s); const det = Math.round(this.s); if (det !== this.lastDet) { this.lastDet = det; emit('detent', det); }
     } const v = Math.abs(this.s - s0) / Math.max(dt, 1e-3); this.speed = damp(this.speed, this.away ? clamp(0.25 + v * 1.7) : 0, this.away ? 3 : 4, dt);
     this.angle += dt * 0.11; const c = G.cam; if (c.shot) { const a = 0.35 + Math.sin(this.angle) * 0.22, tall = innerWidth / innerHeight < 0.8, d = (tall ? 9.2 : 7.6) - this.speed * 0.5, y = G.terrain.h(0, 0); c.shot.pos.set(Math.sin(a) * d, y + (tall ? 2.6 : 2.15), Math.cos(a) * d); c.shot.fov = this.fov + this.speed * 6; }
-    G.r.fx.speed.value = settings.reduceMotion ? 0 : damp(G.r.fx.speed.value, this.speed * 0.45, 5, dt); M.update(dt, this.speed, this.lever); G.leverBall = M.ball.getWorldPosition(new THREE.Vector3()); void flag;
+    G.r.fx.speed.value = settings.reduceMotion ? 0 : damp(G.r.fx.speed.value, this.speed * 0.45, 5, dt); M.update(dt, this.speed, this.lever); G.leverBall = M.ball.getWorldPosition(new THREE.Vector3());
   }
 }

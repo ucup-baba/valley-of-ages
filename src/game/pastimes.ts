@@ -46,7 +46,7 @@ const golf: Habit = { id: 'golf', dur: 7.4, uses: 'lr', after: 14, w: 1.1, face:
 } };
 /** Three thrusts at nobody, and a salute. */
 const fence: Habit = { id: 'fence', dur: 5.4, uses: 'lr', after: 12, w: 1.1, face: [[0.6, 'firm', 3], [3.75, 'smug', 1.8]], do(P, t, k, S, dt) {
-  const u = draw(P, t, k, S, 5.4), q = u * k, j = [1.25, 1.85, 2.6].reduce((m, a) => Math.max(m, smooth(a, a + 0.11, t) * (1 - smooth(a + 0.24, a + 0.5, t))), 0), g = on(t, 0.7, 3.5, 0.35), sal = on(t, 3.55, 4.62, 0.25, 0.3), end = smooth(3.0, 3.25, t); dir(S, [0.02 - 0.3 * (1 - j) * (1 - sal), 0.24 * (1 - j) + 1.6 * sal, 1 - sal], u); S.um.face.set(0, -1, 0.2); void end;
+  const u = draw(P, t, k, S, 5.4), q = u * k, j = [1.25, 1.85, 2.6].reduce((m, a) => Math.max(m, smooth(a, a + 0.11, t) * (1 - smooth(a + 0.24, a + 0.5, t))), 0), g = on(t, 0.7, 3.5, 0.35), sal = on(t, 3.55, 4.62, 0.25, 0.3); dir(S, [0.02 - 0.3 * (1 - j) * (1 - sal), 0.24 * (1 - j) + 1.6 * sal, 1 - sal], u); S.um.face.set(0, -1, 0.2);
   hand(P, R, via(j, [0, [0.2, -0.17, 0.29]], [1, [0.03, 0.015, 0.515]]), q * g, [0.55, -0.85, -0.2], 1); hand(P, R, [0.04, -0.045, 0.24], q * sal, [0.9, -0.5, 0], 1); hand(P, L, [0.27 - 0.02 * j, 0.1 - 0.26 * j, -0.2 - 0.12 * j], g * k, [0.9, 0.2, -0.2], 0.12); add(P, g * k, { twist: -0.55 + 0.35 * j, y: -0.06 - 0.09 * j, z: 0.1 * j, pitch: 0.14 * j, headY: 0.5 - 0.3 * j }); add(P, sal * k, { headP: 0.06, spine: -0.05 });
   if (t > 0.75 && t < 3.6) S.feet = [[0.12, -0.2, 1.05], [-0.06, 0.2 + 0.24 * (j > 0.3 ? 1 : 0), -0.05]]; for (const a of [1.25, 1.85, 2.6]) if (now(t, dt, a)) emit('swish', 0);
 } };

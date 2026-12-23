@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { G } from '../core/g';
 import { flag } from '../core/state';
 import { clamp, lerp, mixHex, smooth, TAU } from '../core/math';
@@ -70,7 +69,7 @@ export function balloon(W: EraWorld) {
   }, { shadow: 'dynamic' });
   const rope = W.prop(x, y0, z, (g) => g.set('cloth', '#a58d62').cyl(0.022, 0.022, 1, 5, 0), { shadow: 'none' }), col: any = { t: 'b', x, z, y0, y1: y0 + 0.14, hx: 0.86, hz: 0.86, c: 1, s: 0, noCam: true, surf: 'wood', tag: 'basket' };
   W.actors.push({ cols: [col] }); const st = (W as any).balloon = { up: 0, y: 0, group: b, col, want: false, x, z, y0 };
-  W.ticks.push((dt, near) => { st.up += clamp((st.want ? 1 : 0) - st.up, -dt / 11, dt / 10); const h = smooth(0, 1, st.up) * 27, bob = Math.sin(G.time * 0.7) * 0.12 * (0.3 + st.up); st.y = h + bob * (h > 0.5 ? 1 : 0.0); b.position.y = y0 + st.y; b.rotation.set(Math.sin(G.time * 0.5) * 0.012, 0.3 + Math.sin(G.time * 0.13) * 0.1 * st.up, Math.cos(G.time * 0.43) * 0.012); col.y0 = y0 + st.y - 0.1; col.y1 = y0 + st.y + 0.14; rope.scale.set(1, Math.max(0.01, st.y), 1); void near; });
+  W.ticks.push((dt, near) => { st.up += clamp((st.want ? 1 : 0) - st.up, -dt / 11, dt / 10); const h = smooth(0, 1, st.up) * 27, bob = Math.sin(G.time * 0.7) * 0.12 * (0.3 + st.up); st.y = h + bob * (h > 0.5 ? 1 : 0.0); b.position.y = y0 + st.y; b.rotation.set(Math.sin(G.time * 0.5) * 0.012, 0.3 + Math.sin(G.time * 0.13) * 0.1 * st.up, Math.cos(G.time * 0.43) * 0.012); col.y0 = y0 + st.y - 0.1; col.y1 = y0 + st.y + 0.14; rope.scale.set(1, Math.max(0.01, st.y), 1); });
 }
 function digSite(W: EraWorld) {
   // a section cut into the mound, so that one can read it like a cake
@@ -130,5 +129,5 @@ export function* buildHome(W: EraWorld): Generator<void> {
   for (const [x, z] of [[-62, -30], [-66, -24], [-62, -36], [-57, -32.5], [-68, -31], [-67, -17], [-71, -22]]) W.tree('apple', x, z, W.r.range(0.95, 1.2)); for (const [x, z, s] of [[-25, -19, 1.25], [25, -44, 1.15], [33, 5, 1.05], [-31, 28, 1.1], [51, 38, 1.2], [-84, -10, 1.3], [66, -22, 1.05], [14, 28, 1.0], [-14, -84, 1.15], [-58, -62, 1.2], [96, 22, 1.1], [24, 70, 1.1]]) W.tree('oak', x, z, s); for (const [x, z] of [[-6, 40], [6, 47], [-59, 34], [-50, 86], [0, 62]]) if (W.h(x, z) > 0.6) W.tree('willow', x, z, W.r.range(0.9, 1.15)); yield;
   W.scatter({ n: 34, path: 4, slope: 0.72, gap: 3.4, clump: 0.15, avoid: 1.5 }, (x, z) => W.tree('birch', x, z, W.r.range(0.75, 1.15)), 21); W.scatter({ n: 26, path: 4.5, slope: 0.6, gap: 5, hMin: 5.5, avoid: 1.5 }, (x, z) => W.tree(W.r() < 0.6 ? 'oak' : 'pine', x, z, W.r.range(0.8, 1.2)), 22); W.farWoods(['oak', 'birch', 'pine', 'oak'], 170); W.rocks(46, '#aaa89f'); yield;
   W.scatter({ n: 230, area: [58, -9, 10.5], path: 2.2, slope: 0.7 }, (x, z) => W.put(x, z, W.r() * 6, (g) => g.mat('plant', { sway: 0.9 }).color('#f0d58a', 0.08).tuft(TILE.grass, 0.95, 1.05, 2, true)), 23); W.mask.disc(58, -9, 11, 1, 0.75, 0.4);
-  meadow(W); W.plants([[TILE.bluebell, 0.45, 0.5, null, 2]], { n: 320, area: [-25, -19, 9], path: 1.6 }, 24); W.plants([[TILE.bluebell, 0.45, 0.5, null, 2], [TILE.fern, 0.7, 0.6, '#a8c878', 2]], { n: 240, area: [-14, -84, 13] }, 25); void clamp; void THREE; yield;
+  meadow(W); W.plants([[TILE.bluebell, 0.45, 0.5, null, 2]], { n: 320, area: [-25, -19, 9], path: 1.6 }, 24); W.plants([[TILE.bluebell, 0.45, 0.5, null, 2], [TILE.fern, 0.7, 0.6, '#a8c878', 2]], { n: 240, area: [-14, -84, 13] }, 25); yield;
 }

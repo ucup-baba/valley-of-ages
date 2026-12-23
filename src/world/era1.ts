@@ -1,5 +1,4 @@
-import { G } from '../core/g';
-import { clamp, lerp, mixHex, smooth, TAU } from '../core/math';
+import { lerp, mixHex, TAU } from '../core/math';
 import { TILE } from '../render/atlas';
 import type { EraWorld } from './eraworld';
 import type { Geo } from './geo';
@@ -54,5 +53,5 @@ export function* buildWinter(W: EraWorld): Generator<void> {
   // drifts
   W.scatter({ n: 46, path: 2, slope: 0.7, gap: 5 }, (x, z) => W.put(x, z, 0.65, (g) => { const s = W.r.range(1.2, 3); g.set('plain', '#ffffff').surf(18, 6, (u, w) => { const a = u * TAU, k = Math.cos(w * 1.57) ** 0.8; return V(Math.cos(a) * s * k, Math.sin(w * 1.57) * s * 0.17 - 0.1, Math.sin(a) * s * 0.6 * k * (Math.sin(a) > 0 ? 1.3 : 0.8)); }, { close: true, us: 6, vs: 2 }); }), 46);
   // tracks of the herd: great round dints
-  for (let i = 0; i < 26; i++) { const t = i / 25, x = lerp(30, 58, t) + Math.sin(i * 1.3) * 0.6, z = lerp(2, 16, t) + (i % 2 ? 1.2 : -0.2); W.mask.disc(x, z, 0.6, 3, 0.75, 0.5).disc(x, z, 0.6, 1, 0.8, 0.5); } void smooth; void G; yield;
+  for (let i = 0; i < 26; i++) { const t = i / 25, x = lerp(30, 58, t) + Math.sin(i * 1.3) * 0.6, z = lerp(2, 16, t) + (i % 2 ? 1.2 : -0.2); W.mask.disc(x, z, 0.6, 3, 0.75, 0.5).disc(x, z, 0.6, 1, 0.8, 0.5); } yield;
 }

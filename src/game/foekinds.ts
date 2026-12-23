@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { G, emit } from '../core/g';
 import { tx, type Tx } from '../core/i18n';
 import { clamp, easeOut, lerp, smooth } from '../core/math';
@@ -86,7 +85,7 @@ function wolf(f: Foe) {
 }
 // ------------------------------------------------------------------------------------------------ on nothing at all
 function tidier(f: Foe, dt: number) {
-  const b = f.body as Tidier, g = b.goal, t = f.t, q = f.q, c = f.clock, sd = f.side, [L, R] = b.hands; b.rate = 11; b.spin = 2; Object.assign(g, { pitch: 0, roll: 0, twist: 0, fold: 0, puff: 0, hover: 0.92 }); L.set(0.26, -0.10, 0.17); R.set(-0.27, -0.12, 0.16); b.aim.set(0, -0.15, 1); void dt;
+  const b = f.body as Tidier, g = b.goal, t = f.t, q = f.q, c = f.clock, sd = f.side, [L, R] = b.hands; b.rate = 11; b.spin = 2; Object.assign(g, { pitch: 0, roll: 0, twist: 0, fold: 0, puff: 0, hover: 0.92 }); L.set(0.26, -0.10, 0.17); R.set(-0.27, -0.12, 0.16); b.aim.set(0, -0.15, 1);
   const at = () => { const d = f.toward(); b.aim.set(sin(d.a), clamp(d.dy / Math.max(1, d.d), -0.6, 0.6), Math.cos(d.a)); };
   switch (f.st) {
     case 'roam': b.feel('calm'); R.set(-0.16 + 0.13 * sin(c * 2.6), -0.25, 0.20 + 0.05 * Math.cos(c * 2.6)); g.pitch = 0.16; b.spin = 3; break;
@@ -142,7 +141,6 @@ function crab(f: Foe, dt: number) {
   b.guard += (guard - b.guard) * (1 - Math.exp(-13 * dt)); b.low += (low - b.low) * (1 - Math.exp(-13 * dt)); b.snip += (snip - b.snip) * (1 - Math.exp(-30 * dt)); b.slam = slam; b.tip = tip;
 }
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const pack = (f: Foe) => { emit('foe', f.k.id, 'howl', f.pos, f.s); G.foes.rally(f); };
 /** Who lives where, what they are called, and how they go about it. */
 export const KINDS: Record<KindId, KindDef> = {
@@ -194,4 +192,3 @@ export const PACKS: [number, number, number, boolean?][][] = [
   [[20, 28, 3], [-44, -56, 3], [48, 54, 2, true]],
   [[-37, 10, 3], [14, -58, 3], [34, 60, 2, true]],
 ];
-void V;

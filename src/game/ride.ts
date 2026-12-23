@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { emit, G } from '../core/g';
 import { inp } from '../core/input';
 import { tx } from '../core/i18n';
-import { clamp, damp, lerp, smooth, wrapPi } from '../core/math';
+import { damp, lerp, smooth, wrapPi } from '../core/math';
 import { AT } from '../world/layout';
 import { act, after } from './interact';
 
@@ -12,7 +12,7 @@ type St = 'free' | 'come' | 'bow' | 'ride' | 'climb' | 'top' | 'down';
 const [PX, PZ] = AT.pinnacle; export const STAND = { x: 61.6, z: PZ + 11.9, yaw: 0 }; STAND.yaw = Math.atan2(PX - STAND.x, PZ - STAND.z);
 /** The matriarch: called with ferns, ridden on the crown of her head, and tall enough to reach the nest. */
 export class Ride {
-  st: St = 'free'; t = 0; private o0: any; private from = { x: 0, z: 0, yaw: 0 }; private look = 0;
+  st: St = 'free'; t = 0; private o0: any; private from = { x: 0, z: 0, yaw: 0 };
   get b() { return G.cast.matriarch; } get on() { return this.st === 'ride' || this.st === 'climb' || this.st === 'top'; }
   init() {
     const ferns = V(47.5, G.terrain.h(47.5, 4.5), 4.5), P = () => G.player;
@@ -27,13 +27,13 @@ export class Ride {
   call() { const b = this.b; G.cast.busy.add(b); this.o0 ??= b.o; b.o = { ...this.o0, walk: 2.5, turn: 0.55, r: 1.35 }; b.halt(); emit('animal', 'longneck', b.pos, b.s); this.go('come'); }
   private release() { const b = this.b; b.o = this.o0; this.o0 = null; b.q.goal.rear = 0; b.q.hands = null; b.q.reach = null; b.home = { x: b.pos.x, z: b.pos.z }; b.set('idle', 6); b.pose('stand'); G.cast.busy.delete(b); this.go('free'); }
   private mount() {
-    const b = this.b, p = G.player; p.carry(null); emit('animal', 'munch', b.pos, 1); p.sit({ obj: b.q.crown, pos: V(0, 0, 0), yaw: 0, h: 0.2, pose: 'ride' }); b.q.look = null; after(0.7, () => { b.q.reach = null; b.pose('alert'); }); this.go('ride'); emit('ridden', true); this.look = 0;
+    const b = this.b, p = G.player; p.carry(null); emit('animal', 'munch', b.pos, 1); p.sit({ obj: b.q.crown, pos: V(0, 0, 0), yaw: 0, h: 0.2, pose: 'ride' }); b.q.look = null; after(0.7, () => { b.q.reach = null; b.pose('alert'); }); this.go('ride'); emit('ridden', true);
   }
   private stepOff() { const p = G.player, y = G.terrain.h(PX, PZ) + 25.05, a = p.pos.clone(), q = V(PX - 0.1, y, PZ + 0.55), yaw = Math.atan2(q.x - a.x, q.z - a.z); p.stand(a.x, a.z, a.y); p.yaw = yaw; p.vault(a, q, yaw); emit('ridden', false); after(2.2, () => this.go('down')); this.b.pose('stand'); this.go('down'); this.t = -1.6; }
   reset() { if (this.st !== 'free') this.release(); const b = this.b; b.halt(); b.place(55, -6, -1.4); b.home = { x: 55, z: -6 }; }
   update(dt: number) {
     this.t += dt; const b = this.b, q = b.q, p = G.player, g = q.goal; if (G.era !== 0) { if (this.st !== 'free') { if (this.on) p.stand(b.pos.x + 4, b.pos.z + 2, G.terrain.h(b.pos.x + 4, b.pos.z + 2)); this.release(); } return; }
-    p.camScale = damp(p.camScale, this.on ? 2.3 : 1, 2, dt); q.reachW = damp(q.reachW, q.reach ? 1 : 0, this.st === 'top' || this.st === 'climb' ? 1.6 : 2.4, dt); if (this.st === 'free') return;
+    if (!G.mounts.on) p.camScale = damp(p.camScale, this.on ? 2.3 : 1, 2, dt); q.reachW = damp(q.reachW, q.reach ? 1 : 0, this.st === 'top' || this.st === 'climb' ? 1.6 : 2.4, dt); if (this.st === 'free') return;
     const reachLen = b.d.neck.n * b.d.neck.seg * b.s;
     if (this.st === 'come' || this.st === 'bow') {
       const d = b.dist(), want = reachLen * 0.78; if (p.hand.kind !== 'fern' && this.st === 'come') { this.release(); return; } q.look = q.reach ? null : V(p.pos.x, p.pos.y + 1.6, p.pos.z);
@@ -53,6 +53,6 @@ export class Ride {
     }
     if (this.st === 'top') { const y0 = G.terrain.h(PX, PZ), k = smooth(0, 2.6, this.t); g.rear = lerp(0, 1.12, k); b.pos.x = damp(b.pos.x, STAND.x, 1.5, dt); b.pos.z = damp(b.pos.z, STAND.z, 1.5, dt); b.face = STAND.yaw; const c = Math.cos(STAND.yaw), s = Math.sin(STAND.yaw), hand = (sd: number) => V(PX - s * 3.9 + c * sd * 1.5, y0 + 13.2 + sd * 0.5, PZ - c * 3.9 - s * sd * 1.5); q.hands = [hand(1), hand(-1)]; q.reach = V(PX - s * 2.9, y0 + 25.2, PZ - c * 2.9); if (this.t > 40) this.go('down'); return; }
     if (this.st === 'down') { g.rear = damp(g.rear, 0, 1.4, dt); q.reach = null; if (g.rear < 0.05) { q.hands = null; if (p.state === 'ride') { b.pose('down'); const ground = G.terrain.h(b.pos.x + Math.sin(b.yaw) * reachLen * 0.8, b.pos.z + Math.cos(b.yaw) * reachLen * 0.8); q.reach = V(b.pos.x + Math.sin(b.yaw) * reachLen * 0.84, ground + 0.8, b.pos.z + Math.cos(b.yaw) * reachLen * 0.84); if (this.t > 3.6) { const h = q.crown.getWorldPosition(V()), x = h.x + Math.cos(b.yaw) * 1.6, z = h.z - Math.sin(b.yaw) * 1.6; p.stand(x, z, G.terrain.h(x, z)); emit('ridden', false); this.release(); } } else if (this.t > 1) this.release(); } return; }
-    void clamp;
+   
   }
 }

@@ -1,12 +1,12 @@
 import { emit, G, on } from '../core/g';
-import { L, numberFmt, tx, type Tx } from '../core/i18n';
+import { L, tx, type Tx } from '../core/i18n';
 import { clamp, lerp, TAU } from '../core/math';
 import { setSetting, settings } from '../core/settings';
 import { save } from '../core/state';
 import { ERAS } from '../world/eras';
 import { credits } from './credits';
 import { h, svg, ui } from './dom';
-import { crystalSvg, ICON } from './icons';
+import { crystalSvg } from './icons';
 import { enter, leave } from './nav';
 import { openSettings } from './settings';
 import { canFull, lieDown, toggleFull } from './turn';
@@ -41,14 +41,14 @@ function plans(): string {
 }
 /** Blueprint first, then the valley behind it, still blue. */
 export class Title {
-  el: HTMLElement; private pap: HTMLElement; private strokes: { e: any; a: number; w: number; t: boolean; d: boolean }[] = []; private p = 0; private want = 0; private bar: HTMLElement; private pc: HTMLElement; private menu: HTMLElement; private raf = 0; private last = 0; ready = false; private onReady: () => void = null; private t = 0; blue = 1; on = true; private conf: HTMLElement | null = null;
-  constructor(private o: { begin: () => void; resume: () => void; again: () => void }) {
+  el: HTMLElement; private pap: HTMLElement; private strokes: { e: any; a: number; w: number; t: boolean; d: boolean }[] = []; private p = 0; private want = 0; private bar: HTMLElement; private pc: HTMLElement; private menu: HTMLElement; private last = 0; ready = false; private onReady: () => void = null; private t = 0; blue = 1; on = true; private conf: HTMLElement | null = null;
+  constructor(private o: { begin: () => void; resume: () => void; again: () => void; /** Something is still being made: does the rest, and says how far it is. */ wait: () => ((show: (p: number) => void) => Promise<void>) | null }) {
     this.pap = h('div', { class: 'paper' }); this.pap.append(svg(plans())); this.gather(); this.pc = h('span', {}, '0%'); this.bar = h('div', { class: 'drawing', attr: { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': tx('Drawing up the plans', 'Menggambar rancangan') } }, h('i', {}, tx('Drawing up the plans', 'Menggambar rancangan')), h('div', { class: 'dimline' }, h('b', {})), this.pc);
     this.menu = h('nav', { class: 'menu', attr: { 'aria-label': tx('Main menu', 'Menu utama') } }); this.menu.inert = true;
     const lang = h('div', { class: 'langs on', attr: { role: 'group', 'aria-label': tx('Language', 'Bahasa') } }, ...(['en', 'id'] as const).map((l) => h('button', { class: 'lg', attr: { 'aria-pressed': String(settings.lang === l), lang: l }, click: () => { setSetting('lang', l); emit('ui', 'ok'); } }, l === 'en' ? 'English' : 'Bahasa Indonesia')));
     this.el = h('section', { class: 'title', attr: { 'aria-label': 'Valley of Ages' } }, this.pap, h('div', { class: 'head' }, h('h1', {}, h('span', {}, 'Valley'), ' ', h('small', {}, 'of'), ' ', h('span', {}, 'Ages')), h('p', {}, tx('One valley, six ages, and a pot of tea.', 'Satu lembah, enam zaman, dan sepoci teh.')), this.menu, this.bar), lang); ui().append(this.el);
     on('setting', (k: string) => { if (k !== 'lang') return; for (const b of lang.querySelectorAll('.lg')) b.setAttribute('aria-pressed', String(b.getAttribute('lang') === settings.lang)); this.pap.replaceChildren(svg(plans())); this.gather(); this.paint(true); });
-    const f = (now: number) => { if (!this.on) return; const dt = Math.min(0.1, (now - (this.last || now)) / 1000); this.last = now; if (!this.ready) { this.p = Math.min(this.want, this.p + dt * (this.onReady ? 1.8 : lerp(0.16, 0.62, clamp((this.want - this.p) * 4)))); this.paint(); if (this.p >= 0.999 && this.onReady) { this.ready = true; this.onReady(); } } this.raf = requestAnimationFrame(f); }; this.raf = requestAnimationFrame(f); void this.raf;
+    const f = (now: number) => { if (!this.on) return; const dt = Math.min(0.1, (now - (this.last || now)) / 1000); this.last = now; if (!this.ready) { this.p = Math.min(this.want, this.p + dt * (this.onReady ? 1.8 : lerp(0.16, 0.62, clamp((this.want - this.p) * 4)))); this.paint(); if (this.p >= 0.999 && this.onReady) { this.ready = true; this.onReady(); } } requestAnimationFrame(f); }; requestAnimationFrame(f);
   }
   private gather() { this.strokes = [...this.pap.querySelectorAll<any>('[data-a]')].map((e) => ({ e, a: +e.dataset.a, w: +e.dataset.w, t: e.tagName === 'text', d: false })); }
   private paint(all = false) { const p = this.p * 1.02; for (const s of this.strokes) { if (s.d && !all) continue; const k = clamp((p - s.a) / s.w); if (k <= 0 && !all) continue; if (s.t) s.e.style.opacity = String(k); else s.e.style.strokeDashoffset = String(1 - k); s.d = k >= 1; } const n = Math.round(this.p * 100); this.pc.textContent = n + '%'; this.bar.setAttribute('aria-valuenow', String(n)); (this.bar.querySelector('.dimline b') as HTMLElement).style.transform = `scaleX(${this.p.toFixed(3)})`; }
@@ -62,10 +62,14 @@ export class Title {
   again() { this.on = true; this.blue = 1; this.t = 0; this.fill(); this.el.classList.remove('go'); ui().append(this.el); this.menu.inert = false; enter(this.menu, () => { /* as above */ }, { focus: this.menu.querySelector<HTMLElement>('.btn') }); }
   private fill() {
     const has = save.started, B = (t: Tx, f: () => void, c = 'line') => h('button', { class: c, click: () => { emit('ui', 'ok'); f(); } }, t); this.menu.replaceChildren(); this.menu.append(has ? B(tx('Continue', 'Lanjutkan'), () => this.go(this.o.resume), 'btn big') : B(tx('Begin', 'Mulai'), () => this.go(this.o.begin), 'btn big'));
-    if (has) this.menu.append(h('div', { class: 'where' }, h('span', { html: crystalSvg(save.shards, 26) }), h('span', {}, () => `${L(ERAS[save.era].label)} · ${save.shards.length}/5`)), B(tx('Start again', 'Mulai dari awal'), () => this.confirm())); this.menu.append(B(tx('Settings', 'Pengaturan'), () => openSettings()), B(tx('Credits', 'Kredit'), () => credits())); if (canFull()) this.menu.append(B(tx('Full screen', 'Layar penuh'), () => toggleFull())); void numberFmt; void ICON;
+    if (has) this.menu.append(h('div', { class: 'where' }, h('span', { html: crystalSvg(save.shards, 26) }), h('span', {}, () => `${L(ERAS[save.era].label)} · ${save.shards.length}/5`)), B(tx('Start again', 'Mulai dari awal'), () => this.confirm())); this.menu.append(B(tx('Settings', 'Pengaturan'), () => openSettings()), B(tx('Credits', 'Kredit'), () => credits())); if (canFull()) this.menu.append(B(tx('Full screen', 'Layar penuh'), () => toggleFull()));
   }
   private confirm() { const shut = () => { leave(this.conf); this.conf.remove(); this.conf = null; }; this.conf = h('section', { class: 'over on', attr: { role: 'alertdialog', 'aria-modal': 'true', 'aria-label': tx('Start again', 'Mulai dari awal') } }, h('div', { class: 'sheet ask' }, h('p', {}, tx('This tears up the journal, and puts everything back where it was. Quite sure?', 'Ini akan merobek jurnalmu dan mengembalikan semuanya seperti semula. Yakin?')), h('div', { class: 'row' }, h('button', { class: 'btn quiet', click: () => { emit('ui', 'back'); shut(); } }, tx('No, keep it', 'Tidak, simpan saja')), h('button', { class: 'btn', click: () => { emit('ui', 'ok'); shut(); this.go(this.o.again); } }, tx('Yes, start again', 'Ya, mulai lagi'))))); ui().append(this.conf); enter(this.conf, shut); }
-  private go(f: () => void) { if (!this.on) return; this.on = false; lieDown(); this.menu.inert = true; leave(this.menu); this.el.classList.add('go'); emit('begin'); setTimeout(() => this.el.remove(), 1300); f(); }
+  private async go(f: () => void) {
+    if (!this.on) return; this.on = false; lieDown(); this.menu.inert = true; leave(this.menu); emit('begin');
+    const w = this.o.wait(); if (w) { const line = this.bar.querySelector('.dimline b') as HTMLElement, show = (p: number) => { line.style.transform = `scaleX(${p.toFixed(3)})`; this.pc.textContent = Math.round(p * 100) + '%'; }; show(0); this.bar.querySelector('i')!.replaceWith(h('i', {}, tx('Just a moment', 'Sebentar lagi'))); this.el.classList.add('wait'); await w(show); this.el.classList.remove('wait'); }
+    this.el.classList.add('go'); setTimeout(() => this.el.remove(), 1300); f();
+  }
   /** The camera strolls while nobody has decided anything. */
   camera(dt: number) { this.t += dt; const a = Math.sin(this.t * 0.045) * 0.5, y = G.terrain.h(0, 0), tall = innerWidth / innerHeight < 0.8, c = G.cam.shot; if (!c) return; const sh = ERAS[G.era] ? 0 : 0; c.pos.set(Math.sin(0.5 + a) * 21, y + 6.4 + Math.sin(this.t * 0.06), Math.cos(0.5 + a) * 21); c.look.set(tall ? -4 : -9 + sh, y + (tall ? -4.6 : 4.2), tall ? -6 : -8); c.fov = tall ? 48 : 46; }
 }

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { G } from '../core/g';
-import { clamp, lerp, smooth, TAU } from '../core/math';
+import { lerp, smooth } from '../core/math';
 import { rng } from '../core/rng';
 import type { Look } from '../actors/human';
 import { Npc, type Held, type NpcOpt } from '../actors/npc';
+import { ofAge } from '../actors/rig';
 import { Leisure, MANNERS } from './manners';
 import { REST } from './moods';
 import { drawn } from '../world/eraworld';
@@ -12,19 +13,19 @@ import * as P from '../world/props';
 import { houseAt, HOUSE } from '../world/era2';
 import { CAMP } from '../world/era1';
 import { ILA } from '../world/era4';
-import { AT, type XZ } from '../world/layout';
+import { type XZ } from '../world/layout';
 
 const { V } = P, r = rng(909), E = (x: number, y = 0, z = 0) => new THREE.Euler(x, y, z);
 const thing = (fn: (g: Geo) => void) => drawn(fn, r);
 /** Who they are to look at. */
 export const LOOKS: Record<string, Look> = {
-  penhallow: { style: 'penhallow', h: 0.97, head: 1.12, skin: '#f0cfbd', hair: '#cdc6d8', coat: 0.86, face: { iris: ['#b3a3e2', '#3d3168'], lash: '#3b3140', brow: '#8f86a0', eye: [0.235, 0.165, 0.135, 0.465], open: 0.86, fringe: 0, years: 0.9, lashes: 0.85, browT: 0.017, blush: 0.22, lip: '#8a3f42' } },
-  trubshaw: { style: 'trubshaw', h: 1.01, head: 1.1, skin: '#f2c2a0', hair: '#d56a2a', coat: 0.46, bag: true, face: { iris: ['#f5ae3c', '#7a3310'], lash: '#4a2014', eye: [0.262, 0.215, 0.17, 0.475], freckles: 1, blush: 0.5, lashes: 1.12, smile: 1.3, mouth: 0.14 } },
-  hazel: { style: 'hazel', head: 1.12, w: 1.04, skin: '#cc9066', hair: '#3a2620', coat: 0.5, face: { iris: ['#e9a640', '#5a2a10'], lash: '#26140f', eye: [0.25, 0.19, 0.155, 0.47], paint: 1, paintC: '#b24a28', lashes: 1.05, browT: 0.03, blush: 0.3, lip: '#7c3528' }, swing: [{ at: [0.104, -0.075, 0.030], n: 4, seg: 0.085 }, { at: [-0.104, -0.075, 0.030], n: 4, seg: 0.085 }] },
-  wren: { style: 'wren', h: 0.72, head: 1.36, skin: '#dea67f', hair: '#7c5234', coat: 0.34, face: { iris: ['#d08a46', '#421d0c'], lash: '#2c160e', eye: [0.285, 0.245, 0.2, 0.5], browT: 0.031, paint: 2, paintC: '#c25a35', freckles: 0.7, blush: 0.55, mouth: 0.12, smile: 1.4, lashes: 0.9, nose: -0.47, mouthY: -0.76 } },
-  jory: { style: 'jory', h: 1.1, w: 1.32, head: 1.08, skin: '#94623f', hair: '#2e211c', face: { iris: ['#a3c257', '#2d3c18'], lash: '#1e1310', eye: [0.225, 0.155, 0.125, 0.465], open: 0.82, lashes: 0.85, browT: 0.043, browY: 0.36, smile: 1.4, mouth: 0.15, blush: 0.25, lip: '#4e211c' } },
-  ila: { style: 'ila', h: 0.82, w: 0.9, head: 1.26, skin: '#f7d5bf', hair: '#f3dfa2', coat: 0.3, scarf: '#5fa8a0', face: { iris: ['#63dcf0', '#0f4f7a'], lash: '#4c3426', brow: '#b9944e', eye: [0.285, 0.245, 0.195, 0.495], paint: 3, paintC: '#5a4a48', lashes: 1.1, blush: 0.55, mouth: 0.115, nose: -0.49, mouthY: -0.80 } },
-  pennalo: { style: 'pennalo', h: 0.96, head: 1.1, stoop: 0.28, skin: '#d9bdac', hair: '#e8e1ea', coat: 0.88, face: { iris: ['#ffd06a', '#8a4a12'], lash: '#4a3f52', brow: '#efe9f0', eye: [0.215, 0.135, 0.11, 0.46], open: 0.7, fringe: 0, years: 1, browT: 0.02, browY: 0.44, lashes: 0.8, blush: 0.3, mouth: 0.11 }, swing: [{ at: [0, -0.150, 0.085], n: 3, seg: 0.095 }] },
+  penhallow: { style: 'penhallow', h: 0.97, head: 1.12, skin: '#f0cfbd', hair: '#cdc6d8', tip: '#efe9f6', root: '#a39bb8', coat: 0.86, print: [3, '#b9a0cf', 0.55], face: { iris: ['#b3a3e2', '#3d3168'], lash: '#3b3140', brow: '#8f86a0', eye: [0.24, 0.175, 0.135, 0.495], lid: 0.08, open: 0.86, fringe: 0, years: 0.9, lashes: 0.85, browT: 0.013, blush: 0.22, lip: '#8a3f42' } },
+  trubshaw: { style: 'trubshaw', h: 1.01, head: 1.1, skin: '#f2c2a0', hair: '#d8662a', tip: '#f7a24e', root: '#a94519', coat: 0.46, bag: true, face: { iris: ['#f5ae3c', '#7a3310'], lash: '#4a2014', eye: [0.268, 0.228, 0.17, 0.510], lid: -0.05, freckles: 1, blush: 0.5, lashes: 1.12, smile: 1.3, mouth: 0.14 } },
+  hazel: { style: 'hazel', head: 1.12, w: 1.04, skin: '#cc9066', hair: '#3a2622', tip: '#7a4632', root: '#241716', coat: 0.5, face: { iris: ['#e9a640', '#5a2a10'], lash: '#26140f', eye: [0.262, 0.205, 0.16, 0.505], lid: 0.14, paint: 1, paintC: '#b24a28', lashes: 1.05, browT: 0.021, blush: 0.3, lip: '#7c3528' }, swing: [{ at: [0.104, -0.075, 0.030], n: 4, seg: 0.085 }, { at: [-0.104, -0.075, 0.030], n: 4, seg: 0.085 }] },
+  wren: { style: 'wren', h: 0.72, head: 1.36, skin: '#dea67f', hair: '#7c5234', tip: '#b07c4c', root: '#5a3722', coat: 0.34, print: [5, '#8f6a42', 0.55], face: { iris: ['#d08a46', '#421d0c'], lash: '#2c160e', eye: [0.285, 0.252, 0.195, 0.525], lid: -0.04, browT: 0.022, paint: 2, paintC: '#c25a35', freckles: 0.7, blush: 0.55, mouth: 0.12, smile: 1.4, lashes: 0.9, nose: -0.42, mouthY: -0.70 } },
+  jory: { style: 'jory', h: 1.1, w: 1.32, head: 1.08, skin: '#94623f', hair: '#2e211c', print: [1, '#5f8f58', 0.75], face: { iris: ['#a3c257', '#2d3c18'], lash: '#1e1310', eye: [0.238, 0.165, 0.125, 0.495], lid: 0.2, open: 0.82, lashes: 0.85, browT: 0.032, browY: 0.36, smile: 1.4, mouth: 0.15, blush: 0.25, lip: '#4e211c' } },
+  ila: { style: 'ila', h: 0.82, w: 0.9, head: 1.26, skin: '#f7d5bf', hair: '#f2d489', tip: '#fff0bd', root: '#cf9f52', coat: 0.3, print: [2, '#dcc79a', 0.6], scarf: '#5fa8a0', face: { iris: ['#63dcf0', '#0f4f7a'], lash: '#4c3426', brow: '#b9944e', eye: [0.282, 0.258, 0.19, 0.525], lid: -0.12, paint: 3, paintC: '#5a4a48', lashes: 1.1, blush: 0.55, mouth: 0.115, nose: -0.43, mouthY: -0.725 } },
+  pennalo: { style: 'pennalo', h: 0.96, head: 1.1, stoop: 0.28, skin: '#d9bdac', hair: '#e8e1ea', tip: '#ffffff', root: '#bdb2c8', coat: 0.88, print: [4, '#f3d98a', 0.9], face: { iris: ['#ffd06a', '#8a4a12'], lash: '#4a3f52', brow: '#efe9f0', eye: [0.225, 0.145, 0.11, 0.49], lid: 0.1, open: 0.7, fringe: 0, years: 1, browT: 0.016, browY: 0.44, lashes: 0.8, blush: 0.3, mouth: 0.11 }, swing: [{ at: [0, -0.150, 0.085], n: 3, seg: 0.095 }] },
 };
 
 const trowel = () => thing((g) => { g.set('wood', '#8a5f3e').rod(V(0, 0, -0.04), V(0, 0, 0.07), 0.014, 0.012, 7); g.set('iron', '#8d949a').rod(V(0, 0, 0.07), V(0, 0.012, 0.12), 0.007, 0.007, 5); g.at(0, 0.012, 0.19, () => g.extrude([[-0.035, -0.07], [0.035, -0.07], [0.03, 0.02], [0, 0.085], [-0.03, 0.02]], 0.005), 0, Math.PI / 2); });
@@ -47,7 +48,7 @@ export const ROUND: XZ[] = [[-28, -12], [-14.4, -5], [-3.4, -4.4], [6.8, -10.4],
 const F = (a: number, f: number) => houseAt(a, f);
 
 export function makePeople(): Record<string, Npc> {
-  const R: Record<string, Npc> = {}, mk = (id: string, era: number, x: number, z: number, yaw: number, o: NpcOpt, held: Held[] = []) => { const n = (R[id] = new Npc(id, era, x, z, yaw, { ...MANNERS[id], ...o, look: o.look ?? LOOKS[id] })); for (const h of held) n.carry(h); return n; };
+  const R: Record<string, Npc> = {}, mk = (id: string, era: number, x: number, z: number, yaw: number, o: NpcOpt, held: Held[] = []) => { const n = (R[id] = ofAge(era, () => new Npc(id, era, x, z, yaw, { ...MANNERS[id], ...o, look: o.look ?? LOOKS[id] }))); for (const h of held) n.carry(h); return n; };
   // Penhallow, by the tea table, with everything under control
   { const [x, z] = F(4.0, 8.25); let cup = 0; mk('penhallow', 2, x, z, HOUSE.yaw + 0.15, { seed: 2, gestures: ['small', 'heart', 'right', 'nod', 'open'], routine: (n, P, t) => { const q = t % 19, sip = smooth(6, 6.8, q) * (1 - smooth(11, 12, q)) * (1 - n.aware * 0.4), up = smooth(7.2, 7.9, q) * (1 - smooth(9.2, 9.9, q)); cup = sip; quiet(P, [0.05, -0.43, 0.19], [-0.06, -0.41, 0.2], 1); quiet(P, [0.05, -0.36, 0.2], [lerp(-0.1, -0.03, up), lerp(-0.26, 0.05, up), lerp(0.26, 0.17, up)], sip * (n.attend ? 0 : 1)); P.headP += -0.16 * up * sip; P.spine += 0.03; } }, [{ obj: teacup(), hand: 'R', mode: 'up', close: 0.8, on: () => cup > 0.35 && !R.penhallow.attend }]); }
   // Miss Trubshaw, in a hole, delighted
@@ -63,7 +64,7 @@ export function makePeople(): Record<string, Npc> {
   // Ila, mending
   { const c = Math.cos(ILA.yaw), s = Math.sin(ILA.yaw), lx = -1.25, lz = 0.08; mk('ila', 4, ILA.x + lx * c + lz * s, ILA.z - lx * s + lz * c, ILA.yaw + Math.PI, { seed: 9, r: 0.3, gestures: ['up', 'open', 'shrug', 'point', 'right'], routine: (n, P, t) => { if (n.attend) return; const w = 1 - smooth(0.5, 0.95, n.aware), q = t % 11, hit = q > 7 ? Math.max(0, Math.sin((q - 7) * 7.5)) : 0; quiet(P, [0.1, -0.3, 0.33], [-0.1 + 0.02 * Math.sin(t * 6), -0.29 + 0.2 * hit, 0.35 - 0.05 * hit], w); P.spine += 0.13 * w; P.headP += 0.26 * w; } }, [{ obj: spanner(), hand: 'R', mode: 'grip', e: E(1.2, 0, 0) }]); }
   // the pennalo, on the round
-  { let leg = 0, dir = 1, at = 0; const stand = (i: number): XZ => { const a = ROUND[i], b = i === 0 ? ROUND[1] : ROUND[i - 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]); return [a[0] + ((b[0] - a[0]) / d) * 1.25, a[1] + ((b[1] - a[1]) / d) * 1.25]; }, s0 = stand(0); const n = mk('pennalo', 4, s0[0], s0[1], P.face(s0, ROUND[0]), { seed: 10, speed: 0.82, free: (n) => !n.to && at > 4.45, gestures: ['left', 'heart', 'nod', 'left', 'nod'], routine: (n, P, t, dt) => { P.hr.set(-0.24, -0.16, 0.3); const lit = at > 0 && !n.to ? smooth(0, 0.9, at) * (1 - smooth(3.4, 4.4, at)) : 0; P.hr.lerp(V(-0.12, 0.12, 0.34), lit); P.hl.lerp(V(0.1, -0.16, 0.32), lit); P.headP += -0.34 * lit; n.held[0].e.set(0.05 + 0.2 * lit, 0, 0); n.held[1].obj.position.y += 0; if (n.attend || n.to) return; at += dt; if (at > 1.7 && at - dt <= 1.7) { const [x, z] = ROUND[leg]; G.fx?.burst(8, { x, y: G.terrain.h(x, z) + 2.2, z, size: 0.06, life: 0.9, kind: 2, hex: '#ffd590', a: 0.9, vy: 0.3 }, 0.12, 0.7); } if (at > 5) { at = 0; if (leg + dir < 0 || leg + dir >= ROUND.length) dir = -dir; leg += dir; const [x, z] = stand(leg); n.want = null; n.goTo(x, z, () => { n.home = { x, z, yaw: P2(x, z, ROUND[leg]) }; }); } void t; } }, [{ obj: lampPole(), hand: 'R', mode: 'up', e: E(0.05) }, { obj: spareLantern(), hand: 'L', mode: 'up', on: () => !(G as any).save.f.gotLantern }]); void n; }
-  for (const n of Object.values(R)) (n.human ?? n.robot).feel(REST[n.id] ?? 'calm'); void clamp; void TAU; void AT; return R;
+  { let leg = 0, dir = 1, at = 0; const stand = (i: number): XZ => { const a = ROUND[i], b = i === 0 ? ROUND[1] : ROUND[i - 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]); return [a[0] + ((b[0] - a[0]) / d) * 1.25, a[1] + ((b[1] - a[1]) / d) * 1.25]; }, s0 = stand(0); mk('pennalo', 4, s0[0], s0[1], P.face(s0, ROUND[0]), { seed: 10, speed: 0.82, free: (n) => !n.to && at > 4.45, gestures: ['left', 'heart', 'nod', 'left', 'nod'], routine: (n, P, t, dt) => { P.hr.set(-0.24, -0.16, 0.3); const lit = at > 0 && !n.to ? smooth(0, 0.9, at) * (1 - smooth(3.4, 4.4, at)) : 0; P.hr.lerp(V(-0.12, 0.12, 0.34), lit); P.hl.lerp(V(0.1, -0.16, 0.32), lit); P.headP += -0.34 * lit; n.held[0].e.set(0.05 + 0.2 * lit, 0, 0); n.held[1].obj.position.y += 0; if (n.attend || n.to) return; at += dt; if (at > 1.7 && at - dt <= 1.7) { const [x, z] = ROUND[leg]; G.fx?.burst(8, { x, y: G.terrain.h(x, z) + 2.2, z, size: 0.06, life: 0.9, kind: 2, hex: '#ffd590', a: 0.9, vy: 0.3 }, 0.12, 0.7); } if (at > 5) { at = 0; if (leg + dir < 0 || leg + dir >= ROUND.length) dir = -dir; leg += dir; const [x, z] = stand(leg); n.want = null; n.goTo(x, z, () => { n.home = { x, z, yaw: P2(x, z, ROUND[leg]) }; }); } } }, [{ obj: lampPole(), hand: 'R', mode: 'up', e: E(0.05) }, { obj: spareLantern(), hand: 'L', mode: 'up', on: () => !(G as any).save.f.gotLantern }]); }
+  for (const n of Object.values(R)) (n.human ?? n.robot).feel(REST[n.id] ?? 'calm'); return R;
 }
 const P2 = (x: number, z: number, b: XZ) => Math.atan2(b[0] - x, b[1] - z);

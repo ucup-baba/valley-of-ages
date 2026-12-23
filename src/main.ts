@@ -27,7 +27,9 @@ import { model } from './world/eraworld';
 import { Forest, SPECIES } from './world/flora';
 import { MACHINE, Machine } from './actors/machine';
 import { Quad } from './actors/quad';
-import * as BEASTS from './actors/beasts';
+import * as BEASTS0 from './actors/beasts';
+import * as STEEDS from './actors/steeds';
+const BEASTS = { ...BEASTS0, ...STEEDS };
 import { Flock, Flyer } from './actors/birds';
 import { Crab } from './actors/crab';
 import * as STRIDE from './actors/strider';
@@ -43,13 +45,18 @@ import { Cam } from './game/camera';
 import { Travel } from './game/travel';
 import { Cast } from './game/cast';
 import { Ride } from './game/ride';
+import { Mounts } from './game/mounts';
+import { Sea } from './game/sea';
+import { Swarm } from './render/swim';
+import { bodyOf } from './actors/seafolk';
 import { Talk } from './game/talk';
 import { Scene } from './game/scene';
 import { Fire } from './game/fire';
 import { Story } from './game/story';
 import { Side } from './game/side';
 import { Hints } from './game/hints';
-import { Opening, takeGlimpses } from './game/opening';
+import { Opening, takeGlimpse } from './game/opening';
+import { drawUp, stage, undrawn } from './actors/rig';
 import { Ending } from './game/ending';
 import { Foes } from './game/foes';
 import { Brolly } from './game/brolly';
@@ -64,6 +71,7 @@ import { forgetPictures, Journal } from './ui/journal';
 import { applyPage, openSettings } from './ui/settings';
 import { Title } from './ui/title';
 import { Keepsakes } from './game/keepsakes';
+import { Wet } from './game/wet';
 import { Touch } from './ui/touch';
 import { Sound } from './audio';
 import { Bank } from './audio/bank';
@@ -79,7 +87,7 @@ const nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)); let t0 
 
 async function load() {
   const at = async (p: number) => { title?.progress(p); if (quick || performance.now() - t0 < 12) return; if (G.r) G.r.prime(G.r.scene); await breathe(); }; await at(0.02);
-  const R = (G.r = new Renderer(canvas)); pace = G.pace = new Pace(); R.resize(innerWidth, innerHeight, quick ? Math.min(devicePixelRatio, 1.5) : pace.dpr); await at(0.06);
+  const now = save.started ? save.era : 2; stage.age = quick ? null : now; const R = (G.r = new Renderer(canvas)); pace = G.pace = new Pace(); R.resize(innerWidth, innerHeight, quick ? Math.min(devicePixelRatio, 1.5) : pace.dpr); await at(0.06);
   R.gl.initTexture((U.uPaint.value = paintTexture())); await at(0.09); R.gl.initTexture((atlasUniform.value = plantAtlas(onPhone() ? 256 : 384))); await at(0.14);
   const T = (G.terrain = new Terrain()); U.uHeight.value = T.heightTex; const tg = T.build(groundMaterial()); R.show(tg, { reflect: true, shadow: 'static' }); R.scene.add(tg); await at(0.18);
   sky = skyDome(); R.show(sky, { reflect: true }); R.scene.add(sky); const water = (R.water = new Water()); R.show(water.mesh, { late: true }); R.scene.add(water.mesh); if (!quick) pace.apply(); else R.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5));
@@ -87,27 +95,28 @@ async function load() {
   G.dynCols = []; G.lifts = []; const world = (G.world = new World()); for (const p of world.build()) await at(0.22 + 0.4 * p);
   G.enterEra = (i: number) => { G.dynCols = world.eras[i].actors.flatMap((a) => a.cols ?? []); }; G.setEra = (i: number) => { world.setEra(i); G.enterEra(i); }; world.setEra(2); G.dynCols = [];
   const M = (G.machine = new Machine()); R.scene.add(M.group); G.lights = [M.lamp]; const trip = (G.travel = new Travel()), P = (G.player = new Player()), cast = (G.cast = new Cast()); await at(0.64); let k = 0; for (const _ of cast.build()) { void _; await at(0.64 + 0.14 * (1 - 0.92 ** ++k)); }
-  G.enterEra(2); G.cam = new Cam(); const ride = (G.ride = new Ride()); ride.init(); R.show(P.human.root, { shadow: 'dynamic', reflect: true }); R.show(P.umb.group, { shadow: 'dynamic', reflect: true }); R.scene.add(P.human.root, P.umb.group); P.place(3, 5, Math.PI * 0.9); G.cam.snap(); await at(0.8);
-  inp.attach(canvas); initCards(); panel = new Panel(); const talk = (G.talk = new Talk()), scene = (G.scene = new Scene()); G.hud = new Hud(); new Dialogue(); const fire = (G.fire = new Fire()); fire.init(); const story = (G.story = new Story()); story.init(); const side = (G.side = new Side()); side.init(); const hints = (G.hints = new Hints()); opening = G.opening = new Opening(); const ending = (G.ending = new Ending()); journal = G.journal = new Journal(); thumbs = new Touch(); const brolly = (G.brolly = new Brolly()), foes = (G.foes = new Foes()); k = 0; for (const _ of foes.build()) { void _; await at(0.8 + 0.04 * (1 - 0.94 ** ++k)); } const keeps = (G.keeps = new Keepsakes()); keeps.init(); await at(0.84);
+  G.enterEra(2); G.cam = new Cam(); const ride = (G.ride = new Ride()); ride.init(); const mounts = (G.mounts = new Mounts()); mounts.init(); const sea = (G.sea = new Sea()); sea.init(); for (let e = 0; e < 6; e++) if (quick || e === now) sea.stock(e); await at(0.79); R.show(P.human.root, { shadow: 'dynamic', reflect: true }); R.show(P.umb.group, { shadow: 'dynamic', reflect: true }); R.scene.add(P.human.root, P.umb.group); P.place(3, 5, Math.PI * 0.9); G.cam.snap(); await at(0.8);
+  const layer = document.getElementById('ui'); layer.addEventListener('scroll', () => { layer.scrollTop = layer.scrollLeft = 0; }); // for browsers without `overflow: clip`
+  inp.attach(canvas); initCards(); panel = new Panel(); const talk = (G.talk = new Talk()), scene = (G.scene = new Scene()); G.hud = new Hud(); new Dialogue(); const fire = (G.fire = new Fire()); fire.init(); const story = (G.story = new Story()); story.init(); const side = (G.side = new Side()); side.init(); const hints = (G.hints = new Hints()); opening = G.opening = new Opening(); const ending = (G.ending = new Ending()); journal = G.journal = new Journal(); thumbs = new Touch(); const brolly = (G.brolly = new Brolly()), foes = (G.foes = new Foes()); k = 0; for (const _ of foes.build()) { void _; await at(0.8 + 0.04 * (1 - 0.94 ** ++k)); } const keeps = (G.keeps = new Keepsakes()), wet = (G.wet = new Wet()); keeps.init(); await at(0.84);
   G.step = (dt: number) => {
-    G.time += dt; inp.poll(dt); I.updateLater(dt); I.updateTurns(dt); I.updateActs(); talk.update(dt); brolly.update(dt); const [mine, theirs] = brolly.pace(dt); P.update(mine); trip.update(dt); fire.update(dt); scene.update(dt); ending.update(dt); if (G.mode === 'title') title?.camera(dt); G.cam.update(dt); world.update(dt); cast.update(dt); foes.update(theirs); keeps.update(theirs); inp.hot = foes.close; ride.update(dt); story.update(dt); side.update(dt); hints.update(dt); fx.update(dt); motes.update(dt, R.q.grass); water.update(dt);
+    G.time += dt; inp.poll(dt); I.updateLater(dt); I.updateTurns(dt); I.updateActs(); talk.update(dt); brolly.update(dt); const [mine, theirs] = brolly.pace(dt); mounts.update(mine); P.update(mine); mounts.after(); wet.update(dt); trip.update(dt); fire.update(dt); scene.update(dt); ending.update(dt); if (G.mode === 'title') title?.camera(dt); G.cam.update(dt); world.update(dt); cast.update(dt); foes.update(theirs); sea.update(dt); keeps.update(theirs); inp.hot = foes.close; ride.update(dt); story.update(dt); side.update(dt); hints.update(dt); fx.update(dt); motes.update(dt, R.q.grass); water.update(dt);
     if (G.mode === 'play' || G.mode === 'machine') { save.stats.time += dt; const p = P.safe; save.x = p.x; save.z = p.z; save.yaw = P.yaw; if (!quick) autosave(dt); } inp.endFrame();
   };
   G.draw = (light = false) => { U.uTime.value = G.time; U.uPlayer.value.copy(P.pos); const c = R.camera; if (G.eye) { c.position.set(...(G.eye.slice(0, 3) as [number, number, number])); c.lookAt(G.eye[3], G.eye[4], G.eye[5]); c.fov = G.eye[6] ?? 52; } c.updateMatrixWorld(); c.updateProjectionMatrix(); world.cull(); const v = G.eye || G.mode === 'title' || G.mode === 'ending' ? c.position : P.pos; grass.update(v, c.getWorldDirection(new THREE.Vector3()), R.q.grass); if (light) R.shade(v); else R.frame(v); };
   G.fit = () => (quick ? R.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5)) : pace.apply());
   /** For tests: runs the game without drawing. */
   G.sim = (sec: number, s: any = null, dt = 1 / 60) => { inp.script = s; for (let t = 0; t < sec; t += dt) { G.step(dt); if (s?.jump) s.jump = false; } inp.script = null; };
-  if (!quick) { R.prime(R.scene); for (const till = performance.now() + 8000; !R.primed && performance.now() < till; ) await nap(6); let n = 0; const later: Promise<void>[] = []; for (const _ of takeGlimpses(later)) { void _; await at(0.84 + (0.15 * ++n) / 6); } await Promise.race([Promise.allSettled(later), nap(3000)]); } restore();
+  if (!quick) { R.prime(R.scene); for (const till = performance.now() + 8000; !R.primed && performance.now() < till; ) await nap(6); takeGlimpse(now); await at(0.96); rest = chores(now); } restore();
 }
 /** Puts everything where the save says: a fresh start is only a very short save. */
 function restore() {
-  const P = G.player, e = save.started ? save.era : 2; G.save = save; I.clearLater(); quiet(); hushCards(false); G.hud.hush(); P.carry(null); P.frozen = false; G.travel.open = false; G.travel.s = e; G.travel.speed = 0; G.ride.reset(); G.fire.k = 0; G.fire.phase = 0; G.story.reset(); G.side.reset(); G.hints.ease(); G.foes.muster(e); G.brolly.reset(); G.keeps.reset();
+  const P = G.player, e = save.started ? save.era : 2; G.save = save; I.clearLater(); quiet(); hushCards(false); G.hud.hush(); P.carry(null); P.frozen = false; G.travel.open = false; G.travel.s = e; G.travel.speed = 0; G.ride.reset(); G.mounts.reset(); G.sea.reset(); G.fire.k = 0; G.fire.phase = 0; G.story.reset(); G.side.reset(); G.hints.ease(); G.foes.muster(e); G.brolly.reset(); G.keeps.reset(); G.wet.reset();
   G.world.setEra(e); G.enterEra(e); G.cast.restore(); G.machine.setShards(save.shards); G.hud.crystal(); const m = save.inMachine || Math.hypot(save.x - MACHINE.x, save.z - MACHINE.z) < 1.6, a = MACHINE.yaw; if (m) P.place(MACHINE.x + Math.cos(a) * 1.7 + Math.sin(a) * 0.4, MACHINE.z - Math.sin(a) * 1.7 + Math.cos(a) * 0.4, a + 0.9); else P.place(save.x, save.z, save.yaw); save.inMachine = false; G.cam.snap();
 }
 const unpause = () => { G.paused = false; };
 function toTitle() { writeSave(); unpause(); G.mode = 'title'; blueTo = 1; G.hud.hush(); quiet(); G.cam.to({ pos: G.r.camera.position.clone(), look: G.player.pos.clone(), fov: 46 }, 2.4); title.again(); emit('title', true); }
-const begin = () => { save.started = true; writeSave(); blueTo = 0; emit('title', false); G.world.setEra(2); G.enterEra(2); opening.play(() => { G.mode = 'play'; G.hud.remind(12); }); };
-const resume = () => { restoreView(); blueTo = 0; emit('title', false); G.mode = 'play'; G.hud.remind(10); emit('resume'); };
+const begin = () => { finish(); save.started = true; writeSave(); blueTo = 0; emit('title', false); G.world.setEra(2); G.enterEra(2); opening.play(() => { G.mode = 'play'; G.hud.remind(12); }); };
+const resume = () => { finish(); restoreView(); blueTo = 0; emit('title', false); G.mode = 'play'; G.hud.remind(10); emit('resume'); };
 /** Coming back after the title page: the valley has been going on quietly by itself. */
 function restoreView() { G.player.frozen = false; G.cam.yaw = G.player.yaw + Math.PI; G.cam.pitch = 0.2; G.cam.to(null, 1.6); }
 const again = () => { resetSave(); forgetPictures(); G.save = save; restore(); begin(); };
@@ -120,16 +129,23 @@ addEventListener('resize', () => { if (!G.fit) return; G.fit(); redraw = 3; }); 
 addEventListener('pagehide', () => writeSave()); document.addEventListener('visibilitychange', () => { if (document.hidden) writeSave(); });
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); writeSave(); }); canvas.addEventListener('webglcontextrestored', () => host.location.reload());
 
+/** What can wait until the title page is up: how everybody in the other ages looks, what swims there, and a picture of each. One piece between two frames. */
+let rest: Generator<void> | null = null, lull = 0, left = 0, held = false;
+function* chores(now: number): Generator<void> { const ages = [2, 0, 1, 3, 4, 5].filter((e) => e !== now); left = undrawn() + ages.length * 2; for (const e of ages) { while (drawUp(e)) { left--; yield; } G.sea.stock(e); G.r.prime(G.r.scene); left--; yield; takeGlimpse(e); left--; yield; } }
+const finish = () => { if (rest) for (const _ of rest) void _; rest = null; };
+/** Whoever starts before that is done waits for it, and can see how long. */
+const wait = () => (rest ? async (show: (p: number) => void) => { const r = rest!, all = Math.max(1, left); held = true; for (let end = false; !end; await breathe()) { for (const till = performance.now() + 30; !end && performance.now() < till; ) end = !!r.next().done; show(1 - left / all); } rest = null; held = false; } : null);
 let last = performance.now(); G.ms = 16; const PAUSED = { t: 0 };
 function tick(now: number) {
+  if (held) { last = now; requestAnimationFrame(tick); return; }
   const ms = now - last, dt = Math.max(0, Math.min(0.05, ms / 1000)); last = now; G.ms = G.ms * 0.95 + dt * 50; G.real += dt;
   if (!G.paused) { G.step(dt); PAUSED.t = 0; } else { inp.poll(dt); PAUSED.t += dt; } navStick(dt); if (G.paused) inp.endFrame();
-  const bl = G.r.fx.blue; if (Math.abs(bl.value - blueTo) > 0.002) bl.value = damp(bl.value, blueTo, blueTo ? 1.6 : 0.95, dt); else bl.value = blueTo; if (!G.paused) updateCards(dt); panel.update(dt); G.hud.update(dt); G.sound.update(dt); thumbs.update(); if (!G.paused || redraw > 0 || G.live) { G.draw(); redraw = Math.max(0, redraw - 1); } if (!quick && !G.paused) pace.update(ms); G.ready = true; requestAnimationFrame(tick);
+  const bl = G.r.fx.blue; if (Math.abs(bl.value - blueTo) > 0.002) bl.value = damp(bl.value, blueTo, blueTo ? 1.6 : 0.95, dt); else bl.value = blueTo; if (!G.paused) updateCards(dt); panel.update(dt); G.hud.update(dt); G.sound.update(dt); thumbs.update(); if (!G.paused || redraw > 0 || G.live) { G.draw(); redraw = Math.max(0, redraw - 1); } if (rest) { if (G.mode === 'title' && (lull -= ms) < 0) { if (rest.next().done) rest = null; lull = 40; } } else if (!quick && !G.paused) pace.update(ms); G.ready = true; requestAnimationFrame(tick);
 }
 async function main() {
-  if (DEV != null) G.dev = { on, STRIDE, TIDY, SNUFF, foeSkin, foeUniforms, settings, U, AT, groundAt, pushOut, treeStep, THREE, Forest, SPECIES, model, rng, Quad, BEASTS, Flock, Flyer, Crab, Robot, Human, LOOKS, MERRYN, easy, inp, current: () => I.current, doable: I.doable, acts: I.acts, actById: I.actById, begin, resume, again, restore, toTitle, title: () => title, openSettings, cards, SIGHTS, CAUSES, TONES, Bank, Music, score }; G.sound = new Sound(); G.setFlag = setFlag; G.after = I.after; if (DEV != null) G.setSetting = setSetting;
+  if (DEV != null) G.dev = { on, STRIDE, TIDY, SNUFF, foeSkin, foeUniforms, settings, U, AT, groundAt, pushOut, treeStep, THREE, Forest, SPECIES, model, rng, Quad, BEASTS, Swarm, bodyOf, Flock, Flyer, Crab, Robot, Human, LOOKS, MERRYN, easy, inp, current: () => I.current, doable: I.doable, acts: I.acts, actById: I.actById, begin, resume, again, restore, toTitle, title: () => title, openSettings, cards, SIGHTS, CAUSES, TONES, Bank, Music, score }; G.sound = new Sound(); G.setFlag = setFlag; G.after = I.after; if (DEV != null) G.setSetting = setSetting;
   if (quick) { await load(); G.mode = 'play'; last = performance.now(); requestAnimationFrame(tick); return; }
-  title = new Title({ begin, resume, again }); await breathe(); const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { title.fail(tx('This needs a browser with WebGL 2. The valley is all there; it just can’t be drawn.', 'Butuh browser dengan WebGL 2. Lembahnya ada, cuma tidak bisa digambar.')); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();
+  title = new Title({ begin, resume, again, wait }); await breathe(); const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { title.fail(tx('This needs a browser with WebGL 2. The valley is all there; it just can’t be drawn.', 'Butuh browser dengan WebGL 2. Lembahnya ada, cuma tidak bisa digambar.')); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();
   try { await load(); } catch (e) { title.fail(tx('Something came off in the workshop. Reloading usually puts it back on.', 'Ada yang copot di bengkel. Biasanya beres setelah halaman dimuat ulang.')); throw e; }
   G.mode = 'title'; blueTo = 1; G.r.fx.blue.value = 1; G.cam.to({ pos: new THREE.Vector3(0, 9, 21), look: new THREE.Vector3(-9, 7, -8), fov: 46 }, 0); title.camera(0); await title.drawn(); last = performance.now(); requestAnimationFrame(tick); title.show(); emit('title', true);
 }

@@ -40,7 +40,7 @@ export class Talk {
   get active() { return !!this.live; }
   start(npc: Npc | null, script: Script, o: { done?: () => void; auto?: boolean; frame?: boolean } = {}) {
     if (this.live) return; const p = G.player; this.live = { npc, script, line: null, words: [], i: 0, t: 0, pause: 0.35, ask: null, full: true, done: o.done, auto: !!o.auto, held: 0, scale: 1, cast: {}, frame: o.frame !== false }; hold('talk', true); this.opened = G.time; p.frozen = true; p.goal = null;
-    if (npc) { npc.attend = true; npc.to = null; const a = p.pos, b = npc.pos, d = Math.hypot(a.x - b.x, a.z - b.z), h = npc.height; if (o.frame !== false) G.cam.frameTalk(a, b, npc.seat ? h * 0.98 : Math.min(h, 1.62) * (npc.robot ? 0.95 : 0.98)); void d; this.turn = 0.5; }
+    if (npc) { npc.attend = true; npc.to = null; const a = p.pos, b = npc.pos, h = npc.height; if (o.frame !== false) G.cam.frameTalk(a, b, npc.seat ? h * 0.98 : Math.min(h, 1.62) * (npc.robot ? 0.95 : 0.98)); this.turn = 0.5; }
     emit('talk', npc?.id ?? null);
   }
   private turn = 0;

@@ -35,9 +35,9 @@ Muka air: Giants 1.5, Winter 0 (es), Home 0, City 0, Garden -0.3, Shore -2.1 (su
 
 - `core/` rng, math, input, settings, state (simpan), i18n
 - `render/` renderer+pass, material, langit, air, rumput, atlas, partikel
-- `world/` layout, terrain, pembuat geometri, vegetasi, collider, enam zaman
-- `actors/` rangka, manusia, Merryn, hewan berkaki empat, kepiting, burung, lawan, gerak saat diam
-- `game/` pemain, pertarungan, kamera, mesin, cerita, dialog, tugas sampingan, petunjuk, ending
+- `world/` layout, terrain, pembuat geometri, vegetasi, terumbu, collider, enam zaman
+- `actors/` rangka, manusia, Merryn, hewan berkaki empat, kepiting, burung, ikan dan penghuni laut, lawan, gerak saat diam
+- `game/` pemain, pertarungan, tunggangan, perahu, isi laut, kamera, mesin, cerita, dialog, tugas sampingan, petunjuk, ending
 - `ui/`, `audio/`, `text/`
 - `tools/` bot penguji dan screenshot (puppeteer + Chrome)
 
@@ -60,9 +60,39 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 ### Tokoh bergaya anime
 
 - Manusia, robot, payung, benda pegangan, hewan, dan lawan memakai bahan `hero` (dua tingkat cahaya, bayangan sejuk, garis tepi tinta dari kulit luar yang dibalik). Lembahnya tetap bergaya lukisan, jadi tokoh selalu menonjol.
-- Wajah digambar dengan shader: mata, alis, dan mulut punya banyak raut (`Feeling` di `actors/human.ts`).
-- Rambut, syal, dan rok adalah untaian Verlet yang ikut angin dan gerak.
+- Wajah digambar dengan shader: mata, alis, dan mulut punya banyak raut (`Feeling` di `actors/human.ts`). Irisnya bergradasi dengan dua kilau, dan bayangan poni jatuh di dahi.
+- Rambut tersusun dari helai besar yang meruncing dan punya pita kilau. Rambut, syal, dan rok adalah untaian Verlet yang ikut angin dan gerak.
+- Baju dipotong dari pola sungguhan (`actors/tailor.ts`, `actors/wardrobe.ts`): kerah, manset, kelim berpipa, gesper, lipatan. Lipatan digambar sebagai bayangan cel, bukan tekstur.
 - Merryn, Penhallow, Hazel, Seven, Jory, Ila, dan sang pennalo tidak pernah disebut laki-laki atau perempuan. Wren anak laki-laki, Miss Trubshaw perempuan.
+
+### Air dan perahu payung
+
+- Perahu payung punya lambung sungguhan (`bowl` di `actors/umbrella.ts`). Permukaan air dipotong persis mengikuti lambung itu (`render/water.ts`), semiring apa pun ia, jadi bagian dalamnya selalu kering (`tools/dry.mjs`).
+- Ia mengapung sedalam bebannya, ikut miring mengikuti riak, tidak punya lunas (jadi mudah berputar), dan didayung bergantian kiri dan kanan (`game/skiff.ts`).
+- Tepian adalah lereng: lambung didorong turun lagi dan bisa menyusurinya. Menepi hanya ke pijakan yang cukup lebar: tepi danau, dermaga, atau air dangkal. Pucuk tiang tidak dihitung (`tools/boat.mjs`).
+- Yang jatuh ke air melempar mahkota air ke luar, lalu tiang air di tengahnya. Setiap helai air jatuh kembali menurut gravitasi (`game/wet.ts`, bentuk 12 di `render/particles.ts`).
+- Yang keluar dari air meneteskan air sebentar, dan bajunya lebih gelap sampai kering.
+
+### Benda padat dan kain
+
+- Semua orang dan hewan punya badan padat, termasuk kepiting, anjing, kucing, dan kaki sauropoda. Lewat di bawah perut sauropoda tetap boleh.
+- Rok mantel paling tinggi mengembang mendatar, jadi tidak pernah terbalik menutupi badan (`actors/human.ts`).
+- Syal tergerai di atas bahu dan lengan, tidak menembusnya. Sisi dalamnya selalu menghadap badan, dan puntirannya butuh waktu, seperti kain sungguhan.
+
+### Menunggang
+
+- Satu hewan per zaman, didaftar di `MOUNTS` (`game/mounts.ts`). Hewannya tetap hewan: butuh waktu untuk mulai berlari, miring saat berbelok, dan menolak air dalam atau lereng terjal.
+- Penunggang ditempelkan ke punggungnya, dan kakinya mengikuti lebar badan. Kepiting berjalan miring, jadi penunggangnya ikut menghadap samping.
+- Tiap hewan punya satu jurus yang mendorong lawan. Lawan yang dikejar akhirnya lelah, dan yang sudah kalah dibiarkan pergi.
+- Induk sauropoda tetap punya perjalanannya sendiri ke menara batu, sesuai spesifikasi.
+
+### Isi air
+
+- 32 jenis dalam enam zaman (`text/sea.ts`), disesuaikan dengan masanya: amonit dan plesiosaurus, ikan char di bawah es, trout dan hiu penjemur di Cornwall 1899, terumbu tropis yang dipulihkan tahun 2140, makhluk bercahaya di tahun 802.701, dan sisa-sisa terakhir di Pantai.
+- Satu kawanan adalah satu gambar instan (`render/swim.ts`). Lekuk badan dihitung di shader, jadi ratusan ikan tidak memperlambat permainan.
+- Terumbu dan tumbuhan airnya dibentuk sekali per zaman (`world/reef.ts`), memakai muka air zaman itu.
+- Yang kecil menghindar, yang besar tidak peduli. Lumba-lumba dan anjing laut malah mendekat.
+- Penghuni pertama, beberapa yang istimewa, dan yang ke-32 punya komentar sendiri. Jumlahnya dicatat di jurnal dan di halaman akhir.
 
 ### Pertarungan payung
 
@@ -89,6 +119,7 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 - Layar penuh dan arah layar milik halaman luar (`host`). Dengan `?dev`, game berjalan tanpa bingkai supaya mudah diuji; tambahkan `&frame` untuk memakainya.
 - Layar setinggi 480 px atau kurang (`pocket()`) memakai huruf lebih kecil dan jarak lebih rapat supaya lembahnya tetap terlihat.
 - Pengaturan dan jurnal menjadi buku dua halaman yang dibalik dengan usapan, tanpa gulir (`ui/leaves.ts`, diperiksa `tools/pocket.mjs`).
+- Ketajaman gambar naik sendiri. HP mulai dari sekitar 400 baris, lalu naik sampai sekitar 740 baris selama 60 gambar per detik tetap tercapai. Langkah yang ternyata terlalu berat langsung dibatalkan, dan hasilnya diingat untuk kunjungan berikutnya (`render/pace.ts`, diuji dengan HP tiruan di `tools/adapt.mjs`).
 - Papan mesin waktu selalu satu baris. Selama papan terbuka, teks pikiran pindah ke atas layar supaya tidak menutupi tuas dan tokohnya (`tools/panel.mjs`).
 
 ### Gerak saat diam
@@ -106,6 +137,7 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 - Shader dikirim ke kartu grafis sejak awal lewat `Renderer.prime`, supaya selesai selagi zaman berikutnya masih disusun.
 - Gambar zaman lain untuk adegan pembuka dan jurnal diambil sekali potret (`Renderer.plates`), lalu dibaca tanpa menghentikan halaman.
 - Pekerjaan dipotong kira-kira tiap 12 ms supaya gambar rancangan di halaman judul tetap bergerak.
+- Tokoh dan hewan di zaman lain hanya mendapat rangkanya dulu. Bentuknya menyusul sedikit demi sedikit selama halaman judul terbuka (`stage` di `actors/rig.ts`, `chores` di `main.ts`). Yang menekan Mulai sebelum selesai melihat kemajuannya dalam persen (`tools/start.mjs`).
 
 ### Pemasangan
 

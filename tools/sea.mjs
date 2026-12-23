@@ -1,0 +1,16 @@
+// What lives in the water, age by age. node tools/sea.mjs out [ages,...] [views,...]   (a view @dolphin goes and looks at that animal; @dolphin:2 from twice as far)   env PLAIN=1 as on a phone, W H, T=seconds to let pass first
+import { open } from './shot.mjs';
+import { mkdirSync } from 'node:fs';
+const dir = process.env.OUT || 'shots/'; mkdirSync(dir, { recursive: true });
+const [out, ages = '0,1,2,3,4,5', what = ''] = process.argv.slice(2), W = +(process.env.W || 800), H = +(process.env.H || 450), T = +(process.env.T || 2);
+const { browser, page, errors, ready } = await open({ w: W, h: H }); await ready();
+await page.evaluate((plain) => { document.querySelector('#ui').style.display = 'none'; VOA.paused = true; if (plain) VOA.r.water.fancy(VOA.r.q.fancyWater = false); }, !!process.env.PLAIN);
+// view: eye x, metres under the water (minus: above), z; look x, under, z; field of view
+const VIEWS = { basin: [-9, 1.4, 47, -22, 3.6, 57, 55], floor: [-15, 3.2, 44, -21, 4.6, 60, 55], up: [-19, 4.4, 50, -17, 0, 62, 60], west: [-46, 1.6, 52, -37, 4, 40, 55], sea: [-10, 1.8, 92, -34, 4.4, 101, 55], shore: [-6, -3.2, 34, -18, 1.0, 50, 50], jetty: [-22, -2.4, 27, -20, 1.6, 40, 50], top: [-19, -9, 52, -20, 2, 55, 55], reef: [-19, 1.7, 43, -27, 2.6, 45, 60], crest: [-31.5, 1.0, 50.5, -26, 2.4, 41, 60], isle: [-22, 2.2, 63, -33, 3.2, 61, 55], outer: [-24, 1.6, 90, -31, 3.4, 81, 60], wade: [-14, -2.6, 40, -26, 1.4, 45, 50] };
+let n = 0; const own = what.split(',').filter((v) => v.startsWith('@')); for (const e of ages.split(',').map(Number)) for (const [v, q] of [...Object.entries(VIEWS), ...own.map((v) => [v, null])]) {
+  if (what && !what.split(',').includes(v)) continue;
+  if (!q) { const [id, k = 1] = v.slice(1).split(':'), ok = await page.evaluate((e, id, k, T, first) => { const G = VOA; if (G.era !== e || first) { G.setEra(e); G.mode = 'play'; G.player.place(3, 5, 0); } const s = G.sea.who(id); if (!s) return false; G.sim(T, null, 1 / 30); const w = G.iceY ?? G.dev.U.uWater.value, near = (f) => s.list.filter((o) => Math.hypot(o.x - f.x, o.y - f.y, o.z - f.z) < 2.2).length, f = [...s.list].sort((a, b) => near(b) - near(a))[0], L = s.L * f.s, d = (L * 1.05 + 0.55) * k; let best = null; for (let i = 0; i < 16; i++) { const a = f.yaw + 0.9 + i * 0.39, x = f.x + Math.sin(a) * d, z = f.z + Math.cos(a) * d, y = Math.max(f.y + d * 0.16, G.terrain.h(x, z) + 0.3), clear = w - G.terrain.h(x, z); if (!best || clear > best[3]) best = [x, y, z, clear]; if (clear > 1.6) break; } VOA.eye = [best[0], Math.min(best[1], w - 0.25), best[2], f.x, f.y, f.z, 50]; G.sim(1 / 30, null, 1 / 30); VOA.draw(); VOA.draw(); return true; }, e, id, +k, T, !n); if (ok) { await page.screenshot({ path: `${dir}${out}_${e}_${id}.png` }); n++; } continue; }
+  await page.evaluate((e, q, T, first) => { const G = VOA; if (G.era !== e || first) { G.setEra(e); G.mode = 'play'; G.player.place(3, 5, 0); } const w = G.iceY ?? G.dev.U.uWater.value, f = (x, d, z) => Math.max(w - d, G.terrain.h(x, z) + 0.35); VOA.eye = [q[0], f(q[0], q[1], q[2]), q[2], q[3], w - q[4], q[5], q[6]]; G.sim(T, null, 1 / 30); VOA.draw(); VOA.draw(); }, e, q, T, !n);
+  await page.screenshot({ path: `${dir}${out}_${e}_${v}.png` }); n++;
+}
+console.log(errors.length ? errors.slice(0, 8).join('\n') : 'console clean', n, 'pictures'); await browser.close();

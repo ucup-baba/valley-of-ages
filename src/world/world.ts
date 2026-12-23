@@ -11,6 +11,7 @@ import { buildHome } from './era2';
 import { buildCity } from './era3';
 import { buildGarden } from './era4';
 import { buildShore } from './era5';
+import { reef } from './reef';
 
 const COLORS: [string, keyof Era][] = [['uSunCol', 'sun'], ['uShade', 'shade'], ['uSky', 'sky'], ['uFog', 'fog'], ['uGlow', 'glow'], ['uGrassA', 'grassA'], ['uGrassB', 'grassB'], ['uDirt', 'dirt'], ['uSand', 'sand'], ['uRock', 'rock'], ['uTip', 'tip'], ['uSpecial', 'special'], ['uCloudA', 'cloudA'], ['uCloudB', 'cloudB']];
 const PATHW = [1.5, 1.6, 1.9, 2.3, 1.7, 0];
@@ -23,12 +24,12 @@ const WHEN: Record<string, () => boolean> = {
 };
 /** The valley at every moment at once. `apply(s)` puts one point of time on stage; between two ages both are half there. */
 export class World {
-  eras: EraWorld[] = []; builders: Builder[] = [buildGiants, buildWinter, buildHome, buildCity, buildGarden, buildShore]; sunSpin = 0; private lampK = 1; private era = -1; moving = false;
+  eras: EraWorld[] = []; builders: Builder[] = [buildGiants, buildWinter, buildHome, buildCity, buildGarden, buildShore]; sunSpin = 0; private era = -1; moving = false;
   /** Builds all six ages a little at a time, so that the title screen can draw meanwhile. */
   *build(): Generator<number> {
     for (let i = 0; i < 6; i++) {
       const W = (this.eras[i] = new EraWorld(i, PATHW[i])); G.r.scene.add(W.group); let k = 0; Object.assign(W.when, WHEN);
-      for (const _ of this.builders[i](W)) { void _; yield (i + 1 - 0.94 ** ++k) / 6; }
+      for (const part of [this.builders[i], reef]) for (const _ of part(W)) { void _; yield (i + 1 - 0.94 ** ++k) / 6; }
       W.finish(); yield (i + 1) / 6;
     }
     G.eras = this.eras; G.r.onStatic = (begin: boolean) => { for (const e of this.eras) if (e.group.visible) e.forest.cull(G.r.camera, begin, G.r.q.name === 'low' ? 0.55 : 1); };
@@ -39,7 +40,7 @@ export class World {
     for (const [k, h] of COLORS) u[k].value.copy(col(a[h] as string)).lerp(col(b[h] as string), t);
     const br = n('bright'); U.uSunCol.value.multiplyScalar(br); U.uShade.value.multiplyScalar(0.6 + 0.4 * br);
     const w = G.r.water.mat.uniforms; w.uWaterA.value.copy(col(a.waterA)).lerp(col(b.waterA), t); w.uWaterB.value.copy(col(a.waterB)).lerp(col(b.waterB), t);
-    U.uFogD.value = n('fogD'); U.uWater.value = n('water'); U.uIce.value = smooth(0.35, 0.9, n('ice')); U.uSnow.value = n('snow'); U.uGrassAmt.value = n('grass'); U.uCloud.value = n('cloud'); U.uStars.value = n('stars'); U.uSunSize.value = n('sunSize'); U.uRidge.value = lerp(0.3, 1, n('shoreRidge')); U.uRim.value = n('rim'); U.uWind.value.z = n('wind');
+    const S = w.uWaterA.value.clone().lerp(w.uWaterB.value, 0.55); U.uSea.value.set(S.r, S.g, S.b, U.uSea.value.w); U.uDeep.value.copy(w.uWaterB.value); U.uFogD.value = n('fogD'); U.uWater.value = n('water'); U.uIce.value = smooth(0.35, 0.9, n('ice')); U.uSnow.value = n('snow'); U.uGrassAmt.value = n('grass'); U.uCloud.value = n('cloud'); U.uStars.value = n('stars'); U.uSunSize.value = n('sunSize'); U.uRidge.value = lerp(0.3, 1, n('shoreRidge')); U.uRim.value = n('rim'); U.uWind.value.z = n('wind');
     U.uRing.value.set(clamp(1 - Math.abs(s - 3)), clamp(1 - Math.abs(s - 4))); U.uPave.value = clamp(1 - Math.abs(s - 3) * 1.4);
     U.uMaskA.value = this.eras[i].mask.tex; U.uMaskB.value = this.eras[i + 1].mask.tex; U.uMix.value = smooth(0.2, 0.8, t);
     // the sun keeps its place in each age; in between it runs round the sky
@@ -58,7 +59,7 @@ export class World {
   private lamps(dt: number) {
     const p = G.player.pos, list: { x: number; y: number; z: number; k: number; d: number }[] = [...(G.lights ?? [])].map((l: any) => ({ ...l, d: Math.hypot(l.x - p.x, l.z - p.z) }));
     for (const e of this.eras) if (e.group.visible) for (const l of e.lamps) if (!l.on || l.on()) { const d = Math.hypot(l.x - p.x, l.z - p.z); if (d < 46) list.push({ x: l.x, y: l.y, z: l.z, k: l.k * e.grow.value * smooth(46, 34, d), d }); }
-    list.sort((a, b) => a.d - b.d); U.uLamps.value.forEach((v, i) => { const l = list[i]; if (!l) v.w = 0; else v.set(l.x, l.y, l.z, l.k * (0.92 + 0.08 * Math.sin(G.time * 11 + l.x * 3) * Math.sin(G.time * 7.3 + l.z))); }); void this.lampK; void dt;
+    list.sort((a, b) => a.d - b.d); U.uLamps.value.forEach((v, i) => { const l = list[i]; if (!l) v.w = 0; else v.set(l.x, l.y, l.z, l.k * (0.92 + 0.08 * Math.sin(G.time * 11 + l.x * 3) * Math.sin(G.time * 7.3 + l.z))); });
   }
   cull() { for (const e of this.eras) if (e.group.visible) e.cull(G.r.camera, G.r.q.grass); }
 }

@@ -12,7 +12,8 @@ html, body { margin: 0; height: 100%; background: var(--deep); overflow: hidden;
 html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { font-family: var(--sans); color: var(--paper); -webkit-user-select: none; user-select: none; -webkit-font-smoothing: antialiased; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
-#ui { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+/* clip, not only hidden: a hidden box can still be scrolled, by giving the focus to something that waits below its edge. */
+#ui { position: fixed; inset: 0; pointer-events: none; overflow: hidden; overflow: clip; }
 /* the frame a phone plays in; page.ts says how large it is and which way it lies */
 .lying { position: fixed; left: 0; top: 0; border: 0; transform-origin: 0 0; touch-action: pan-x pan-y; }
 #ui > * { pointer-events: none; }

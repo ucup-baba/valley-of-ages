@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { emit, G, on } from '../core/g';
 import { fill, tx, type Tx } from '../core/i18n';
 import { inp } from '../core/input';
-import { clamp, damp, lerp, TAU } from '../core/math';
-import { rng } from '../core/rng';
+import { clamp, damp, lerp } from '../core/math';
 import { add, flag, save, setFlag, touch, writeSave } from '../core/state';
 import { SHARD_HEX, shard as shardGeo } from '../actors/machine';
 import type { Npc } from '../actors/npc';
@@ -15,7 +14,6 @@ import { buttonName, type ICON } from '../ui/icons';
 import { CAMP } from '../world/era1';
 import { HOLE, houseAt, HOUSE } from '../world/era2';
 import { treeStep } from '../world/era4';
-import { model } from '../world/eraworld';
 import { AT, type XZ } from '../world/layout';
 import * as PR from '../world/props';
 import { act, after, facing } from './interact';
@@ -27,7 +25,7 @@ export interface Goal { key: string; text: GoalText; pos: V3 | null; who?: strin
 const got = (i: number) => save.shards.includes(i), been = (i: number) => save.visited.includes(i), h = (x: number, z: number) => G.terrain.h(x, z), on2 = ([x, z]: XZ, dy = 1) => V(x, h(x, z) + dy, z);
 /** What has been done, what comes of it, and what might be done next. */
 export class Story {
-  goal: Goal = null; private shards: Record<number, THREE.Group> = {}; private seed: THREE.Group; private t = 0; private taking = -1; private glow = 0; private wet = false; private noted = new Set<string>();
+  goal: Goal = null; private shards: Record<number, THREE.Group> = {}; private seed: THREE.Group; private t = 0; private taking = -1; private glow = 0; private noted = new Set<string>();
   // ------------------------------------------------------------------------------------ records
   /** Merryn, to nobody in particular. Once per game unless `again`. */
   think(k: string, o: { again?: boolean; delay?: number } = {}) { if (!o.again && !once('t.' + k)) return; const go = () => { const t = THOUGHTS[k], v = (i: 0 | 1) => fill(t[i], { jump: buttonName('jump', i) }); G.hud?.say([v(0), v(1)] as Tx); }; if (o.delay) after(o.delay, go); else go(); }
@@ -42,8 +40,8 @@ export class Story {
 
   // ------------------------------------------------------------------------------------ setting up
   init() {
-    const r = rng(77), P = () => G.player, people = G.cast.people as Record<string, Npc>;
-    for (const i of [0, 1, 2, 4]) { const m = G.eras[i].prop(0, 0, 0, (g: any) => { g.wob = 0; g.at(0, -0.04, 0, () => shardGeo(g, i, 1.75, 0.55)); }, { shadow: 'dynamic' }) as THREE.Group; this.shards[i] = m; } this.placeShards(); void r; void model;
+    const P = () => G.player, people = G.cast.people as Record<string, Npc>;
+    for (const i of [0, 1, 2, 4]) { const m = G.eras[i].prop(0, 0, 0, (g: any) => { g.wob = 0; g.at(0, -0.04, 0, () => shardGeo(g, i, 1.75, 0.55)); }, { shadow: 'dynamic' }) as THREE.Group; this.shards[i] = m; } this.placeShards();
     { const L0 = { x: AT.log[0], z: AT.log[1], yaw: PR.face(AT.log, [-60, -6]) }, x = L0.x + Math.sin(L0.yaw) * 0.55, z = L0.z + Math.cos(L0.yaw) * 0.55; this.seed = G.eras[0].prop(x, h(x, z) + 0.24, z, (g: any) => seedNut(g, 1.25), { shadow: 'dynamic' }); }
     for (const n of Object.values(people)) act({ id: 'talk.' + n.id, era: n.era, at: (o) => { n.head(o); o.y -= n.height * 0.38; return o; }, r: n.robot ? 2.9 : 2.5, rank: 0.35, lift: n.height * 0.52, label: () => { const w = WHO[n.id].name; return tx(`Talk to ${w[0]}`, `Bicara dengan ${w[1].replace(/^Sang /, 'sang ')}`)[langI()]; }, when: () => !n.to || n.id === 'pennalo' || n.id === 'wren', run: () => this.talk(n.id) });
     act({ id: 'board', era: null, at: (o) => o.set(0, h(0, 0) + 1.1, 0), r: 2.35, lift: 1.7, label: tx('Sit in the machine', 'Duduk di mesin waktu'), run: () => { P().carry(null); G.travel.board(); if (!save.shards.length) this.think('board', { delay: 1.2 }); } });
@@ -119,7 +117,7 @@ export class Story {
     if (e === 2) { if (flag('beacon') && within([22, -23], 6.5)) this.effect('ash'); if (flag('hand') && within(stone, 6)) this.effect('hand2'); } else if (e === 0) { if (!got(0)) { if (within(AT.pinnacle as XZ, 34)) this.think('nest'); if (within([52.4, -38.2], 9)) this.think('steam'); } } else if (e === 1) { if (!flag('melted') && within(CAMP.ice, 13)) this.think('ice'); }
     else if (e === 3) { if (flag('buried') && within(houseAt(0, 9), 13)) this.effect('museum'); if (!flag('buried') && within(houseAt(0, 9), 12)) this.think('museum'); if (flag('planted') && within(plot, 12)) this.effect('tree3'); }
     else if (e === 4) { if (flag('planted') && within(plot, 15)) { this.effect('tree4'); if (!got(4)) this.think('climb', { delay: 5 }); } if (!flag('planted') && within(plot, 13)) this.think('nospot'); } else if (e === 5) { if (flag('planted') && within(plot, 17)) this.effect('tree5'); if (flag('hand') && within(stone, 6)) { this.effect('hand5'); } else if (within(stone, 6)) this.think('mystone'); if (flag('lantern') === 'placed' && this.t > 9) this.effect('light5'); }
-    void TAU;
+   
   }
 }
 import { HEARTHS as HE } from '../world/era1';

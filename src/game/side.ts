@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import { emit, G, on } from '../core/g';
-import { L, tx } from '../core/i18n';
+import { tx } from '../core/i18n';
 import { inp } from '../core/input';
-import { clamp, damp, lerp, smooth, TAU } from '../core/math';
+import { clamp, damp, lerp, TAU } from '../core/math';
 import { add, flag, save, setFlag, touch } from '../core/state';
 import type { Beast } from '../actors/beast';
-import { READS, SIGHTS, type Sight } from '../text/lines';
+import { READS, SIGHTS, THOUGHTS, type Sight } from '../text/lines';
+import { SEA } from '../text/sea';
+import { BACKS } from '../text/riding';
 import { sightCard } from '../ui/cards';
 import { CAMP } from '../world/era1';
 import { houseAt, HOUSE } from '../world/era2';
 import { TONES } from '../world/era4';
 import { AT, type XZ } from '../world/layout';
+import { CATCH } from '../world/reef';
 import * as PR from '../world/props';
 import { act, after, facing } from './interact';
 import { said, type Script } from './talk';
@@ -25,7 +28,7 @@ export const RINGS: Record<number, [number, number, number][]> = {
 const RR = 2.35; interface Hoop { m: THREE.Group; c: V3; n: V3; /** Size. */ q: number; got: boolean; k: number; was: number }
 /** Everything that is nobody's business but Merryn's. */
 export class Side {
-  hoops: Record<number, Hoop[]> = {}; private grounded = 0; private flightOver = true; private toned = new Set<number>(); private toneT = 0; private strokes = 0; private seatOff: XZ | null = null; private sat = 0; private th = 0; private om = 0; private onSwing = false; private look = 0; private stay = 0; private shutter: { s: Sight; t: number } | null = null; private rest = 0; plates: Record<string, HTMLCanvasElement> = {};
+  hoops: Record<number, Hoop[]> = {}; private grounded = 0; private toned = new Set<number>(); private toneT = 0; private strokes = 0; private seatOff: XZ | null = null; private sat = 0; private th = 0; private om = 0; private onSwing = false; private look = 0; private stay = 0; private shutter: { s: Sight; t: number } | null = null; private rest = 0; plates: Record<string, HTMLCanvasElement> = {};
   init() {
     const P = () => G.player, h = (e: number, x: number, z: number) => G.eras[e].h(x, z), held = (k: string) => P().hand.kind === k;
     // ---- rings
@@ -37,6 +40,7 @@ export class Side {
     for (const [i, [a, f, q]] of ([[-9.6, 14.5, 1.6], [1.6, 19.5, Math.PI], [12.5, 14.5, -1.6]] as const).entries()) bench('plaza' + i, 3, ...houseAt(a, f), HOUSE.yaw + q); for (const s of [-1, 1]) for (const [i, q] of [0.6, 3.4].entries()) bench(`gallery${s}${i}`, 3, ...houseAt(s * 5.6, q), HOUSE.yaw - (s * Math.PI) / 2, { y: h(3, HOUSE.x, HOUSE.z) + 0.55, when: () => !!flag('buried') });
     for (const [i, t] of ((G.eras[3] as any).tops as { x: number; y: number; z: number }[]).entries()) if (i % 2) bench('roof' + i, 3, t.x + 1.5, t.z - 0.6, 2.2, { y: t.y + 0.1 });
     for (const [id, e, x, z, yaw] of [['stone0', 0, 11.6, 79.4, PR.face([11.6, 79.4], [40, 40])], ['stone1', 1, CAMP.fire[0] - 1.6, CAMP.fire[1] + 1.35, PR.face([CAMP.fire[0] - 1.6, CAMP.fire[1] + 1.35], CAMP.fire)], ['stone4', 4, -37.4, -9.5, PR.face([-37.4, -9.5], [-60, 6])], ['stone5', 5, -32.4, 63.2, PR.face([-32.4, 63.2], [-22, 120])]] as [string, number, number, number, number][]) { G.eras[e].prop(x, h(e, x, z) - 0.04, z, (g: any) => { g.set('stone', ['#b9a78f', '#a9adb8', '', '', '#cbbcab', '#8f7f86'][e], 0.05).at(0, 0.2, 0, () => g.rock(0.5, 0.25, 0.4, 5 + e, 14, 8, 0.03)); if (e === 1) g.set('fur', '#a98a6a', 0.05).at(0, 0.41, 0, () => g.dome(0.42, 0.07, 16, 3)); }, { yaw, shadow: 'dynamic' }); seat(id, e, x, z, yaw, e === 1 ? { label: ['Sit by the fire', 'Duduk di dekat api'] } : {}); }
+    { const [x, z] = CATCH, a = 0.7, sx = x - Math.sin(a) * 1.05, sz = z - Math.cos(a) * 1.05; seat('stoolice', 1, sx, sz, a, { y: 0, off: -0.75, label: ['Sit by the hole', 'Duduk di tepi lubang'] }); }
     act({ id: 'up', era: null, at: (o) => o.copy(P().pos).setY(P().pos.y + 1.55), r: 4, up: 4, in: ['sit'], rank: -2, label: tx('Get up', 'Berdiri'), when: () => this.sat > 0.8 && !G.travel.open && G.mode === 'play', run: () => this.up() });
     // ---- 1899
     const garden = (G.eras[2] as any).carrots as XZ; act({ id: 'carrot', era: 2, at: (o) => o.set(garden[0], h(2, ...garden) + 0.4, garden[1]), r: 2.9, label: tx('Pull up a carrot', 'Cabut sebatang wortel'), when: () => !held('carrot') && (flag('penned') ?? []).length < 6, run: () => P().act('kneel', 1.25, () => { P().carry('carrot'); emit('pick', 'carrot'); G.story.think('carrot', { delay: 0.6 }); }, 0.6) });
@@ -52,10 +56,10 @@ export class Side {
     act({ id: 'sphinx', era: 4, at: (o) => o.set(-39.4, h(4, -39.4, -15.4) + 1.4, -15.4), r: 3.2, label: tx('Ask it the way home', 'Tanya jalan pulang'), when: () => !said('t.sphinx'), run: () => { P().act('wave', 1.2); after(1.3, () => G.story.think('sphinx')); } });
     // ---- labels, plaques and notes
     const read = (id: string, e: number, x: number, z: number, y: number, key: () => string, when?: () => boolean) => act({ id: 'read.' + id, era: e, at: (o) => o.set(x, y, z), r: 1.65, rank: -0.1, label: tx('Read it', 'Baca'), when, run: () => facing(x, z, () => this.read(key())) });
-    { const F = h(3, HOUSE.x, HOUSE.z) + 0.55, [cx, cz] = houseAt(0, -1.6); read('case', 3, cx, cz, F + 1.3, () => flag('tin') ?? 'recipe', () => !!flag('buried')); const [ax, az] = houseAt(0.55, -0.7); void ax; void az; const [dx, dz] = houseAt(0, 5.6); read('shut', 3, dx, dz, h(3, dx, dz) + 1.4, () => 'shut', () => !flag('buried')); const [px, pz] = AT.plot; read('tree', 3, px - 2.2, pz + 3.2, h(3, px, pz) + 1.15, () => (flag('planted') ? 'tree' : 'bed')); read('stud', 3, 12, -28.8, h(3, 12, -28.8) + 0.4, () => 'stud', () => !!flag('buried')); const a = PR.face(AT.stone as XZ, [21.8, -23.6]); read('dig', 2, 21.8 + Math.sin(a) * 1.1, -23.6 + Math.cos(a) * 1.1, h(2, 21.8, -23.6) + 1.5, () => (flag('beacon') ? 'digash' : 'dig')); }
+    { const F = h(3, HOUSE.x, HOUSE.z) + 0.55, [cx, cz] = houseAt(0, -1.6); read('case', 3, cx, cz, F + 1.3, () => flag('tin') ?? 'recipe', () => !!flag('buried')); const [dx, dz] = houseAt(0, 5.6); read('shut', 3, dx, dz, h(3, dx, dz) + 1.4, () => 'shut', () => !flag('buried')); const [px, pz] = AT.plot; read('tree', 3, px - 2.2, pz + 3.2, h(3, px, pz) + 1.15, () => (flag('planted') ? 'tree' : 'bed')); read('stud', 3, 12, -28.8, h(3, 12, -28.8) + 0.4, () => 'stud', () => !!flag('buried')); const a = PR.face(AT.stone as XZ, [21.8, -23.6]); read('dig', 2, 21.8 + Math.sin(a) * 1.1, -23.6 + Math.cos(a) * 1.1, h(2, 21.8, -23.6) + 1.5, () => (flag('beacon') ? 'digash' : 'dig')); }
     // ---- and what comes of all that
     on('penned', (n: number) => { G.hud?.tally('sheep', tx(`Sheep in the pen, ${n} of 6`, `Domba di kandang, ${n} dari 6`)); if (n >= 6) { this.done('sheep'); G.story.think('penned', { delay: 1.5 }); if (held('carrot')) P().carry(null); } }); on('hearth', (n: number) => { G.hud?.tally('flame', tx(`Hearths lit, ${n} of 5`, `Tungku menyala, ${n} dari 5`)); if (n >= 5) this.done('hearths'); });
-    on('flag', (k: string, v: any) => { if (k === 'calf' && v === 'home') { this.done('calf'); G.story.think('calfhome', { delay: 2.5 }); } }); on('fetched', (n: number) => { if (n === 1) this.done('stick'); if (n === 3) G.story.think('stick'); }); on('ridden', (o: boolean) => { if (o) this.done('ride'); }); on('bounce', (c: any) => { if (c?.tag?.startsWith('tone')) this.tone(+c.tag[4]); else emit('boing', G.player.pos); });
+    on('flag', (k: string, v: any) => { if (k === 'calf' && v === 'home') { this.done('calf'); G.story.think('calfhome', { delay: 2.5 }); } }); on('fetched', (n: number) => { if (n === 1) this.done('stick'); if (n === 3) G.story.think('stick'); }); on('ridden', (o: boolean) => { if (o) this.done('ride'); }); on('mounted', (o: boolean, id: string) => { if (!o) return; const l: string[] = save.f.rode ?? (save.f.rode = []); G.story.think('m.' + id, { delay: 1.8 }); if (l.includes(id)) return; l.push(id); touch(); G.hud?.tally('shoe', BACKS(l.length)); if (l.length >= 6) this.done('mounts'); }); on('sighted', (id: string, n: number) => { const k = THOUGHTS['s.' + id] ? 's.' + id : n === 1 ? 's.first' : ''; if (k) G.story.think(k, { delay: 1.6 }); if (n >= SEA.length) { this.done('sea'); G.story.think('s.all', { delay: 7 }); } }); on('bounce', (c: any) => { if (c?.tag?.startsWith('tone')) this.tone(+c.tag[4]); else emit('boing', G.player.pos); });
     on('arrive', () => { this.leave(); this.shutter = null; this.look = 0; this.resetRings(0, true); }); on('board', () => this.leave());
   }
   /** Ticks something off, once. */
@@ -66,7 +70,7 @@ export class Side {
   private up() { const P = G.player; if (this.onSwing) { this.leap(); return; } const o = this.seatOff; this.seatOff = null; if (o) P.stand(o[0], o[1], P.pos.y); else P.stand(); }
   private leave() { this.seatOff = null; if (this.onSwing) { this.onSwing = G.swinging = false; } this.sat = 0; }
   /** Off the swing, with whatever speed it has. */
-  private leap() { const P = G.player, sw = (G.eras[3] as any).swing as THREE.Group, v = -this.om * 5.4, up = Math.abs(Math.sin(this.th)) * Math.abs(v); this.onSwing = G.swinging = false; const p = P.pos.clone(); P.stand(p.x, p.z, Math.max(p.y, G.terrain.h(p.x, p.z) + 0.05)); void sw; if (Math.abs(v) > 1.4) { P.yaw = v > 0 ? 0 : Math.PI; P.vel.set(0, up + 3.2, v); P.spd = Math.abs(v); P.airborne = true; P.fallTop = P.pos.y; P.set('air'); emit('jump'); } }
+  private leap() { const P = G.player, v = -this.om * 5.4, up = Math.abs(Math.sin(this.th)) * Math.abs(v); this.onSwing = G.swinging = false; const p = P.pos.clone(); P.stand(p.x, p.z, Math.max(p.y, G.terrain.h(p.x, p.z) + 0.05)); if (Math.abs(v) > 1.4) { P.yaw = v > 0 ? 0 : Math.PI; P.vel.set(0, up + 3.2, v); P.spd = Math.abs(v); P.airborne = true; P.fallTop = P.pos.y; P.set('air'); emit('jump'); } }
   private swing(dt: number) { const P = G.player, sw = (G.eras[3] as any).swing as THREE.Group; if (P.state !== 'sit') { this.onSwing = G.swinging = false; return; } const amp = Math.sqrt(this.th ** 2 + (this.om / 1.35) ** 2), want = inp.x || inp.y || inp.held.sprint ? 1.02 : 0.42, push = amp < want ? 0.62 : amp > want + 0.05 ? -0.35 : 0; this.om += (-1.82 * Math.sin(this.th) + Math.sign(this.om || 1) * push * 0.55) * dt; this.th += this.om * dt; sw.rotation.x = this.th; if (Math.sign(this.om) !== Math.sign(this.om + 1.82 * Math.sin(this.th) * dt * 2) && amp > 0.3) emit('creak', P.pos, amp); if (inp.take('jump') && this.sat > 0.6) this.leap(); }
   // ------------------------------------------------------------------------------------ reading
   read(k: string) { const l = READS[k]; if (!l) return; const f = function* (): Script { for (const t of l) yield { k: 'say', who: 'note', t, id: 'note.' + k, mood: undefined } as any; }; G.talk.start(null, f(), { frame: false }); if (k === 'recipe' || k === 'drawing' || k === 'letter') { G.story.effect('museum'); if (flag('thimble') === 'given') after(0.5, () => G.story.thimble(3)); } }
@@ -75,11 +79,11 @@ export class Side {
   // ------------------------------------------------------------------------------------ rings
   /** A new game, or an old one taken up again. */
   reset() { this.resetRings(2, true); this.toned.clear(); this.toneT = 0; this.strokes = 0; this.seatOff = null; this.onSwing = false; G.swinging = false; this.shutter = null; this.look = this.sat = 0; }
-  private resetRings(era = G.era, all = false) { for (const [e, l] of Object.entries(this.hoops)) if (all || +e === era) for (const h of l) { h.got = false; h.was = 0; } this.flightOver = true; }
+  private resetRings(era = G.era, all = false) { for (const [e, l] of Object.entries(this.hoops)) if (all || +e === era) for (const h of l) { h.got = false; h.was = 0; } }
   private rings(dt: number) {
     const l = this.hoops[G.era]; if (!l) return; const P = G.player, c = V(P.pos.x, P.pos.y + 1.1, P.pos.z), air = P.airborne && P.state !== 'mantle', n0 = l.filter((h) => h.got).length; if (n0) { this.grounded = air ? 0 : this.grounded + dt; if (this.grounded > 3.5) { this.resetRings(); this.grounded = 0; return; } }
     const next = l.findIndex((h) => !h.got); for (const [i, h] of l.entries()) {
-      const d = c.clone().sub(h.c), s = d.dot(h.n), rad = d.addScaledVector(h.n, -s).length(); if (!h.got && air && h.was !== 0 && Math.sign(s) !== Math.sign(h.was) && Math.abs(s - h.was) < 3 && rad < RR * h.q + 0.35) { h.got = true; this.flightOver = false; const n = n0 + 1; emit('ring', n, l.length, h.c); G.fx.burst(30, { x: h.c.x, y: h.c.y, z: h.c.z, size: 0.06, life: 1.1, kind: 2, hex: G.era === 3 ? '#a5f1fb' : '#ffe08a', a: 1, g: 1 }, RR * 0.8, 2.6); G.hud?.tally('ring', tx(`Rings, ${n} of ${l.length}`, `Cincin, ${n} dari ${l.length}`), 3); if (n === l.length) this.ringsDone(); } h.was = s || 1e-4;
+      const d = c.clone().sub(h.c), s = d.dot(h.n), rad = d.addScaledVector(h.n, -s).length(); if (!h.got && air && h.was !== 0 && Math.sign(s) !== Math.sign(h.was) && Math.abs(s - h.was) < 3 && rad < RR * h.q + 0.35) { h.got = true; const n = n0 + 1; emit('ring', n, l.length, h.c); G.fx.burst(30, { x: h.c.x, y: h.c.y, z: h.c.z, size: 0.06, life: 1.1, kind: 2, hex: G.era === 3 ? '#a5f1fb' : '#ffe08a', a: 1, g: 1 }, RR * 0.8, 2.6); G.hud?.tally('ring', tx(`Rings, ${n} of ${l.length}`, `Cincin, ${n} dari ${l.length}`), 3); if (n === l.length) this.ringsDone(); } h.was = s || 1e-4;
       h.k = damp(h.k, h.got ? 0 : 1, h.got ? 7 : 3, dt); const pulse = i === next && !this.ringsHad() ? 1 + 0.045 * Math.sin(G.time * 4) : 1; h.m.scale.setScalar(Math.max(0.001, h.k * pulse * h.q)); h.m.visible = h.k > 0.01 && Math.abs(G.s - G.era) < 0.4 && G.mode !== 'ending'; h.m.rotateZ(dt * (h.got ? 9 : 0.25)); if (i === next && c.distanceTo(h.c) < 90 && G.fx.rand() < dt * 14) { const a = G.fx.rand() * TAU, u = V(Math.cos(a) * RR * h.q, Math.sin(a) * RR * h.q, 0).applyQuaternion(h.m.quaternion).add(h.c); G.fx.add({ x: u.x, y: u.y, z: u.z, vy: -0.2, size: 0.05, life: 0.9, kind: 2, hex: '#fff0b8', a: 1 }); }
     }
     if (!said('t.rings') && G.mode === 'play') { const f = G.r.camera.getWorldDirection(V()), o = G.r.camera.position; if (l.some((h) => c.distanceTo(h.c) < 19 && h.c.clone().sub(o).normalize().dot(f) > 0.86)) G.story.think('rings'); }
@@ -102,8 +106,8 @@ export class Side {
   update(dt: number) {
     const P = G.player, play = G.mode === 'play' && !G.talk.active, sp = P.speed; this.stay = sp < 0.3 ? this.stay + dt : 0; if (this.toneT > 0 && (this.toneT -= dt) <= 0) this.toned.clear(); this.strokes = Math.max(0, this.strokes - dt * 0.02);
     if (P.state === 'sit' && !G.travel.open && G.mode === 'play') { this.sat += dt; if (this.onSwing) this.swing(dt); else if (this.seatOff) { P.camScale = damp(P.camScale, 1.45, 0.6, dt); this.rest += dt; if (this.sat > 14 && !P.frozen) G.story.think('sit'); if (this.sat > 1.1 && !P.frozen && (Math.hypot(inp.x, inp.y) > 0.5 || inp.take('jump'))) this.up(); } }
-    else { if (this.onSwing) this.leave(); if (G.era !== 0 || G.ride.st === 'free') P.camScale = damp(P.camScale, 1, 2, dt); if (P.state !== 'sit') this.sat = 0; }
+    else { if (this.onSwing) this.leave(); if ((G.era !== 0 || G.ride.st === 'free') && !G.mounts.on) P.camScale = damp(P.camScale, 1, 2, dt); if (P.state !== 'sit') this.sat = 0; }
     if (G.era === 2) { const b = (G.eras[2] as any).balloon, inn = this.inBasket() && P.state !== 'mantle'; if (inn && !b.want && P.t > 0.5) { b.want = true; emit('burner', V(b.x, b.y0 + b.y + 3, b.z)); } else if (!inn && b.want && P.state !== 'mantle') b.want = false; if (inn && P.state === 'ground') { const d = Math.hypot(P.pos.x - b.x, P.pos.z - b.z); if (d > 0.5 && Math.hypot(inp.x, inp.y) < 0.1) { P.pos.x = damp(P.pos.x, b.x, 2, dt); P.pos.z = damp(P.pos.z, b.z, 2, dt); } } }
-    if (G.mode === 'ending') for (const h of this.hoops[G.era] ?? []) h.m.visible = false; if (play && !G.travel.moving) { this.rings(dt); this.sights(dt); } void smooth; void L; void ([] as unknown as THREE.Object3D);
+    if (G.mode === 'ending') for (const h of this.hoops[G.era] ?? []) h.m.visible = false; if (play && !G.travel.moving) { this.rings(dt); this.sights(dt); } void ([] as unknown as THREE.Object3D);
   }
 }

@@ -1,20 +1,18 @@
 import * as THREE from 'three';
 import { clamp, lerp, TAU } from '../core/math';
-import { rng, type Rng } from '../core/rng';
+import { rng } from '../core/rng';
 
 /** Tile numbers in the 8x4 plant atlas. */
 export const TILE = {
   leaves: 0, needles: 1, fern: 2, grass: 3, daisy: 4, poppy: 5, bluebell: 6, reeds: 7, birch: 8, willow: 9, blossom: 10, snowbough: 11, palm: 12, ginkgo: 13, horsetail: 14, clover: 15,
   moss: 16, lantern: 17, coral: 18, heather: 19, lupin: 20, buttercup: 21, ivy: 22, lily: 23, mushroom: 24, cotton: 25, cycad: 26, sedge: 27, bush: 28, vine: 29, bracken: 30, plume: 31,
 } as const;
-type Ctx = CanvasRenderingContext2D;
 
 /** Paints all thirty-two plants. Leaves are kept pale so that the vertex colour can tint them per age; flowers carry their own colour. */
 export function plantAtlas(tile: number): THREE.DataTexture {
   const cv = document.createElement('canvas'); cv.width = tile * 8; cv.height = tile * 4;
   const c = cv.getContext('2d', { willReadFrequently: true }), r = rng(77);
   const g = (v: number, warm = 0) => { const k = clamp(v) * 255; return `rgb(${k * (0.97 + warm * 0.06) | 0},${k | 0},${k * (0.9 - warm * 0.12) | 0})`; };
-  const hsl = (h: number, s: number, l: number) => `hsl(${h},${s}%,${l}%)`;
   const at = (x: number, y: number, a: number, s: number, f: () => void) => { c.save(); c.translate(x, y); c.rotate(a); c.scale(s, s); f(); c.restore(); };
   /** Pointed leaf from the origin along +x, unit length. */
   const leaf = (w: number, fill: string, vein = true) => { c.fillStyle = fill; c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(0.25, -w, 0.7, -w * 0.9, 1, 0); c.bezierCurveTo(0.7, w * 0.9, 0.25, w, 0, 0); c.fill(); if (vein) { c.strokeStyle = 'rgba(60,70,40,.22)'; c.lineWidth = 0.035; c.beginPath(); c.moveTo(0.06, 0); c.lineTo(0.9, 0); c.stroke(); c.fillStyle = 'rgba(255,255,235,.16)'; c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(0.25, -w, 0.7, -w * 0.9, 1, 0); c.fill(); } };
@@ -37,7 +35,7 @@ export function plantAtlas(tile: number): THREE.DataTexture {
     1: () => { for (let q = 0; q < 9; q++) { const a = (q / 9) * TAU + r() * 0.5, v = 0.6 + 0.4 * (q / 9), L = r.range(0.32, 0.43); for (let i = 0; i < 26; i++) { const k = i / 26, x = 0.5 + Math.cos(a) * L * k, y = 0.5 + Math.sin(a) * L * k; for (const s of [1, -1]) { c.strokeStyle = g(v * r.range(0.8, 1.1), 0.2); c.lineWidth = 0.0095; const b = a + s * r.range(0.45, 0.8), l = 0.13 * (1 - k * 0.55); c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); c.stroke(); } } stem([0.5, 0.5, 0.5 + Math.cos(a) * L, 0.5 + Math.sin(a) * L], 0.012, 'rgb(125,105,82)'); } },
     2: () => { for (const [a, l, u, v] of [[-2.75, 0.52, 0.7, 0.7], [-0.4, 0.52, -0.7, 0.72], [-2.2, 0.62, 0.5, 0.85], [-0.95, 0.62, -0.5, 0.88], [-1.62, 0.8, 0.16, 1]]) frond(0.5, 0.97, a, l, u, 0.135, v); },
     3: () => blades(34, 0.93, 0.62, 0.013, 0.55, 1), 27: () => { blades(30, 0.8, 0.8, 0.009, 0.6, 1); for (let i = 0; i < 6; i++) { const x = 0.5 + (r() - 0.5) * 0.5, y = r.range(0.08, 0.3); stem([0.5, 0.98, 0.5 + (x - 0.5) * 0.3, 0.5, x, y], 0.007, g(0.8, 1)); at(x, y, -1.4 + (x - 0.5), 0.12, () => leaf(0.12, g(0.75, 1), false)); } },
-    4: () => { low(7, 0.28); stalks(6, (x, y, i) => { petals(x, y, 13, 0.085, 0.0135, (k) => (k % 2 ? '#ffffff' : '#eef0f2'), 0.82, r()); dot(x, y, 0.027, '#f2bf3a', 0.023); dot(x - 0.006, y - 0.007, 0.012, '#ffdf78'); void i; }); },
+    4: () => { low(7, 0.28); stalks(6, (x, y, i) => { petals(x, y, 13, 0.085, 0.0135, (k) => (k % 2 ? '#ffffff' : '#eef0f2'), 0.82, r()); dot(x, y, 0.027, '#f2bf3a', 0.023); dot(x - 0.006, y - 0.007, 0.012, '#ffdf78'); }); },
     5: () => { low(6, 0.3); stalks(5, (x, y) => { petals(x, y, 4, 0.1, 0.058, (k) => (k % 2 ? '#df4a2c' : '#c93a22'), 0.86, r()); petals(x, y - 0.008, 3, 0.07, 0.04, () => '#ee6a42', 0.8, r()); dot(x, y, 0.02, '#2c2030'); }); },
     6: () => { low(6, 0.4); stalks(5, (x, y, i) => { for (let k = 0; k < 6; k++) { const s = i % 2 ? 1 : -1, bx = x + s * (0.02 + k * 0.007), by = y + k * 0.05; c.fillStyle = k % 2 ? '#6d74cf' : '#5a60bb'; c.beginPath(); c.moveTo(bx - 0.018, by); c.quadraticCurveTo(bx, by - 0.018, bx + 0.018, by); c.lineTo(bx + 0.027, by + 0.046); c.lineTo(bx + 0.01, by + 0.036); c.lineTo(bx, by + 0.05); c.lineTo(bx - 0.01, by + 0.036); c.lineTo(bx - 0.027, by + 0.046); c.fill(); } }, [0.6, 0.88], 0.16); },
     7: () => { blades(16, 0.9, 0.3, 0.012, 0.6, 1); for (let i = 0; i < 6; i++) { const x = 0.28 + i * 0.09, y = r.range(0.06, 0.26); stem([x * 0.7 + 0.15, 0.985, x, y], 0.008, g(0.85, 0.6)); c.fillStyle = '#7a4a2c'; c.beginPath(); c.roundRect(x - 0.016, y, 0.032, 0.17, 0.016); c.fill(); c.fillStyle = '#96623c'; c.beginPath(); c.roundRect(x - 0.012, y + 0.01, 0.01, 0.14, 0.005); c.fill(); } },

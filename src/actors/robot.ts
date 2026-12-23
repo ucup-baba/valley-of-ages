@@ -7,7 +7,7 @@ import { drawn } from '../world/eraworld';
 import type { Geo } from '../world/geo';
 import { FEEL, type Feeling } from './human';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), D = Math.PI / 180;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Half sizes of the head, and where its front is at (x, y): the glass and its frame lie on it. */
 const RX = 0.236, RY = 0.182, RZ = 0.188, front = (x: number, y: number) => { const s = Math.min(0.999, (Math.abs(y) / RY) ** 1.25), c = (1 - s * s) ** 0.36, k = Math.min(0.999, (Math.abs(x) / (c * RX)) ** 1.28); return (1 - k * k) ** 0.39 * c * RZ; };
 /** The outline of the glass: a rounded oblong. */
@@ -56,7 +56,7 @@ export class Robot {
       const hand = part((g) => { g.set('linen', C.white).at(0, -0.012, 0, () => g.ball(0.020, 0.030, 0.028, 14)); for (let i = 0; i < 4; i++) { const z = (i - 1.5) * 0.0135, l = [0.034, 0.041, 0.040, 0.032][i]; g.tube([V(0, -0.030, z * 0.9), V(-s * 0.002, -0.034 - l * 0.5, z * 1.1), V(-s * 0.009, -0.034 - l, z * 1.1)], (t) => lerp(0.0088, 0.0072, t), 8, { rows: 6 }); } g.tube([V(-s * 0.004, -0.004, 0.022), V(-s * 0.012, -0.022, 0.038), V(-s * 0.014, -0.042, 0.043)], (t) => lerp(0.0092, 0.0078, t), 8, { rows: 6 }); g.color(C.grey); for (const z of [-0.009, 0, 0.009]) g.at(s * 0.0195, -0.010, z, () => g.ball(0.0022, 0.012, 0.0014, 6)); });
       this.arms.push({ up, low, hand });
     }
-    this.root.add(this.headTop, this.handL, this.handR, this.head); void D;
+    this.root.add(this.headTop, this.handL, this.handR, this.head);
   }
   /** A small emphasis: a lift of the hand and a nod. */
   nudge(k = 1) { this.gestureT = 1; this.gesture = k; }

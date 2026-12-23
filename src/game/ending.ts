@@ -21,7 +21,7 @@ interface Card { t: Tx; v: View[]; sec: number; daisy?: boolean }
 const stone = (d: number, up: number, side = 0): [number, number, number] => { const [x, z] = AT.stone, a = PR.STONE_YAW + side; return [x + Math.sin(a) * d, up, z + Math.cos(a) * d]; };
 /** What came of it all: a sentence for each choice, each spoken over the place it touched. */
 export class Ending {
-  on = false; private q: Card[] = []; private i = -1; private t = 0; private vi = 0; private ui: EndUi; private fade = 0; private cut: (() => void) | null = null; private stats = false; private pos = V(); private look = V();
+  on = false; private q: Card[] = []; private i = -1; private t = 0; private vi = 0; private ui: EndUi; private cut: (() => void) | null = null; private stats = false; private pos = V(); private look = V();
   private cards(): Card[] {
     const f = (k: string) => flag(k), l: Card[] = [], add = (t: Tx, ...v: View[]) => l.push({ t, v, sec: clamp(3.6 + t[0].length * 0.045, 6, 11) }), [px, pz] = AT.plot, [fx, fz] = CAMP.fire, [wx, wz] = CAMP.wood, [ix, iz] = AT.island, hx = PR.HIGH.x, hz = PR.HIGH.z, h1 = houseAt(6, 17), h2 = houseAt(2.5, 13.5), at2 = (r: number, d: number, up: number): [number, number, number] => { const [x, z] = houseAt(r, d); return [x, up, z]; };
     add(END.open, { e: 2, a: [19, 17, 23], b: [11, 11.5, 17.5], at: [-45, 1.4, -15.5], fov: 42 });

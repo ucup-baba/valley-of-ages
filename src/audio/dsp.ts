@@ -4,7 +4,7 @@
  * Names that begin with `i.` are notes of an instrument (first argument: MIDI number); loops meet their own beginning.
  */
 export function dsp(post: (m: any, t?: any) => void) {
-  type A = Float32Array; const SR = 32000, TAU = Math.PI * 2, { sin, cos, exp, abs, min, max, floor, tan, sqrt, tanh } = Math;
+  type A = Float32Array; const SR = 32000, TAU = Math.PI * 2, { sin, cos, exp, abs, min, max, floor, tan, sqrt } = Math;
   let S = 1; const R = () => { S = (S + 0x6d2b79f5) | 0; let t = Math.imul(S ^ (S >>> 15), 1 | S); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const rr = (a: number, b: number) => a + (b - a) * R(), B = (s: number): A => new Float32Array(max(1, floor(s * SR))), hz = (m: number) => 440 * 2 ** ((m - 69) / 12), mixf = (a: number, b: number, k: number) => a + (b - a) * k, sm = (a: number, b: number, x: number) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // ------------------------------------------------------------------------------------ building blocks
@@ -97,6 +97,12 @@ export function dsp(post: (m: any, t?: any) => void) {
     air: () => { const a = swell(wash(4, 520, 0.4), 3, 0.35), b = swell(wash(4, 1300, 0.5), 5, 0.5, 1); add(a, b, 0.35); const c = swell(wash(4, 480, 0.4), 2, 0.4, 2); add(c, swell(wash(4, 1500, 0.5), 7, 0.5), 0.3); return [norm(a, 0.6), norm(c, 0.6)]; },
     under: () => { const a = wash(5, 150, 0.6, 'l'); swell(a, 2, 0.4); norm(a, 0.6); for (let i = 0; i < 16; i++) bub(a, rr(0, 4.7), rr(180, 520), rr(0.05, 0.16), 0.12); return a; },
     splash: () => { const o = B(1.2); add(o, env(swp(white(0.9), 'b', ln([0, 1700], [0.3, 1000], [1, 520]), 0.55), [[0, 0], [0.03, 1], [0.25, 0.4], [1, 0]]), 1.4); thud(o, 66, 0.8, 0.08); for (let i = 0; i < 22; i++) bub(o, rr(0.05, 0.85), rr(300, 1500), rr(0.02, 0.08), 0.22); return norm(o, 0.8); },
+    bubbles: () => { const o = B(1.0); for (let i = 0; i < 15; i++) bub(o, rr(0, 0.7) * R() ** 0.4, rr(240, 860), rr(0.04, 0.12), rr(0.1, 0.34)); flt(o, 'l', 1700, 0.6); return norm(ends(o), 0.5); },
+    plop: () => { const o = B(0.6); bub(o, 0.005, rr(170, 240), 0.17, 1); bub(o, 0.1, rr(380, 520), 0.09, 0.4); bub(o, 0.19, rr(600, 800), 0.05, 0.22); hiss(o, 0, 0.16, 1100, 0.6, 0.28, 0.12); return norm(ends(o), 0.6); },
+    // breath that has waited a long time
+    blow: () => { const o = B(1.7); add(o, env(swp(white(1.6), 'b', ln([0, 420], [0.1, 1500], [0.4, 900], [1, 380]), 0.55), [[0, 0], [0.05, 1], [0.28, 0.5], [1, 0]]), 1.2); hiss(o, 0, 0.7, 190, 0.7, 0.6, 0.08); for (let i = 0; i < 12; i++) bub(o, rr(0.2, 1.2), rr(500, 1500), rr(0.02, 0.05), 0.08); return norm(ends(o, 0.004, 0.1), 0.6); },
+    dolphin: () => { const o = B(1.5); let at = 0; const n = 2 + floor(R() * 2); for (let k = 0; k < n; k++) { const s = rr(0.18, 0.36), a = rr(2600, 3600), b = rr(4200, 6400), c = rr(2800, 4200), m = floor(s * SR), i0 = floor(at * SR); let p = 0; for (let i = 0; i < m && i0 + i < o.length; i++) { const t = i / m; p += (TAU * ln([0, a], [0.55, b], [1, c])(t) * (1 + 0.012 * sin(TAU * 21 * t))) / SR; o[i0 + i] += (sin(p) + 0.18 * sin(2 * p)) * sin(Math.PI * t) ** 0.8 * rr(0.98, 1.02) * 0.5; } at += s + rr(0.05, 0.14); } for (let i = 0; i < 24; i++) ring(o, rr(3800, 7200), 0.22, 0.0016, min(1.35, at + i * (0.030 - 0.0007 * i)), R() * TAU); return norm(ends(o), 0.32); },
+    seal: () => { const o = B(1.6); let t = 0; for (let i = 0; i < 1 + floor(R() * 2.4); i++) { const s = rr(0.38, 0.62), f = rr(165, 215); add(o, voc(s, ln([0, f], [0.25, f * 1.5], [0.7, f * 1.3], [1, f * 0.8]), (q) => sm(0, 0.1, q) * sm(1, 0.5, q), [[ln([0, 420], [0.35, 760], [1, 430]), 1, 3], [K(1350), 0.5, 3], [K(2500), 0.2, 3]], { breath: 0.3, rough: 0.45, rr: 36, edge: 0.82 }), rr(0.7, 1), t); t += s + rr(0.05, 0.16); } return norm(o, 0.5); },
     stroke: () => { const o = B(0.8); hiss(o, 0, 0.62, 760, 0.45, 1, 0.3); for (let i = 0; i < 8; i++) bub(o, rr(0.1, 0.6), rr(320, 900), rr(0.03, 0.08), 0.2); return norm(o, 0.5); },
     // ---- brass, springs and leather
     board: () => { const o = B(0.9); hiss(o, 0, 0.3, 520, 0.5, 0.6, 0.3); for (let i = 0; i < 26; i++) ring(o, rr(480, 620) * (1 + i * 0.012), 0.12, 0.006, 0.05 + i * 0.0105); ring(o, 1650, 0.3, 0.03, 0.5); ring(o, 2480, 0.25, 0.022, 0.5); thud(o, 210, 0.5, 0.03, 0.5); return norm(o, 0.5); },
@@ -171,6 +177,11 @@ export function dsp(post: (m: any, t?: any) => void) {
     longneck: () => { const s = 3.4, o = voc(s, ln([0, 58], [0.25, 86], [0.7, 74], [1, 50]), (t) => sm(0, 0.18, t) * sm(1, 0.55, t), [[ln([0, 160], [0.4, 260], [1, 150]), 1, 3], [K(430), 0.5, 4], [K(820), 0.18, 4]], { breath: 0.22, rough: 0.3, rr: 11, edge: 0.7 }); return norm(o, 0.75); },
     trike: () => { const o = B(1.3); add(o, voc(0.9, ln([0, 92], [0.3, 70], [1, 54]), (t) => sm(0, 0.1, t) * sm(1, 0.5, t), [[K(240), 1, 3], [K(620), 0.5, 3]], { breath: 0.3, rough: 0.7, rr: 27 }), 1); hiss(o, 0.55, 0.6, 900, 0.5, 0.5, 0.1); return norm(o, 0.7); },
     mammoth: () => { const s = 1.7; return norm(voc(s, ln([0, 150], [0.14, 330], [0.55, 400], [1, 190]), (t) => sm(0, 0.1, t) * sm(1, 0.6, t), [[ln([0, 500], [0.4, 900], [1, 500]), 1, 2.4], [K(1700), 0.6, 3], [K(300), 0.5, 2]], { breath: 0.34, rough: 0.5, rr: 43, edge: 0.85 }), 0.7); },
+    // a whinny: high, shaking, falling, with a blow through the nose after it
+    horse: () => { const s = 1.5, o = B(2.1); add(o, voc(s, (t) => ln([0, 640], [0.12, 1080], [0.45, 860], [1, 430])(t) * (1 + (0.05 + 0.07 * t) * sin(TAU * (9 + 3 * t) * t * s)), (t) => sm(0, 0.05, t) * sm(1, 0.55, t) * (0.66 + 0.34 * sin(TAU * (9 + 3 * t) * t * s)), [[ln([0, 900], [0.2, 1500], [1, 850]), 1, 3], [K(2600), 0.5, 4], [K(520), 0.4, 3]], { breath: 0.26, rough: 0.35, rr: 46, edge: 0.75 }), 1); add(o, env(swp(white(0.5), 'b', ln([0, 900], [0.3, 640], [1, 320]), 0.7), [[0, 0], [0.15, 1], [1, 0]]), 0.45, 1.45); return norm(ends(o), 0.55); },
+    // a trumpet, bent upwards
+    elephant: () => { const s = 1.35; return norm(voc(s, ln([0, 300], [0.1, 520], [0.35, 610], [0.7, 560], [1, 330]), (t) => sm(0, 0.06, t) * sm(1, 0.66, t), [[ln([0, 700], [0.3, 1250], [1, 700]), 1, 2.2], [K(2300), 0.7, 3], [K(420), 0.4, 2]], { breath: 0.3, rough: 0.55, rr: 58, edge: 0.9 }), 0.68); },
+    clop: () => { const o = B(0.2), k = rr(0.94, 1.08); hiss(o, 0, 0.012, 1900, 0.7, 0.5, 0.06); ring(o, 238 * k, 0.9, 0.028); ring(o, 512 * k, 0.55, 0.018); ring(o, 890 * k, 0.24, 0.010); thud(o, 96, 0.6, 0.03); return norm(o, 0.5); },
     calf: () => norm(voc(0.8, ln([0, 360], [0.25, 640], [0.7, 560], [1, 380]), (t) => sm(0, 0.1, t) * sm(1, 0.55, t), [[ln([0, 800], [0.4, 1300], [1, 800]), 1, 2.6], [K(2300), 0.5, 3]], { breath: 0.25, rough: 0.35, rr: 48, edge: 0.8 }), 0.55),
     huff: () => { const o = B(0.8); add(o, env(swp(white(0.7), 'b', ln([0, 1100], [0.3, 700], [1, 300]), 0.7), [[0, 0], [0.12, 1], [1, 0]]), 1); return norm(o, 0.5); },
     munch: () => { const o = B(1.4); for (let k = 0; k < 3; k++) { grains(o, 26, k * 0.42, 0.16, 800, 3400, 0.16, 0.002, 0.008); hiss(o, k * 0.42, 0.16, 900, 0.5, 0.4, 0.2); } return norm(o, 0.4); },
@@ -209,7 +220,6 @@ export function dsp(post: (m: any, t?: any) => void) {
   };
   // ------------------------------------------------------------------------------------ rooms
   const room = (s: number, dark: number, pre: number): [A, A] => { const f = (): A => { const x = white(s), n = x.length; let lp = 0; for (let i = 0; i < n; i++) { const t = i / SR, k = mixf(0.75, 0.06, sm(0, s * 0.7, t) * dark); lp += (x[i] - lp) * k; x[i] = lp * exp((-6.4 * t) / s) * sm(0, pre, t); } for (let i = 0; i < 9; i++) { const a = floor(rr(0.007, 0.09) * SR); x[a] += rr(-0.6, 0.6); } let e = 0; for (const v of x) e += v * v; const g = 1 / sqrt(e); for (let i = 0; i < n; i++) x[i] *= g; return x; }; return [f(), f()]; };
-  void tanh;
   return (m: { id: number; name: string; a?: number; v?: number }) => {
     S = 1; for (const c of m.name) S = Math.imul(S ^ c.charCodeAt(0), 16777619); S = (S + (m.v ?? 0) * 7919 + (m.a ?? 0) * 104729) | 0; R(); let r: any = null, f = 0;
     if (I[m.name]) { r = I[m.name](m.a ?? 60); f = hz(m.a ?? 60); if (Array.isArray(r)) { f = r[2]; r = r[1] ? [r[0], r[1]] : [r[0]]; } } else if (m.name === 'ir.valley') r = room(1.9, 0.95, 0.012); else if (m.name === 'ir.hall') r = room(3, 0.9, 0.02); else if (X[m.name]) r = X[m.name]();

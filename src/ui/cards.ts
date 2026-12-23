@@ -1,5 +1,5 @@
 import { emit, on } from '../core/g';
-import { fill, L, tx, type Tx } from '../core/i18n';
+import { L, tx, type Tx } from '../core/i18n';
 import { save } from '../core/state';
 import { ERAS } from '../world/eras';
 import { announce, h, pocket, ui, val, type Txt } from './dom';
@@ -29,4 +29,4 @@ export function shardCard(line: Txt) { const have = [...save.shards]; push({ ran
 export function findCard(icon: keyof typeof ICON, title: Txt, line: Txt) { push({ rank: 3, hold: 4.4, say: () => `${val(title)}. ${val(line)}`, el: () => h('div', { class: 'sheet shardcard' }, h('div', { html: ICON[icon], style: { color: 'var(--brass-light)', transform: 'scale(2)', margin: '.5rem 0 .9rem' } }), h('b', {}, title), h('span', {}, line)) }); }
 /** "This will matter later." */
 export function causeCard(line: Txt, head: Txt = tx('This will matter later', 'Ini akan berarti nanti'), icon: keyof typeof ICON = 'link', sec = 7) { wait.push({ el: null, t: sec, say: `${val(head)}. ${val(line)}`, make: () => h('div', { class: 'sheet cause', html: ICON[icon] }, h('b', {}, head), h('span', {}, line)) }); }
-void fill;
+

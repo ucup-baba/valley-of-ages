@@ -66,11 +66,6 @@ export function groundMaterial(): THREE.ShaderMaterial {
       vec4 pt = texture2D(uPaint, vW.xz * .23);
       float br = mix(pt.r, pt.b, .5), sh = sunShadow(vW, N, pt.b);
       vec3 c = toon(g.c, N, V, vW, g.ao, br, sh, 0., 0.);
-      float under = uWater - vW.y;
-      if (under > 0. && uIce < .5) { // caustics, then the water's own colour closes over it
-        float k1 = texture2D(uPaint, vW.xz * .16 + uTime * .021).g, k2 = texture2D(uPaint, vW.xz * .19 - uTime * .017 + .4).g;
-        c += uSunCol * smoothstep(.62, .2, abs(k1 - k2) * 5.) * .22 * sh * uDay * smoothstep(0., .4, under) * exp(-under * .45) * (1. - uIce);
-      }
       gl_FragColor = vec4(bubbled(fogged(c, vW), vW), 1.);
     }`,
   });

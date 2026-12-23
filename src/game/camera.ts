@@ -12,10 +12,10 @@ export interface Shot { pos: V; look: V; fov?: number }
 export class Cam {
   yaw = 0; pitch = 0.2; dist = 5.6; focus = V3(0, 4, 0); private cur = 5.6; private idle = 9; private fov = 52; shakeAmt = 0; private bump = new Spring(0, 3, 0.35); private wide = 1;
   /** When set, the camera goes to this shot instead of following. `blend` runs 0..1. */
-  shot: Shot | null = null; private blend = 0; private from: Shot; private rate = 1.4; private lastShot: Shot;
+  shot: Shot | null = null; private blend = 0; private from: Shot; private rate = 1.4;
   private look = V3();
   to(s: Shot | null, seconds = 1) {
-    const c = G.r.camera as THREE.PerspectiveCamera; this.from = { pos: c.position.clone(), look: this.look.clone(), fov: c.fov }; this.rate = 1 / Math.max(0.001, seconds); this.blend = 0; this.shot = s; if (s) this.lastShot = s;
+    const c = G.r.camera as THREE.PerspectiveCamera; this.from = { pos: c.position.clone(), look: this.look.clone(), fov: c.fov }; this.rate = 1 / Math.max(0.001, seconds); this.blend = 0; this.shot = s;
     if (!s) this.snap(false);
   }
   /** Puts the orbit behind the player at once. */

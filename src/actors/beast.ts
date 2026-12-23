@@ -10,10 +10,11 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), N = V();
 export interface BeastOpt { walk: number; run: number; turn: number; r: number; /** Keep this far from the machine. */ shy?: number; solid?: number; free?: (x: number, z: number) => boolean }
 /** An animal that can get from here to there without walking into the lake. What it wants is somebody else's business. */
 export class Beast {
-  q: Quad; pos = V(); yaw: number; v = 0; to: { x: number; z: number; run: boolean; near: number; done?: () => void } | null = null; t = 0; state = 'idle'; wait: number; home: { x: number; z: number }; r: Rng; face: number | null = null; cols: Col[] = []; hidden = false; private dodge = 0; private side = 1; private chk = 0; private stuck = 0;
+  q: Quad; pos = V(); yaw: number; v = 0; to: { x: number; z: number; run: boolean; near: number; done?: () => void } | null = null; t = 0; state = 'idle'; wait: number; home: { x: number; z: number }; r: Rng; face: number | null = null; cols: Col[] = []; hidden = false; private dodge = 0; private side = 1; private chk = 0; private stuck = 0; /** Legs one could walk into, under a belly one can walk below. */ private legs: Col[] = [];
   constructor(public d: QuadDef, public s: number, seed: number, x: number, z: number, yaw: number, public o: BeastOpt) {
     this.q = new Quad(d, s, seed); this.r = rng(seed * 77 + 5); this.wait = this.r.range(1, 6); this.pos.set(x, this.q.ground(x, z), z); this.home = { x, z }; this.yaw = yaw; this.q.place(this.pos, yaw);
     if (o.solid) for (const k of d.heavy ? [-0.32, 0.4] : [0]) this.cols.push({ t: 'c', x, z, y0: this.pos.y + (d.id === 'longneck' ? 3 : -0.5), y1: this.pos.y + (d.hip + 0.5) * s, r: o.solid * s, noStand: true, noCam: d.hip < 1.2, tag: d.id, hz: k * d.len * s });
+    if (d.id === 'longneck') { this.legs = this.q.feet.map((f) => ({ t: 'c' as const, x: f.p.x, z: f.p.z, y0: this.pos.y - 0.5, y1: this.pos.y + 3, r: 0.46 * s, noStand: true, noCam: true, tag: d.id })); this.cols.push(...this.legs); }
   }
   place(x: number, z: number, yaw = this.yaw) { this.pos.set(x, this.q.ground(x, z), z); this.yaw = yaw; this.v = 0; this.to = null; this.q.place(this.pos, yaw); this.colliders(); }
   go(x: number, z: number, run = false, near = 0.5, done?: () => void) { this.to = { x, z, run, near, done }; this.face = null; this.stuck = 0; }
@@ -26,7 +27,7 @@ export class Beast {
   free(x: number, z: number) { const y = G.terrain.h(x, z), r = this.o.r * this.s; if (Math.hypot(x, z) > 106 || Math.hypot(x, z) < (this.o.shy ?? 4) + r) return false; if (G.iceY == null && y < U.uWater.value + 0.12) return false; if (G.terrain.normal(x, z, N).y < 0.76) return false; if (this.o.free && !this.o.free(x, z)) return false; const q = { x, z }; return !pushOut(q, r, y + 0.2, y + Math.min(2, this.d.hip * this.s), 0.4, this.cols) || Math.hypot(q.x - x, q.z - z) < 0.05; }
   /** A random free spot within `R` of a point. */
   spot(cx: number, cz: number, R: number, min = 0): { x: number; z: number } | null { for (let i = 0; i < 12; i++) { const a = this.r() * Math.PI * 2, d = min + (R - min) * Math.sqrt(this.r()), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (this.free(x, z)) return { x, z }; } return null; }
-  private colliders() { const c = Math.cos(this.yaw), s = Math.sin(this.yaw); for (const q of this.cols) { q.x = this.pos.x + s * q.hz; q.z = this.pos.z + c * q.hz; const y = this.pos.y; q.y1 = y + (this.d.hip + 0.5) * this.s; q.y0 = y + (this.d.id === 'longneck' ? 3 : -0.5); } }
+  colliders() { const c = Math.cos(this.yaw), s = Math.sin(this.yaw); this.legs.forEach((q, i) => { const f = this.q.feet[i].p; q.x = f.x; q.z = f.z; q.y0 = this.pos.y - 0.5; q.y1 = this.pos.y + 3; }); for (const q of this.cols) { if (q.hz == null) continue; q.x = this.pos.x + s * q.hz; q.z = this.pos.z + c * q.hz; const y = this.pos.y; q.y1 = y + (this.d.hip + 0.5) * this.s; q.y0 = y + (this.d.id === 'longneck' ? 3 : -0.5); } }
   update(dt: number) {
     this.t += dt; this.wait -= dt; let want = this.yaw, sp = 0; const { pos, o } = this;
     if (this.to) {

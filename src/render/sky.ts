@@ -79,7 +79,7 @@ export function skyDome(): THREE.Mesh {
   const m = new THREE.ShaderMaterial({
     uniforms: { ...U }, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
-    fragmentShader: COMMON + SKYFN + 'varying vec3 vD; void main(){ gl_FragColor = vec4(sky(normalize(vD), 1.), 1.); }',
+    fragmentShader: COMMON + SKYFN + 'varying vec3 vD; void main(){ vec3 d = normalize(vD); gl_FragColor = vec4(uSea.w > .5 ? murk(d) : sky(d, 1.), 1.); }',
   });
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;

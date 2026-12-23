@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { emit, G } from '../core/g';
-import { clamp, damp, ease, lerp, smooth, TAU, turnTo, wrapPi } from '../core/math';
+import { clamp, damp, ease, lerp, smooth, turnTo, wrapPi } from '../core/math';
 import { U } from '../render/uniforms';
 import { groundAt, type Col } from '../world/colliders';
 import { Biped, gait } from './biped';
@@ -25,11 +25,11 @@ export interface NpcOpt { look?: Look; seat?: number; routine: Routine; gestures
 
 /** Resets a goal pose to standing easy. */
 export function easy(P: Pose, c: number, seed = 0) {
-  Object.assign(P, { y: 0, x: 0, z: 0, pitch: 0, roll: 0, yaw: 0, spine: 0.03, bend: 0, twist: 0, headP: 0, headY: 0, headR: 0, tl: 0, tr: 0, kl: 0.12, kr: 0.12, fs: 0, gl: 0.3, gr: 0.3, wl: 0, wr: 0, bl: 0, br: 0 });
+  Object.assign(P, { y: 0, x: 0, z: 0, pitch: 0, roll: 0, yaw: 0, spine: 0.03, bend: 0, twist: 0, headP: 0, headY: 0, headR: 0, tl: 0, tr: 0, kl: 0.12, kr: 0.12, ku: 0.12, fs: 0, gl: 0.3, gr: 0.3, wl: 0, wr: 0, bl: 0, br: 0 });
   P.hl.set(0.212, -0.49, 0.05); P.hr.set(-0.212, -0.49, 0.05); P.el.set(0.4, -0.1, -1); P.er.set(-0.4, -0.1, -1); P.fl.set(0.1, 0, 0); P.fr.set(-0.1, 0, 0);
   stand(P, c, 1, seed);
 }
-const X0 = V(), HEAD = V();
+const X0 = V();
 /** Somebody who lives here: a home, something to do, and a habit of looking up when you come near. */
 export class Npc {
   human: Human | null = null; robot: Robot | null = null; root: THREE.Object3D; pos = V(); yaw: number; home: { x: number; z: number; yaw: number }; t: number; seat: number; scale: number;
@@ -79,4 +79,4 @@ export class Npc {
     for (const q of this.held) { q.obj.visible = !q.on || q.on(); const o = q.hand === 'L' ? h.handL : h.handR; q.obj.position.copy(o.position); if (q.mode === 'grip') { q.obj.quaternion.copy(o.quaternion); if (q.e) q.obj.quaternion.multiply(new THREE.Quaternion().setFromEuler(q.e)); if (q.p) q.obj.position.add(q.p.clone().applyQuaternion(o.quaternion)); } else { q.obj.quaternion.setFromEuler(q.e ?? new THREE.Euler()); if (q.p) q.obj.position.add(q.p); } if (q.hand === 'R' && (S.toss || S.flip)) { q.obj.position.y += S.toss; q.obj.quaternion.multiply(FLIP.setFromAxisAngle(XX, S.flip)); } }
   }
 }
-const FLIP = new THREE.Quaternion(), XX = V(1, 0, 0); void HEAD; void TAU;
+const FLIP = new THREE.Quaternion(), XX = V(1, 0, 0);

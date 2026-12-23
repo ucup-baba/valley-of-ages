@@ -6,7 +6,7 @@ import { flag, save, setFlag, touch } from '../core/state';
 import { U } from '../render/uniforms';
 import { CAMP, HEARTHS } from '../world/era1';
 import { ERAS } from '../world/eras';
-import { act, after } from './interact';
+import { act } from './interact';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const PERIOD = 7.2, CALM = 3.6, WARN = 1.0; interface Spot { x: number; y: number; z: number; s: number; on: () => boolean; acc: number }
@@ -61,7 +61,7 @@ export class Fire {
     const cover = P.shield ? 1 : 0, was = this.k; if (this.k > 0) { this.k += (g > 0.25 && !cover ? -0.62 * g : 0.2) * dt; if (P.state !== 'ground' && P.state !== 'act' && g > 0.25) this.k -= 0.2 * dt; this.k = Math.min(1, this.k); if (this.k <= 0) { this.k = 0; save.f.tOut = (save.f.tOut ?? 0) + 1; touch(); emit('torchout'); G.fx.burst(7, { x: P.hand.tip.x, y: P.hand.tip.y, z: P.hand.tip.z, size: 0.14, grow: 0.5, life: 1.3, a: 0.45, hex: '#9a959c', vy: 0.8 }, 0.05, 0.4); } } if (was > 0.5 && this.k <= 0.5 && g > 0.2) emit('gutter');
     if (g > 0.4 && !cover && this.k > 0 && G.time > this.said) { this.said = G.time + 40; emit('unshielded'); }
     const T = P.hand.tip; if (this.k > 0) { const F = G.fx, W = U.uWind.value, blow = g * (cover ? 0.15 : 1); this.acc += dt * 34 * lerp(0.5, 1, this.k); while (this.acc > 1) { this.acc--; const q = F.rand(); F.add({ x: T.x + (q - 0.5) * 0.05, y: T.y - 0.05, z: T.z + (F.rand() - 0.5) * 0.05, vx: P.vel.x * 0.75 + W.x * blow * 4, vz: P.vel.z * 0.75 + W.y * blow * 4, vy: lerp(0.5, 1.2, q) * (1 - blow * 0.6), size: lerp(0.09, 0.17, q) * lerp(0.4, 1, this.k), grow: -0.1, life: lerp(0.24, 0.42, q), kind: 1, a: 0.95, hex: '#ffffff', drag: 0.1, wind: 0 }); if (q > 0.94) F.add({ x: T.x, y: T.y, z: T.z, vy: 0.9, vx: W.x * blow * 5, vz: W.y * blow * 5, size: 0.017, life: 0.8, kind: 2, hex: '#ffb45a', a: 1 }); } }
-    this.lamp.x = T.x; this.lamp.y = T.y + 0.15; this.lamp.z = T.z; this.lamp.k = damp(this.lamp.k, this.k * 1.05, 9, dt); void after;
+    this.lamp.x = T.x; this.lamp.y = T.y + 0.15; this.lamp.z = T.z; this.lamp.k = damp(this.lamp.k, this.k * 1.05, 9, dt);
   }
 }
 import { L as Lx, type Tx } from '../core/i18n'; const L = (t: Tx) => Lx(t);

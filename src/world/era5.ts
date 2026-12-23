@@ -1,4 +1,4 @@
-import { clamp, lerp, mixHex, smooth, TAU } from '../core/math';
+import { clamp, lerp, mixHex, TAU } from '../core/math';
 import { noise3 } from '../core/rng';
 import { TILE } from '../render/atlas';
 import type { EraWorld } from './eraworld';
@@ -30,7 +30,7 @@ export function* buildShore(W: EraWorld): Generator<void> {
   W.scatter({ n: 16, hMin: -1.2, hMax: 4, path: 0, slope: 0.975, gap: 7, avoid: 2 }, (x, z) => { const r = W.r.range(1, 2.3); W.put(x, z, W.r() * 6, (g) => { g.set('glass', '#c0808a').at(0, 0.035, 0, () => g.surf(22, 1, (u, w) => { const a = u * TAU, k = r * (1 - w) * (1 + 0.22 * Math.sin(a * 2 + x) + 0.1 * Math.sin(a * 5)); return V(Math.cos(a) * k, 0, Math.sin(a) * k * 0.75); }, { close: true })); g.set('plain', '#a98a80').at(0, 0.0, 0, () => g.surf(22, 3, (u, w) => { const a = u * TAU, k = r * lerp(0.94, 1.18, w) * (1 + 0.22 * Math.sin(a * 2 + x) + 0.1 * Math.sin(a * 5)); return V(Math.cos(a) * k, 0.075 * Math.sin(w * Math.PI) - 0.01, Math.sin(a) * k * 0.75); }, { close: true, flip: true })); }); W.mask.disc(x, z, r * 1.3, 1, 1, 0.3); W.keep.push([x, z, r]); }, 73);
   W.plants([[TILE.sedge, 0.55, 0.5, '#a3915c', 2], [TILE.coral, 0.45, 0.4, '#e8b0a0', 2], [TILE.moss, 0.5, 0.25, '#8f7d5c', 1]], { n: 520, hMin: -1.6, hMax: 9, clump: 0.12, path: 0 }, 74);
   // the pennalo's lamp, if it was left where it could be seen
-  P.highLight(W, '#7a4a3c'); W.when.light = () => ['placed', 'shore'].includes(flag('lantern')); void smooth; void (0 as any as XZ); yield;
+  P.highLight(W, '#7a4a3c'); W.when.light = () => ['placed', 'shore'].includes(flag('lantern')); void (0 as any as XZ); yield;
 }
 const spiralSmall = (g: Geo, r: number) => { g.at(0, r * 0.25, 0, () => { const N = 26; g.set('ceramic', g.r.pick(['#e0b7a4', '#c98f86', '#ead3bd'])).tube(Array.from({ length: N }, (_, i) => { const t = i / (N - 1), a = t * TAU * 2.2, q = r * Math.exp(-t * 2.2); return V(Math.cos(a) * q, 0, Math.sin(a) * q); }), (t) => r * 0.36 * Math.exp(-t * 2.2), 6, { rows: 34 }); }, 0, g.r() * 0.6); };
 const star = (g: Geo, r: number) => { g.set('leather', g.r.pick(['#c8604a', '#d98a5a', '#a85a6a'])); for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; g.tube([V(0, 0.05, 0), V(Math.cos(a) * r * 0.5, 0.05, Math.sin(a) * r * 0.5), V(Math.cos(a + 0.12) * r, 0.02, Math.sin(a + 0.12) * r)], (t) => r * lerp(0.26, 0.07, t), 6, { flat: 0.55, rows: 5 }); } };

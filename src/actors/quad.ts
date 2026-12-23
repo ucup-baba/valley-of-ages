@@ -3,7 +3,7 @@ import { G } from '../core/g';
 import { clamp, damp, dampAngle, ease, lerp, mixHex, smooth, TAU, wrapPi } from '../core/math';
 import { Buf, Geo } from '../world/geo';
 import { heroPlain, type Skin } from '../render/hero';
-import { Rig, aim, ik } from './rig';
+import { Rig, aim, ik, shape } from './rig';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 type V3 = THREE.Vector3; type Q4 = THREE.Quaternion;
@@ -17,7 +17,7 @@ export interface QuadDef {
   neck: { n: number; seg: number; y: number; z: number }; tail: { n: number; seg: number; y: number; z: number; a: number; c: number };
   trunk?: { n: number; seg: number; y: number; z: number }; ears?: [number, number, number]; jaw?: [number, number];
   /** Neck pitch at the base, curl along it, pitch of the head. */ pose: Record<NeckPose, [number, number, number]>;
-  gallop?: boolean; heavy?: boolean; stride?: number; lod?: number; build: (K: Kit) => void;
+  gallop?: boolean; heavy?: boolean; stride?: number; lod?: number; /** Where somebody can sit: the bone that carries them, height and place along the back. */ saddle?: [string, number, number]; build: (K: Kit) => void;
 }
 /** What a builder draws with: pen, bone numbers, measurements, a segment count that shrinks for the distant version. */
 export interface Kit { g: Geo; B: Record<string, number>; d: QuadDef; S: (n: number) => number; hi: boolean; /** Finer brush strokes for smaller coats. */ uv?: number }
@@ -63,7 +63,7 @@ const E = (x: number, y: number, z: number) => new THREE.Quaternion().setFromEul
 const MADE = new WeakMap<QuadDef, Quad>();
 /** A four-legged animal: where its feet are, how its back carries, what its neck is doing. */
 export class Quad {
-  rig: Rig; root: THREE.Group; feet: Foot[] = []; phase = 0; v = 0; yaw = 0; clock: number; head = new THREE.Object3D(); crown = new THREE.Object3D(); mouth = new THREE.Object3D();
+  rig: Rig; root: THREE.Group; feet: Foot[] = []; phase = 0; v = 0; yaw = 0; clock: number; head = new THREE.Object3D(); crown = new THREE.Object3D(); mouth = new THREE.Object3D(); /** Moves with the back; its origin is on the skin. */ saddle = new THREE.Object3D();
   /** What it would like to be doing. */ goal = { np: 0, nc: 0, hp: 0, ny: 0, sit: 0, lie: 0, rear: 0, tail: 0, wag: 0.2, jaw: 0, ear: 0, trunk: 0, crouch: 0, roll: 0, hop: 0, /** Front end down, tail up: come and play. */ bow: 0, /** Left front paw to the mouth. */ paw: 0 }; cur = { ...this.goal };
   look: V3 | null = null; /** World point the head should be at, and how much it insists. */ reach: V3 | null = null; reachW = 0; hands: [V3, V3] | null = null; rate = 3.2;
   ground = (x: number, z: number) => { const h = G.terrain.h(x, z); return G.iceY != null && h < G.iceY ? G.iceY : h; };
@@ -73,9 +73,9 @@ export class Quad {
     for (let i = 0; i < d.neck.n; i++) names['n' + i] = [0, nb[0], nb[1] + i * d.neck.seg]; const hz = nb[1] + d.neck.n * d.neck.seg; names.head = [0, nb[0], hz]; if (d.jaw) names.jaw = [0, nb[0] + d.jaw[0], hz + d.jaw[1]]; if (d.ears) { names.eL = [d.ears[0], nb[0] + d.ears[1], hz + d.ears[2]]; names.eR = [-d.ears[0], nb[0] + d.ears[1], hz + d.ears[2]]; }
     for (let i = 0; i < d.tail.n; i++) names['t' + i] = [0, d.hip + d.tail.y, -d.len / 2 - d.tail.z - i * d.tail.seg]; if (d.trunk) for (let i = 0; i < d.trunk.n; i++) names['k' + i] = [0, nb[0] + d.trunk.y - i * d.trunk.seg, hz + d.trunk.z];
     for (const w of ['f', 'h'] as const) for (const sd of [1, -1]) { const q = d[w], [a, b, k] = q.l, S = w + (sd > 0 ? 'L' : 'R'), z = (w === 'f' ? 1 : -1) * (d.len / 2) + q.z; names[S + 0] = [sd * q.w, a + b + k, z]; names[S + 1] = [sd * q.w, b + k, z]; names[S + 2] = [sd * q.w, k, z]; this.feet.push({ p: V(), from: V(), to: V(), down: true, t: 1, off: 0, pitch: 0, x: sd * q.w * (d.heavy ? 1 : 0.92), z }); }
-    const r = (this.rig = new Rig(names)); this.feet.forEach((f, i) => (f.off = OFF.walk[i])); const like = (skin?.like ?? MADE.get(d)) as Quad | undefined; if (!like) MADE.set(d, this); r.geo.wob = 0; if (!like) d.build({ g: r.geo, B: r.id, d, S: (n) => n, hi: true }); r.finish(skin?.mat ?? heroPlain(), skin?.ink ?? true, like?.rig); this.root = r.root;
-    let low = like?.lo.geometry; if (!low) { const lg = new Geo(); lg.S = new Buf(false, true); d.build({ g: lg, B: r.id, d, S: (n) => Math.max(4, Math.round(n * 0.5)), hi: false }); low = lg.S.geometry(false); } this.lo = new THREE.SkinnedMesh(low, skin?.mat ?? heroPlain()); this.lo.bind(r.mesh.skeleton, new THREE.Matrix4()); this.lo.frustumCulled = false; this.lo.boundingSphere = low.boundingSphere; this.lo.visible = false; r.root.add(this.lo);
-    this.root.scale.setScalar(s); this.root.add(this.head, this.crown, this.mouth); this.set('stand', true);
+    const r = (this.rig = new Rig(names)); this.feet.forEach((f, i) => (f.off = OFF.walk[i])); const like = (skin?.like ?? MADE.get(d)) as Quad | undefined; if (!like) MADE.set(d, this); const pen = r.geo; pen.wob = 0; r.finish(skin?.mat ?? heroPlain(), skin?.ink ?? true, like?.rig, () => d.build({ g: pen, B: r.id, d, S: (n) => n, hi: true })); this.root = r.root;
+    const low = like?.lo.geometry ?? shape(() => { const lg = new Geo(); lg.S = new Buf(false, true); d.build({ g: lg, B: r.id, d, S: (n) => Math.max(4, Math.round(n * 0.5)), hi: false }); return lg.S.geometry(false); }); this.lo = new THREE.SkinnedMesh(low, skin?.mat ?? heroPlain()); this.lo.bind(r.mesh.skeleton, new THREE.Matrix4()); this.lo.frustumCulled = false; this.lo.boundingSphere = low.boundingSphere; this.lo.visible = false; r.root.add(this.lo);
+    this.root.scale.setScalar(s); this.root.add(this.head, this.crown, this.mouth, this.saddle); this.set('stand', true);
   }
   set(p: NeckPose, now = false) { const [a, b, c] = this.d.pose[p]; this.goal.np = a; this.goal.nc = b; this.goal.hp = c; if (now) Object.assign(this.cur, this.goal); }
   private rest(i: number, pos: V3, yaw: number, o: V3) { const f = this.feet[i], c = Math.cos(yaw), s = Math.sin(yaw), sit = this.cur.sit, z = (f.z + (i > 1 ? sit * this.d.len * 0.42 : 0)) * this.s, x = f.x * (1 + (i > 1 ? sit * 0.35 : 0)) * this.s; o.set(pos.x + c * x + s * z, 0, pos.z - s * x + c * z); o.y = this.ground(o.x, o.z); return o; }
@@ -130,6 +130,7 @@ export class Quad {
     const fz = V(0, 0, 1).applyQuaternion(E(0, 0, 0)); for (let i = 0; i < 4; i++) { const w = i < 2 ? 'f' : 'h', q = d[w], sd = i % 2 ? -1 : 1, S = w + (sd > 0 ? 'L' : 'R'), C = i < 2 ? shC : hipC, Qc = i < 2 ? qSh : qHip, j = V(sd * q.w, -q.drop, q.z).applyQuaternion(Qc).add(C); let a = ankles[i]; if (i === 0 && cur.paw > 0.02) a = a.clone().lerp(on(0.01, -0.05, d.neck.seg * 0.35), smooth(0.02, 0.8, cur.paw)); if (i < 2 && cur.bow > 0.05) a = a.clone().add(V(0, 0, d.len * 0.24 * cur.bow));
       if (i < 2 && cur.rear > 0.05) { const w1 = smooth(0.05, 0.4, cur.rear), g = this.hands ? loc(this.hands[i]) : j.clone().add(V(sd * 0.05, -(q.l[0] + q.l[1]) * 0.72, (q.l[0] + q.l[1]) * 0.35 + Math.sin(t * 2 + i) * 0.05)); a = a.clone().lerp(g, w1); } if (cur.hop > 0.02 || this.airK > 0.01) { const w1 = Math.max(smooth(0.02, 0.3, cur.hop / d.hip), this.airK), g = j.clone().add(V(0, -(q.l[0] + q.l[1]) * 0.8, (i < 2 ? 0.25 : -0.3) * d.hip)); a = a.clone().lerp(g, w1); }
       const pole = V(sd * 0.08, 0, q.pole), kn = ik(j, a, q.l[0], q.l[1], pole); rig.set(S + 0, j, aim(kn.clone().sub(j), fz)); rig.set(S + 1, kn, aim(a.clone().sub(kn), fz)); rig.set(S + 2, a, E(this.feet[i].pitch, 0, 0)); }
+    if (d.saddle) { const [n, y, z] = d.saddle, i = rig.id[n], b = rig.bones[i], o = rig.rest[i]; this.saddle.position.set(0, y - o.y, z - o.z).applyQuaternion(b.quaternion).add(b.position); this.saddle.quaternion.copy(b.quaternion); }
     const cr = (d as any).crown as [number, number, number] | undefined; if (cr) { this.crown.position.copy(on(...cr)); this.crown.quaternion.copy(qH); } if (!d.trunk) this.mouth.position.copy(on(0, -0.02, d.neck.seg * 0.8));
   }
   private lookY = 0; private lookP = 0; private lookW = 0;

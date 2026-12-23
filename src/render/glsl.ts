@@ -3,10 +3,23 @@ export const COMMON = /* glsl */ `
 precision highp float;
 uniform float uTime, uFogD, uDay, uWater, uClip, uSnow;
 uniform vec3 uSunDir, uSunCol, uShade, uSky, uFog, uGlow, uPlayer;
-uniform vec4 uWind, uBubble;
+uniform vec4 uWind, uBubble, uSea; uniform vec3 uDeep;
 uniform sampler2D uPaint;
 float sat(float x){ return clamp(x, 0., 1.); }
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+// Sunlight on the bottom, through a surface that will not keep still.
+float net(vec2 p){ float a = texture2D(uPaint, p * .16 + uTime * .021).g, b = texture2D(uPaint, p * .19 - uTime * .017 + .4).g; return smoothstep(.62, .2, abs(a - b) * 5.); }
+vec3 netted(vec3 alb, vec3 N, vec3 W, float sh){
+  float dip = uWater - W.y; if (dip < 0. || dip > 14. || uSnow > .5) return vec3(0.);
+  return alb * uSunCol * net(W.xz - uSunDir.xz / max(uSunDir.y, .35) * dip) * (.30 + .70 * sat(N.y * .8 + .3)) * .46 * sh * smoothstep(0., .4, dip) * exp(-dip * .20);
+}
+// What there is to see when there is nothing but water that way: lighter up, darker down, lightest towards the sun.
+// And from the sun come shafts, wandering as the surface above them does.
+vec3 murk(vec3 d){
+  vec3 S = normalize(uSunDir + vec3(0., .6, 0.)), X = normalize(cross(S, vec3(.03, .02, 1.))), Y = cross(X, S); float to = dot(d, S); vec2 h = normalize(vec2(dot(d, X), dot(d, Y)) + 1e-4), o = cameraPosition.xz * .006;
+  float rays = smoothstep(.36, .66, texture2D(uPaint, h * .55 + o + uTime * .0045).r * .62 + texture2D(uPaint, h * 1.45 - o - uTime * .0060).g * .38) * smoothstep(-.35, .55, to) * smoothstep(1., .93, to) * smoothstep(-.35, .30, d.y);
+  return uSea.rgb * (mix(.42, .95, smoothstep(-.8, .1, d.y)) + .55 * smoothstep(.05, .95, d.y) + 1.1 * pow(max(to, 0.), 7.) + .62 * rays) * uDay;
+}
 `;
 
 export const WIND = /* glsl */ `
@@ -53,6 +66,13 @@ float sunShadow(vec3 W, vec3 N, float brush){
 export const FOG = /* glsl */ `
 vec3 fogged(vec3 c, vec3 W){
   vec3 d = W - cameraPosition; float l = length(d); d /= max(l, .001);
+  if (uSea.w > .5) { // under water every colour but the water's own is lost on the way, the least like it first
+    vec3 lost = .010 + .075 * (1. - uSea.rgb / max(max(uSea.r, uSea.g), uSea.b)); float dip = max(uWater - W.y, 0.);
+    return mix(c * mix(vec3(1.), uSea.rgb / max(max(uSea.r, uSea.g), uSea.b) * 1.12, .30) * exp(-(l + dip * .5) * lost) * 1.10, murk(d), 1. - exp(-pow(l * .034, 1.55)));
+  }
+  if (uSea.w < -.5 && W.y < uWater - .01) { // looked down upon through plain water: whatever is in it takes on its colour by itself
+    float dip = uWater - W.y, y = abs(d.y), dp = dip * min((.35 + .65 * y) / max(y, .08), 1.9); vec3 thin = max((uSea.rgb - uDeep * .55) / .45, 0.); c = mix(c * mix(vec3(1.), thin * 1.5, sat(dp * .8)), mix(thin, uDeep, smoothstep(.15, 3.6, dip)) * mix(uShade, uSunCol * 1.06, .85) * uDay, 1. - exp(-dp * .38));
+  }
   float thin = mix(.5, 1., exp(-max(W.y - 3., 0.) * .022));
   float f = 1. - exp(-pow(l * uFogD * thin, 1.45));
   float s = pow(max(dot(d, uSunDir), 0.), 5.);
@@ -82,7 +102,7 @@ vec3 toon(vec3 alb, vec3 N, vec3 V, vec3 W, float ao, float brush, float sh, flo
     vec4 L = uLamps[i];
     if (L.w > 0.) { vec3 d = L.xyz - W; float r = length(d); c += alb * vec3(1., .62, .28) * calm * L.w * smoothstep(-.3, .5, dot(N, d / r)) / (1. + r * r * .16) * smoothstep(17., 3., r); }
   }
-  return c * uDay;
+  return (c + netted(alb, N, W, sh)) * uDay;
 }
 `;
 

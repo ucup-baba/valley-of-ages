@@ -1,15 +1,14 @@
 import * as THREE from 'three';
 import { G } from '../core/g';
-import { clamp, lerp, mixHex, smooth, TAU } from '../core/math';
+import { clamp, lerp, mixHex, TAU } from '../core/math';
 import { rng, type Rng } from '../core/rng';
 import { TILE } from '../render/atlas';
 import { toonMaterial } from '../render/materials';
-import { U } from '../render/uniforms';
 import { Geo } from './geo';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 type Crown = 'round' | 'oval' | 'pine' | 'umbrella' | 'palm' | 'fern' | 'willow' | 'bare' | 'column' | 'snag';
-export interface Species { crown: Crown; h: number; r: number; trunk: number; bark: string; tile: number; a: string; b: string; tile2?: number; snow?: boolean; lean?: number; size?: number; dens?: number; mat?: 'bark' | 'stone' | 'bone'; glow?: number }
+export interface Species { crown: Crown; h: number; r: number; trunk: number; bark: string; tile: number; a: string; b: string; tile2?: number; snow?: boolean; lean?: number; size?: number; dens?: number; mat?: 'bark' | 'stone' | 'bone'; glow?: number; /** Not a tree at all: something that knows how to make itself. */ make?: (g: Geo, r: Rng, lod: number) => void; /** How many shapes it comes in; how near it is drawn in full; how near it is drawn at all. */ kinds?: number; full?: number; seen?: number }
 
 export const SPECIES: Record<string, Species> = {
   oak: { crown: 'round', h: 9.5, r: 4.2, trunk: 0.42, bark: '#7d6750', tile: TILE.leaves, a: '#4f8a48', b: '#a9c765' }, birch: { crown: 'oval', h: 9, r: 2.2, trunk: 0.17, bark: '#e3ddd0', tile: TILE.birch, a: '#6fa34e', b: '#c3d576', lean: 0.12 },
@@ -24,6 +23,7 @@ export const SPECIES: Record<string, Species> = {
 
 /** Grows one tree at the origin. `lod` 1 is the version seen from far away. */
 export function growTree(g: Geo, s: Species, r: Rng, lod = 0) {
+  if (s.make) { g.r = r; s.make(g, r, lod); g.emit = 0; g.swayAmt = 0; return { x: 0, z: 0 }; }
   g.r = r; g.snow = s.snow ? 1 : 0; const lean = (s.lean ?? 0.08) * s.h * 0.5, la = r() * TAU, top = V(Math.cos(la) * lean, s.h * (s.h < 1 ? 1 : s.crown === 'umbrella' ? 0.94 : s.crown === 'pine' ? 0.97 : 0.72), Math.sin(la) * lean), mid = top.clone().multiplyScalar(0.5).add(V((r() - 0.5) * s.trunk * 2.5, 0, (r() - 0.5) * s.trunk * 2.5));
   const seg = lod ? 5 : 9; g.set(s.mat ?? 'bark', s.bark); g.aoK = 1;
   g.tube([V(0, -0.5, 0), V(0, 0.25, 0), mid, top], (t) => s.trunk * (t < 0.12 ? lerp(1.9, 1.15, t / 0.12) : lerp(1.1, s.crown === 'fern' || s.crown === 'palm' ? 0.75 : 0.28, (t - 0.12) / 0.88)), seg, { rows: lod ? 4 : 9, cap: false });
@@ -65,18 +65,18 @@ interface Proto { near: THREE.BufferGeometry[]; far: THREE.BufferGeometry[]; tru
 const protos = new Map<string, Proto[]>();
 function proto(name: string): Proto[] {
   let p = protos.get(name); if (p) return p; const s = SPECIES[name]; p = [];
-  for (let v = 0; v < VARIANTS; v++) { const mk = (lod: number) => { const g = new Geo(); growTree(g, s, rng(name.length * 131 + v * 17 + s.h * 7), lod); return [g.S.geometry(false), g.F.geometry(false)]; }; p.push({ near: mk(0), far: mk(1), trunk: s.trunk }); }
+  for (let v = 0; v < (s.kinds ?? VARIANTS); v++) { const mk = (lod: number) => { const g = new Geo(); growTree(g, s, rng(name.length * 131 + v * 17 + s.h * 7), lod); return [g.S.geometry(false), g.F.geometry(false)]; }; p.push({ near: mk(0), far: mk(1), trunk: s.trunk }); }
   protos.set(name, p); return p;
 }
 interface Tree { x: number; y: number; z: number; s: number; r: number; m: THREE.Matrix4; t: number[]; b: number }
 
 /** All the trees of one age, drawn instanced: only what is in view, in two levels of detail. */
 export class Forest {
-  group = new THREE.Group(); private batches: { trees: Tree[]; near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[] }[] = []; private map = new Map<string, number>(); private sph = new THREE.Sphere(); private fr = new THREE.Frustum(); private pm = new THREE.Matrix4();
+  group = new THREE.Group(); private batches: { trees: Tree[]; near: THREE.InstancedMesh[]; far: THREE.InstancedMesh[]; full: number; seen: number }[] = []; private map = new Map<string, number>(); private sph = new THREE.Sphere(); private fr = new THREE.Frustum(); private pm = new THREE.Matrix4();
   private lists: { name: string; v: number; trees: Tree[] }[] = []; count = 0;
-  /** Every tree of the age, for the map. */ get trees() { return this.lists.flatMap((l) => l.trees); }
+  /** Every tree of the age, for the map. */ get trees() { return this.lists.filter((l) => !SPECIES[l.name].make).flatMap((l) => l.trees); }
   add(name: string, x: number, y: number, z: number, s: number, yaw: number, tint: THREE.Color, r: Rng) {
-    const v = Math.floor(r() * VARIANTS), k = name + v; if (!this.map.has(k)) { this.map.set(k, this.lists.length); this.lists.push({ name, v, trees: [] }); }
+    const v = Math.floor(r() * (SPECIES[name].kinds ?? VARIANTS)), k = name + v; if (!this.map.has(k)) { this.map.set(k, this.lists.length); this.lists.push({ name, v, trees: [] }); }
     const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler((r() - 0.5) * 0.08, yaw, (r() - 0.5) * 0.08)), V(s, s * r.range(0.92, 1.1), s));
     this.lists[this.map.get(k)].trees.push({ x, y: y + SPECIES[name].h * s * 0.5, z, s, r: SPECIES[name].h * s * 0.62 + SPECIES[name].r * s * 0.4, m, t: [Math.sqrt(tint.r), Math.sqrt(tint.g), Math.sqrt(tint.b), r()], b: 0 }); this.count++;
   }
@@ -87,7 +87,7 @@ export class Forest {
         if (!g.index.count) return null; const c = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) c.setAttribute(k, g.attributes[k]); c.setIndex(g.index); c.boundingSphere = new THREE.Sphere(V(), 1e4);
         c.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(l.trees.length * 4), 4)); const im = new THREE.InstancedMesh(c, i ? leaf : solid, l.trees.length); im.frustumCulled = false; im.matrixAutoUpdate = false; im.count = 0; G.r.show(im, { shadow: 'static', reflect: true }); this.group.add(im); return im;
       }).filter(Boolean) as THREE.InstancedMesh[];
-      this.batches.push({ trees: l.trees, near: mk(p.near), far: mk(p.far) });
+      this.batches.push({ trees: l.trees, near: mk(p.near), far: mk(p.far), full: SPECIES[l.name].full ?? FAR, seen: SPECIES[l.name].seen ?? 1e9 });
     }
     return this.group;
   }
@@ -97,7 +97,7 @@ export class Forest {
   private near: Tree[] = []; private farL: Tree[] = [];
   cull(cam: THREE.PerspectiveCamera, all = false, lodK = 1) {
     this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const p = cam.position;
-    for (const b of this.batches) { const n = this.near, f = this.farL; n.length = f.length = 0; for (const t of b.trees) { this.sph.center.set(t.x, t.y, t.z); this.sph.radius = t.r; if (!all && !this.fr.intersectsSphere(this.sph)) continue; const d = Math.hypot(t.x - p.x, t.z - p.z); if (all || d > FAR * lodK) f.push(t); else n.push(t); } this.fill(b.near, n); this.fill(b.far, f); }
+    for (const b of this.batches) { const n = this.near, f = this.farL; n.length = f.length = 0; for (const t of b.trees) { this.sph.center.set(t.x, t.y, t.z); this.sph.radius = t.r; if (!all && !this.fr.intersectsSphere(this.sph)) continue; const d = Math.hypot(t.x - p.x, t.z - p.z); if (!all && d > b.seen) continue; if (all || d > b.full * lodK) f.push(t); else n.push(t); } this.fill(b.near, n); this.fill(b.far, f); }
   }
 }
-void U; void smooth;
+

@@ -7,7 +7,7 @@ import { settings } from '../core/settings';
 import { save, touch } from '../core/state';
 import type { Foe } from '../game/foes';
 import { BLOWS, COMPOSURE, LESSON, PARRIED, RUNS, SETTLED, SETTLED1 } from '../text/fight';
-import { announce, clear, cue, h, pocket, svg, val, type Txt } from './dom';
+import { announce, clear, cue, h, pocket, svg, type Txt } from './dom';
 import { glyph, ICON, mouse } from './icons';
 import type { Hud } from './hud';
 
@@ -28,14 +28,14 @@ export class FightUi {
     on('comboend', () => { this.run.classList.add('gone'); this.runT = 0.9; this.level = -1; });
     on('cups', (n: number, d?: number) => { this.paint(n, d ?? 0); if (d < 0) { cue(this.cups, 'jolt', 520); this.shown = Math.max(this.shown, 6); announce(this.words(n)); } else if (d > 0) this.shown = Math.max(this.shown, 3.2); });
     on('ouch', () => cue(this.sting, 'go', 620)); on('block', () => this.learnt('guard')); on('dodge', () => this.learnt('dodge')); on('swing', (id: string) => { if (id === 'rise') this.learnt('rise'); }); on('parry', () => { this.learnt('guard'); this.quipT = 1.25; clear(this.quip).append(document.createTextNode(L(PARRIED[this.at++ % PARRIED.length]))); this.quip.classList.remove('off'); cue(this.quip, 'in', 300); });
-    on('scuffle', (go: boolean, _p: unknown, won?: boolean, f?: Foe) => { if (go) { this.best = 0; this.hits = 0; this.teach(); const k = G.foes?.here.find((o: Foe) => o.st === 'notice')?.k; if (k) announce(L(tx(`${k.name[0]}! They have noticed you.`, `${k.name[1]}! Mereka melihatmu.`))); } else { this.lessonT = Math.min(this.lessonT, 1.4); if (won) { this.shown = Math.max(this.shown, 4); hud.tally('umbrella', this.best > 2 ? ([0, 1].map((i) => fill(SETTLED[i], { n: this.best })) as unknown as Tx) : SETTLED1, 4.5); } void f; } });
+    on('scuffle', (go: boolean, _p: unknown, won?: boolean, f?: Foe) => { if (go) { this.best = 0; this.hits = 0; this.teach(); const k = G.foes?.here.find((o: Foe) => o.st === 'notice')?.k; if (k) announce(L(tx(`${k.name[0]}! They have noticed you.`, `${k.name[1]}! Mereka melihatmu.`))); } else { this.lessonT = Math.min(this.lessonT, 1.4); if (won) { this.shown = Math.max(this.shown, 4); hud.tally('umbrella', this.best > 2 ? ([0, 1].map((i) => fill(SETTLED[i], { n: this.best })) as unknown as Tx) : SETTLED1, 4.5); } } });
     on('setting', (k: string) => { if (k === 'lang') { this.dirty = true; for (const t of this.tags) t.foe = null; this.level = -1; } }); on('device', () => { this.dirty = true; }); this.paint(5, 0);
   }
   private words(n: number) { const v = Number.isInteger(n) ? String(n) : n.toFixed(1); return `${L(COMPOSURE)}: ${settings.lang === 'id' ? v.replace('.', ',') : v} ${L(tx('of', 'dari'))} 5`; }
   private paint(n: number, d: number) { this.list.forEach((c, i) => { const f = clamp(n - i), was = +(c.dataset.f ?? 1); c.style.setProperty('--f', String(f)); c.dataset.f = String(f); c.classList.toggle('empty', f <= 0); if (d < 0 && f < was) cue(c, 'lost', 600); if (d > 0 && f > was) cue(c, 'back', 700); }); this.cups.setAttribute('aria-label', this.words(n)); this.said = n; }
   // ------------------------------------------------------------------------------------------ what one might usefully know
   private teach() {
-    if (settings.hints === 'never') return; const done: string[] = (save.f.brolly ??= []), n = save.stats.scuffles ?? 0, first: Step[] = ['attack', 'guard', 'dodge'], left = first.filter((s) => !done.includes(s)); if (left.length ? n > 5 && settings.hints !== 'always' : done.includes('rise')) return; this.open = left.length ? (left.length === 3 ? first : left) : ['rise']; this.lessonT = 26; this.dirty = true;
+    if (settings.hints === 'never' || G.mounts?.on) return; const done: string[] = (save.f.brolly ??= []), n = save.stats.scuffles ?? 0, first: Step[] = ['attack', 'guard', 'dodge'], left = first.filter((s) => !done.includes(s)); if (left.length ? n > 5 && settings.hints !== 'always' : done.includes('rise')) return; this.open = left.length ? (left.length === 3 ? first : left) : ['rise']; this.lessonT = 26; this.dirty = true;
   }
   private learnt(s: Step) { const done: string[] = (save.f.brolly ??= []); if (!done.includes(s)) { done.push(s); touch(); } const e = this.lesson.querySelector(`[data-s="${s}"]`); if (e && !e.classList.contains('learnt')) { e.classList.add('learnt'); setTimeout(() => this.turn(), 1100); if (this.open.every((o) => done.includes(o))) this.lessonT = Math.min(this.lessonT, 2.2); } }
   /** On a small screen only the next thing to try is written out. */
@@ -63,4 +63,4 @@ export class FightUi {
     for (let i = n; i < this.tags.length; i++) if (this.tags[i].foe) { this.tags[i].foe = null; this.tags[i].el.classList.add('off'); } for (let i = a; i < this.arrows.length; i++) this.arrows[i].classList.add('off');
   }
 }
-void val; void (ICON as unknown); export type { Txt };
+ void (ICON as unknown); export type { Txt };

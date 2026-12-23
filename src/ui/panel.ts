@@ -1,7 +1,7 @@
 import { emit, G, on } from '../core/g';
 import { inp } from '../core/input';
 import { L, tx } from '../core/i18n';
-import { clamp, damp } from '../core/math';
+import { clamp } from '../core/math';
 import { ERAS, yearAt } from '../world/eras';
 import { h, pocket, ui } from './dom';
 import { emblem, ENAMEL } from './icons';
@@ -31,6 +31,6 @@ export class Panel {
     this.knob.style.transform = `translateX(${(T.lever * (this.slot.clientWidth / 2 - 20)).toFixed(1)}px)`; this.slot.setAttribute('aria-valuenow', String(Math.round(T.lever * 100)));
     const y = yearAt(s), n = String(Math.abs(y)).padStart(8, '0'), lead = 8 - String(Math.abs(y)).length, hgt = this.drums[0].el.clientHeight; for (const [i, d] of this.drums.entries()) { const t = +n[i]; let e = t - d.p; if (e > 5) e -= 10; if (e < -5) e += 10; d.p = (d.p + e * (1 - Math.exp(-(T.moving ? 20 : 11) * dt)) + 10) % 10; if (Math.abs(e) < 0.002) d.p = t; d.s.style.transform = `translateY(${(-d.p * hgt).toFixed(1)}px)`; d.el.classList.toggle('lead', i < lead); }
     const l = L(y < 0 ? ['BC', 'SM'] : ['AD', 'M']); if (this.bc.textContent !== l) this.bc.textContent = l; const lab = `${Math.abs(y)} ${l}`; if (!T.moving && lab !== this.last) { this.last = lab; this.nums.setAttribute('aria-label', lab); }
-    const t = !T.powered ? L(['The crystal is empty. It will want at least one piece before it goes anywhere.', 'Kristalnya kosong. Ia butuh paling sedikit satu pecahan sebelum mau berangkat.']) : inp.device === 'kb' ? L(['A and D work the lever. An emblem goes straight there.', 'A dan D menggerakkan tuas. Emblem langsung menuju zamannya.']) : L(['Push the lever, or choose an emblem.', 'Dorong tuasnya, atau pilih sebuah emblem.']); if (this.tip.textContent !== t) this.tip.textContent = t; void damp;
+    const t = !T.powered ? L(['The crystal is empty. It will want at least one piece before it goes anywhere.', 'Kristalnya kosong. Ia butuh paling sedikit satu pecahan sebelum mau berangkat.']) : inp.device === 'kb' ? L(['A and D work the lever. An emblem goes straight there.', 'A dan D menggerakkan tuas. Emblem langsung menuju zamannya.']) : L(['Push the lever, or choose an emblem.', 'Dorong tuasnya, atau pilih sebuah emblem.']); if (this.tip.textContent !== t) this.tip.textContent = t;
   }
 }

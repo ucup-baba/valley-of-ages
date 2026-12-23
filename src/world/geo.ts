@@ -39,7 +39,7 @@ export class Buf {
   }
 }
 
-export interface SurfOpt { close?: boolean; /** Runs the brush strokes along v instead of round u. */ swap?: boolean; us?: number; vs?: number; flip?: boolean; /** Normals to use instead of the true ones, for faces and hair that should catch the light as one simple shape. */ nrm?: (u: number, v: number) => V; ao?: (u: number, v: number) => number; color?: (u: number, v: number) => void; weight?: (u: number, v: number, i: number) => void }
+export interface SurfOpt { close?: boolean; /** Where the brush strokes start, instead of anywhere: for shaders that count on it. */ uv0?: [number, number]; /** Runs the brush strokes along v instead of round u. */ swap?: boolean; us?: number; vs?: number; flip?: boolean; /** Normals to use instead of the true ones, for faces and hair that should catch the light as one simple shape. */ nrm?: (u: number, v: number) => V; ao?: (u: number, v: number) => number; color?: (u: number, v: number) => void; weight?: (u: number, v: number, i: number) => void }
 
 /** A pen that draws solids. Transform, colour and material are state, like a canvas context. */
 export class Geo {
@@ -50,14 +50,14 @@ export class Geo {
   private bi = [0, 0, 0, 0]; private bw = [255, 0, 0, 0];
   /** Bones the next vertices follow: a, b with weight k for b; optionally a second pair c, d blended in by j. */
   bone(a: number, b = a, k = 0, c = a, d = a, l = 0, j = 0) { this.bi = [a, b, c, d]; this.bw = [(1 - k) * (1 - j), k * (1 - j), (1 - l) * j, l * j].map((w) => Math.round(w * 255)); return this; }
-  private hue = 0;
+  private hue = 0; private hv: number | null = null; /** What kind of garment follows, for the creases drawn on it (people only; `mat` sets it back to 0). */ tag = 0;
 
   // ---- state
   color(hex: string | THREE.Color, jitter = 0): this {
     const k = typeof hex === 'string' ? col(hex) : hex, j = 1 + (jitter ? (this.r() - 0.5) * 2 * jitter : 0), w = jitter ? (this.r() - 0.5) * jitter * 0.5 : 0;
     this.c = [Math.sqrt(clamp(k.r * j * (1 + w))), Math.sqrt(clamp(k.g * j)), Math.sqrt(clamp(k.b * j * (1 - w)))]; return this;
   }
-  mat(id: keyof typeof M, o: { sway?: number; emit?: number } = {}): this { this.id = M[id]; this.swayAmt = o.sway ?? 0; this.emit = o.emit ?? 0; return this; }
+  mat(id: keyof typeof M, o: { sway?: number; emit?: number } = {}): this { this.id = M[id]; this.swayAmt = o.sway ?? 0; this.emit = o.emit ?? 0; this.tag = 0; return this; }
   set(id: keyof typeof M, hex: string | THREE.Color, jitter = 0, o: { sway?: number; emit?: number } = {}): this { return this.mat(id, o).color(hex, jitter); }
   /** How heavy the drawn outline is on what follows, 0 for none (people only; `mat` sets it back to 1). */
   line(w = 1): this { this.swayAmt = 1 - w; return this; }
@@ -82,9 +82,9 @@ export class Geo {
     if (this.wob) { const f = 0.9; t.x += noise3(t.x * f, t.y * f, t.z * f, 1) * this.wob; t.y += noise3(t.x * f, t.y * f, t.z * f, 2) * this.wob * 0.6; t.z += noise3(t.x * f, t.y * f, t.z * f, 3) * this.wob; }
     const i = b.vert(); b.pos[i * 3] = t.x; b.pos[i * 3 + 1] = t.y; b.pos[i * 3 + 2] = t.z;
     if (this.ground) ao *= lerp(0.55, 1, smooth(-0.1, 1.1, t.y - this.base));
-    if (b.leaf) { b.uv[i * 2] = u * 65535; b.uv[i * 2 + 1] = w * 65535; } else { b.uv[i * 2] = clamp((u + this.hue) * 256, -32767, 32767); b.uv[i * 2 + 1] = clamp((w + this.hue * 0.7) * 256, -32767, 32767); }
+    if (b.leaf) { b.uv[i * 2] = u * 65535; b.uv[i * 2 + 1] = w * 65535; } else { b.uv[i * 2] = clamp((u + this.hue) * 256, -32767, 32767); b.uv[i * 2 + 1] = clamp((w + (this.hv ?? this.hue * 0.7)) * 256, -32767, 32767); }
     b.col[i * 4] = this.c[0] * 255; b.col[i * 4 + 1] = this.c[1] * 255; b.col[i * 4 + 2] = this.c[2] * 255; b.col[i * 4 + 3] = clamp(ao * this.aoK) * 255;
-    b.mat[i * 4] = this.id; b.mat[i * 4 + 1] = clamp(this.swayAmt) * 255; b.mat[i * 4 + 2] = clamp(this.emit) * 255; b.mat[i * 4 + 3] = this.snow ? 255 : 0;
+    b.mat[i * 4] = this.id; b.mat[i * 4 + 1] = clamp(this.swayAmt) * 255; b.mat[i * 4 + 2] = clamp(this.emit) * 255; b.mat[i * 4 + 3] = this.snow ? 255 : this.tag;
     b.base[i] = this.base;
     if (b.skin) for (let q = 0; q < 4; q++) { b.si[i * 4 + q] = this.bi[q]; b.sw[i * 4 + q] = this.bw[q]; }
     return i;
@@ -94,7 +94,7 @@ export class Geo {
 
   /** The general curved surface: a grid of points from f(u, v), smooth normals, optional seam. */
   surf(nu: number, nv: number, f: (u: number, v: number) => V, o: SurfOpt = {}): this {
-    const b = this.S, s = b.n, W = nu + 1, n = W * (nv + 1), N = new Float64Array(n * 3); this.hue = this.r() * 40;
+    const b = this.S, s = b.n, W = nu + 1, n = W * (nv + 1), N = new Float64Array(n * 3); this.hue = this.r() * 40; if (o.uv0) { this.hue = o.uv0[0]; this.hv = o.uv0[1]; }
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
       const u = i / nu, w = j / nv, p = f(u, w); o.color?.(u, w);
       const tu = u * (o.us ?? 1), tw = w * (o.vs ?? 1), id = this.put(b, p.x, p.y, p.z, o.swap ? tw : tu, o.swap ? tu : tw, o.ao ? o.ao(u, w) : 1); o.weight?.(u, w, id);
@@ -112,7 +112,7 @@ export class Geo {
       for (let q = 0; q < 3; q++) { let sum = 0; for (let i = 0; i <= nu; i++) sum += N[(a + i) * 3 + q]; for (let i = 0; i <= nu; i++) N[(a + i) * 3 + q] = sum; }
     }
     const t = v(); for (let k = 0; k < n; k++) { if (o.nrm) t.copy(o.nrm((k % W) / nu, ((k / W) | 0) / nv)).transformDirection(this.m); else t.set(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]); this.nrm(b, s + k, t.lengthSq() ? t.normalize() : t.set(0, 1, 0)); }
-    return this;
+    this.hv = null; return this;
   }
   /** Flat polygon (convex or not) from world-agnostic local points, counter-clockwise when seen from the front. */
   poly(pts: V[], ao = 1): this {
@@ -161,7 +161,7 @@ export class Geo {
   }
   /** Surface of revolution from [radius, height] pairs. Repeat a point for a hard edge. */
   lathe(prof: [number, number][], seg = 14, o: SurfOpt & { arc?: number; from?: number; flute?: (a: number) => number } = {}): this {
-    let len = 0; const cum = prof.map((p, i) => (len += i ? Math.hypot(p[0] - prof[i - 1][0], p[1] - prof[i - 1][1]) : 0)), arc = o.arc ?? TAU, R = Math.max(...prof.map((p) => p[0]));
+    let len = 0; prof.forEach((p, i) => { if (i) len += Math.hypot(p[0] - prof[i - 1][0], p[1] - prof[i - 1][1]); }); const arc = o.arc ?? TAU, R = Math.max(...prof.map((p) => p[0]));
     return this.surf(seg, prof.length - 1, (u, w) => {
       const p = prof[Math.round(w * (prof.length - 1))], a = (o.from ?? 0) + u * arc, k = p[0] * (o.flute ? o.flute(a) : 1); return v(Math.cos(a) * k, p[1], Math.sin(a) * k);
     }, { close: arc >= TAU - 1e-3, us: R * arc, vs: len, ...o });

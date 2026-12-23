@@ -2,50 +2,59 @@ import * as THREE from 'three';
 import { emit, G, on } from '../core/g';
 import { clamp, damp, lerp, smooth, TAU, wrapPi } from '../core/math';
 import { rng } from '../core/rng';
-import { flag, save, setFlag } from '../core/state';
+import { flag, setFlag } from '../core/state';
 import { Beast } from '../actors/beast';
+import { ELEPHANT, HORSE, STAG } from '../actors/steeds';
 import { CALF, CAT, DEER, DOG, LONGNECK, MAMMOTH, SHEEP, TRIKE } from '../actors/beasts';
 import { Flock } from '../actors/birds';
 import { Crab } from '../actors/crab';
 import type { Npc } from '../actors/npc';
+import { ofAge } from '../actors/rig';
 import { ERAS } from '../world/eras';
 import { CAMP } from '../world/era1';
 import { houseAt, HOUSE } from '../world/era2';
 import { AT, type XZ } from '../world/layout';
+import { pushOut, type Col } from '../world/colliders';
 import { model } from '../world/eraworld';
 import { makePeople } from './people';
+import type { CrabRec } from './mounts';
 
 type V3 = THREE.Vector3; const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 interface Placed { root: THREE.Object3D; s: number; era: number }
 /** Where the pen's gap is, so that sheep know which way is in. */
 export const GATE: XZ = [AT.pen[0] + Math.sin(0.483) * 5.4, AT.pen[1] + Math.cos(0.483) * 5.4];
 export const HERD: XZ = [AT.herd[0], AT.herd[1]];
+/** Where the horse, the elephant and the old stag wait, and which way they face. */
+export const DENS: Record<'horse' | 'elephant' | 'stag', [number, number, number]> = { horse: [-12.5, 0.5, 0.35], elephant: [3.5, -15.5, -0.9], stag: [15.5, -9, -1.1] };
 const face = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.atan2(b.x - a.x, b.z - a.z);
 
 /** Everyone and everything that breathes, in all six ages, and what they do when nobody is asking them to do anything. */
 export class Cast {
-  people: Record<string, Npc>; sheep: Beast[] = []; deer: Beast[] = []; longs: Beast[] = []; trikes: Beast[] = []; mammoths: Beast[] = []; calf: Beast; dog: Beast; cat: Beast; crabs: { c: Crab; pos: V3; yaw: number; dir: number; t: number; v: number; s: number }[] = [];
-  flocks: Record<number, Flock> = {}; pteros: Flock; private all: Placed[] = []; private r = rng(4242); /** The stick is in the air, on the ground, or in the dog's mouth. */ stick: { m: THREE.Group; p: V3; v: V3; st: 'none' | 'air' | 'down' | 'mouth' } ; wrenStick = false; fetched = 0; private purr = 0; matriarch: Beast; /** Taken over by the ride. */ busy = new Set<Beast>();
+  people: Record<string, Npc>; sheep: Beast[] = []; deer: Beast[] = []; longs: Beast[] = []; trikes: Beast[] = []; mammoths: Beast[] = []; calf: Beast; dog: Beast; cat: Beast; crabs: CrabRec[] = [];
+  /** The three that wait by the way for company. */ horse: Beast; elephant: Beast; stag: Beast; /** Where whoever can be ridden belongs. */ private dens = new Map<Beast | CrabRec, { x: number; z: number; yaw: number }>();
+  flocks: Record<number, Flock> = {}; pteros: Flock; private all: Placed[] = []; private r = rng(4242); /** The stick is in the air, on the ground, or in the dog's mouth. */ stick: { m: THREE.Group; p: V3; v: V3; st: 'none' | 'air' | 'down' | 'mouth' } ; wrenStick = false; fetched = 0; private purr = 0; matriarch: Beast; /** Taken over by a ride. */ busy = new Set<Beast | CrabRec>();
   private put(era: number, root: THREE.Object3D, s = 1, reflect = true, shadow = true) { G.r.show(root, shadow ? { shadow: 'dynamic', reflect } : { reflect }); G.eras[era].group.add(root); root.visible = false; this.all.push({ root, s, era }); }
   private beast(era: number, b: Beast) { this.put(era, b.q.root, b.s); if (b.cols.length) G.eras[era].actors.push({ cols: b.cols }); b.q.onStep = (i, v, p) => emit('hoof', b.d.id, v, p, b.s); return b; }
 
   *build(): Generator<void> {
     this.people = makePeople(); for (const n of Object.values(this.people)) { this.put(n.era, n.root, n.scale); G.eras[n.era].actors.push({ cols: [n.col] }); } this.settle(); yield;
-    const r = this.r, B = (d: any, s: number, x: number, z: number, yaw: number, o: any) => new Beast(d, s, (x * 7 + z * 3) | 0, x, z, yaw, o);
-    for (let i = 0; i < 6; i++) { const a = i * 1.1, x = AT.pasture[0] + Math.cos(a) * (3 + i), z = AT.pasture[1] + Math.sin(a) * (3 + i * 0.8); this.sheep.push(this.beast(2, B(SHEEP, r.range(0.92, 1.08), x, z, r() * TAU, { walk: 0.9, run: 5.4, turn: 3.4, r: 0.38, solid: 0.42 }))); } yield;
-    { const [x, z] = houseAt(6.9, 10.6); this.cat = this.beast(2, B(CAT, 1, x, z, HOUSE.yaw, { walk: 0.8, run: 3.4, turn: 4, r: 0.14 })); this.cat.home = { x, z }; } yield;
-    this.dog = this.beast(1, B(DOG, 1, AT.wren[0] + 1, AT.wren[1] + 1, 0, { walk: 1.5, run: 7.4, turn: 5, r: 0.26 })); this.settle(); yield;
-    for (const [x, z, s, y] of [[HERD[0] - 5, HERD[1] + 3, 1, 2.2], [HERD[0] + 4, HERD[1] - 2, 0.92, -1.2], [HERD[0] + 1, HERD[1] + 7, 0.86, 3]]) { this.mammoths.push(this.beast(1, B(MAMMOTH, s, x, z, y, { walk: 1, run: 4.4, turn: 0.7, r: 1.3, solid: 0.95, shy: 9 }))); yield; }
-    { const h = flag('calf') === 'home'; this.calf = this.beast(1, B(CALF, 0.42, h ? HERD[0] - 1 : AT.calf[0], h ? HERD[1] + 1 : AT.calf[1], 0.6, { walk: 1, run: 4.4, turn: 2.2, r: 1.1, solid: 0.9 })); } yield;
-    for (const [x, z, s, y] of [[-45, -21, 1, 1.3], [-52, -13, 0.9, 2.6], [-41, -28, 0.55, 0.4]]) { this.trikes.push(this.beast(0, B(TRIKE, s, x, z, y, { walk: 0.9, run: 3, turn: 0.9, r: 1.25, solid: 0.95, shy: 9 }))); yield; }
-    for (const [x, z, s, y] of [[55, -6, 1.46, -1.4], [5, 45, 1.16, -1.1], [64, 24, 1.0, 2.4]]) { const b = B(LONGNECK, s, x, z, y, { walk: 1.2, run: 3.6, turn: 0.32, r: 2.4, solid: 1.15, shy: 11 }); this.longs.push(this.beast(0, b)); yield; } this.matriarch = this.longs[0];
-    for (const [x, z] of [[-9, -39], [-13, -43], [-5, -45], [44, 24], [49, 27]]) this.deer.push(this.beast(4, B(DEER, r.range(0.94, 1.08), x, z, r() * TAU, { walk: 1.1, run: 9, turn: 3.8, r: 0.4 }))); yield;
-    for (const [i, [x, z, s]] of ([[9, 14, 1.25], [-14, 20, 1.6], [24, -8, 1.1], [-26, -14, 1.9], [40, 22, 1.35], [-3, 37, 2.7]] as const).entries()) { const c = new Crab(s, i + 1, ['#a8483a', '#8d4a52', '#b8644a', '#96506a', '#a8583c', '#7d3f4c'][i]), pos = V(x, G.terrain.h(x, z), z), yaw = r() * TAU; c.place(pos, yaw); this.put(5, c.root, s); this.crabs.push({ c, pos, yaw, dir: 1, t: r.range(1, 5), v: 0, s }); } yield;
+    const r = this.r, B = (e: number, d: any, s: number, x: number, z: number, yaw: number, o: any) => ofAge(e, () => new Beast(d, s, (x * 7 + z * 3) | 0, x, z, yaw, o));
+    for (let i = 0; i < 6; i++) { const a = i * 1.1, x = AT.pasture[0] + Math.cos(a) * (3 + i), z = AT.pasture[1] + Math.sin(a) * (3 + i * 0.8); this.sheep.push(this.beast(2, B(2, SHEEP, r.range(0.92, 1.08), x, z, r() * TAU, { walk: 0.9, run: 5.4, turn: 3.4, r: 0.38, solid: 0.42 }))); } yield;
+    { const [x, z] = houseAt(6.9, 10.6); this.cat = this.beast(2, B(2, CAT, 1, x, z, HOUSE.yaw, { walk: 0.8, run: 3.4, turn: 4, r: 0.14, solid: 0.13 })); this.cat.home = { x, z }; } yield;
+    this.dog = this.beast(1, B(1, DOG, 1, AT.wren[0] + 1, AT.wren[1] + 1, 0, { walk: 1.5, run: 7.4, turn: 5, r: 0.26, solid: 0.2 })); this.settle(); yield;
+    for (const [x, z, s, y] of [[HERD[0] - 5, HERD[1] + 3, 1, 2.2], [HERD[0] + 4, HERD[1] - 2, 0.92, -1.2], [HERD[0] + 1, HERD[1] + 7, 0.86, 3]]) { this.mammoths.push(this.beast(1, B(1, MAMMOTH, s, x, z, y, { walk: 1, run: 4.4, turn: 0.7, r: 1.3, solid: 0.95, shy: 9 }))); yield; }
+    { const h = flag('calf') === 'home'; this.calf = this.beast(1, B(1, CALF, 0.42, h ? HERD[0] - 1 : AT.calf[0], h ? HERD[1] + 1 : AT.calf[1], 0.6, { walk: 1, run: 4.4, turn: 2.2, r: 1.1, solid: 0.9 })); } yield;
+    for (const [x, z, s, y] of [[-45, -21, 1, 1.3], [-52, -13, 0.9, 2.6], [-41, -28, 0.55, 0.4]]) { this.trikes.push(this.beast(0, B(0, TRIKE, s, x, z, y, { walk: 0.9, run: 3, turn: 0.9, r: 1.25, solid: 0.95, shy: 9 }))); yield; }
+    for (const [x, z, s, y] of [[55, -6, 1.46, -1.4], [5, 45, 1.16, -1.1], [64, 24, 1.0, 2.4]]) { const b = B(0, LONGNECK, s, x, z, y, { walk: 1.2, run: 3.6, turn: 0.32, r: 2.4, solid: 1.15, shy: 11 }); this.longs.push(this.beast(0, b)); yield; } this.matriarch = this.longs[0];
+    for (const [x, z] of [[-9, -39], [-13, -43], [-5, -45], [44, 24], [49, 27]]) this.deer.push(this.beast(4, B(4, DEER, r.range(0.94, 1.08), x, z, r() * TAU, { walk: 1.1, run: 9, turn: 3.8, r: 0.4, solid: 0.3 }))); yield;
+    for (const [e, k, D, s, o] of [[2, 'horse', HORSE, 1, { walk: 1.5, run: 7, turn: 2.6, r: 0.5, solid: 0.42 }], [3, 'elephant', ELEPHANT, 0.9, { walk: 1, run: 3.4, turn: 0.9, r: 1.05, solid: 0.8 }], [4, 'stag', STAG, 1.42, { walk: 1.3, run: 8, turn: 2.6, r: 0.42, solid: 0.34 }]] as const) { const [x, z, y] = DENS[k], b = this.beast(e, B(e, D, s, x, z, y, o)); this[k] = b; this.dens.set(b, { x, z, yaw: y }); yield; }
+    for (const b of [...this.trikes, ...this.mammoths]) this.dens.set(b, { x: b.pos.x, z: b.pos.z, yaw: b.yaw });
+    for (const [i, [x, z, s]] of ([[9, 14, 1.25], [-14, 20, 1.6], [24, -8, 1.1], [-26, -14, 1.9], [40, 22, 1.35], [-3, 37, 2.7]] as const).entries()) { const c = ofAge(5, () => new Crab(s, i + 1, ['#a8483a', '#8d4a52', '#b8644a', '#96506a', '#a8583c', '#7d3f4c'][i])), pos = V(x, G.terrain.h(x, z), z), yaw = r() * TAU; c.place(pos, yaw); this.put(5, c.root, s); const cols: Col[] = [{ t: 'c', x, z, y0: pos.y - 0.5, y1: pos.y + s * 0.9, r: s * 0.6, noStand: true, noCam: s < 2, tag: 'crab' }], k: CrabRec = { c, pos, yaw, dir: 1, t: r.range(1, 5), v: 0, s, cols }; G.eras[5].actors.push({ cols }); if (s > 2) this.dens.set(k, { x, z, yaw }); this.crabs.push(k); } yield;
     const flock = (era: number, f: Flock) => { this.flocks[era] = f; for (const b of f.birds) this.put(era, b.root, b.s, era !== 5, false); };
     flock(0, new Flock(7, 'ptero', 0.3, '#fff', '#fff', 20, 40)); this.pteros = new Flock(3, 'ptero', 1.15, '#fff', '#fff', 40, 34); for (const b of this.pteros.birds) this.put(0, b.root, b.s, true, true); yield;
     flock(1, new Flock(7, 'bird', 1.0, '#fdfbf6', '#8b93a6', 17, 44)); yield; flock(2, new Flock(7, 'bird', 0.95, '#fbf8f0', '#5c6872', 18, 46)); yield; flock(3, new Flock(7, 'bird', 0.95, '#f4f7f4', '#3f7f8a', 21, 48)); yield; flock(4, new Flock(7, 'bird', 1.0, '#f6d9a4', '#b86a4a', 17, 42)); yield; flock(5, new Flock(7, 'bird', 0.8, '#e6c6c0', '#a08296', 13, 36)); yield;
     { const m = model((g) => g.set('bark', '#8a6d52').tube([V(-0.02, 0, -0.24), V(0.01, 0.01, 0.05), V(0, 0, 0.24)], (t) => lerp(0.02, 0.014, t), 6, { rows: 6 }), r); m.visible = false; this.put(1, m); this.stick = { m, p: V(), v: V(), st: 'none' }; this.all.pop(); }
-    on('flag', (k: string) => { if (k === 'beacon' || k === 'buried') this.settle(); }); on('arrive', () => this.settle(true));
+    on('flag', (k: string) => { if (k === 'beacon' || k === 'buried') this.settle(); }); on('arrive', () => { this.settle(true); this.stable(); });
   }
   /** Puts people where the story has left them. */
   settle(arriving = false) {
@@ -54,10 +63,12 @@ export class Cast {
     else if (arriving || !wren.to) { const [x, z] = [CAMP.fire[0] + 1.9, CAMP.fire[1] - 2.6]; if (!(wren as any).home1) { (wren as any).home1 = true; wren.place(x, z, face({ x, z }, { x: 0, z: -5 }), 0); if (this.dog) { this.dog.place(x + 1.5, z - 0.6, 1); this.dog.home = { x: x + 1.5, z: z - 0.6 }; this.dog.set('idle', 1); } } }
     const open = !!flag('buried'), [sx, sz] = open ? houseAt(2.15, -0.2) : houseAt(2.3, 10.6); if (Math.hypot(seven.home.x - sx, seven.home.z - sz) > 0.5) { seven.floor = open ? G.terrain.h(HOUSE.x, HOUSE.z) + 0.55 : null; seven.place(sx, sz, HOUSE.yaw - (open ? 0.35 : 0)); }
   }
+  /** Everybody who has been ridden off, back where they belong. */
+  private stable() { for (const [b, d] of this.dens) { if (this.busy.has(b)) continue; if ('c' in b) { b.pos.set(d.x, G.terrain.h(d.x, d.z), d.z); b.yaw = d.yaw; b.v = 0; b.c.place(b.pos, b.yaw); for (const c of b.cols) { c.x = d.x; c.z = d.z; } } else { b.halt(); b.place(d.x, d.z, d.yaw); b.home = { x: d.x, z: d.z }; b.set('idle', b.r.range(1, 5)); } } }
   /** Everybody where the save, or a fresh start, says they are. */
   restore() {
     const pen: number[] = flag('penned') ?? []; for (const [i, b] of this.sheep.entries()) { const a = i * 1.1, inn = pen.includes(i), k = inn ? 1.9 : 3 + i, [x, z] = inn ? AT.pen : AT.pasture; b.halt(); b.place(x + Math.cos(a) * k, z + Math.sin(a) * k * (inn ? 1 : 0.9), a * 2); b.set('idle', 1 + i * 0.7); }
-    const h = flag('calf') === 'home'; this.calf.halt(); this.calf.place(h ? HERD[0] - 1 : AT.calf[0], h ? HERD[1] + 1 : AT.calf[1]); this.calf.set('idle', 2); this.stick.st = 'none'; this.stick.m.visible = false; this.fetched = 0; this.purr = 0; (this.people.wren as any).home1 = false; this.settle(true);
+    const h = flag('calf') === 'home'; this.calf.halt(); this.calf.place(h ? HERD[0] - 1 : AT.calf[0], h ? HERD[1] + 1 : AT.calf[1]); this.calf.set('idle', 2); this.stick.st = 'none'; this.stick.m.visible = false; this.fetched = 0; this.purr = 0; (this.people.wren as any).home1 = false; this.settle(true); this.stable();
   }
   /** Seen from a story moment: Wren runs home. */
   wrenRunsHome() { const w = this.people.wren; (w as any).home1 = true; const x = CAMP.fire[0] + 1.9, z = CAMP.fire[1] - 2.6; w.place(x + 13, z + 3.5, -1.8, 0); w.goTo(x, z, () => { w.home = { x, z, yaw: face({ x, z }, { x: 0, z: -5 }) }; }, true); this.dog.place(x + 15, z + 5, -1.8); this.dog.home = { x: x + 1.5, z: z - 0.6 }; this.dog.go(x + 1.5, z - 0.6, true, 0.6, () => this.dog.set('play', 4)); this.dog.set('home', 9); }
@@ -65,14 +76,14 @@ export class Cast {
   update(dt: number) {
     const s = G.s, moving = G.travel?.moving, e = G.era; for (const a of this.all) { const g = smooth(0.32, 0.05, Math.abs(s - a.era)); a.root.visible = g > 0.002; if (g < 1) a.root.scale.setScalar(Math.max(0.001, g) * a.s); else if (a.root.scale.x !== a.s) a.root.scale.setScalar(a.s); } if (moving) return;
     for (const n of Object.values(this.people)) if (n.era === e) n.update(dt);
-    if (e === 0) this.giants(dt); else if (e === 1) this.winter(dt); else if (e === 2) this.home(dt); else if (e === 4) this.garden(dt); else if (e === 5) this.shore(dt);
+    if (e === 0) this.giants(dt); else if (e === 1) this.winter(dt); else if (e === 2) this.home(dt); else if (e === 3) this.waiting(dt, this.elephant, 'elephant'); else if (e === 4) this.garden(dt); else if (e === 5) this.shore(dt);
     const f = this.flocks[e]; if (f) f.update(dt, ERAS[e].water); if (e === 0) this.pteros.update(dt, ERAS[0].water);
   }
   // ---------------------------------------------------------------- 66,000,000 BC
   private giants(dt: number) {
     const p = G.player.pos; if (!this.pteros.goal) { const [x, z] = AT.pinnacle; this.pteros.home.set(x, 40, z); }
     for (const [i, b] of this.trikes.entries()) {
-      const d = b.dist(), boss = i === 0; if (d < 6.5 * b.s + 1 && G.player.speed > 1) { if (b.state !== 'warn') { b.set('warn', 4); b.halt(); if (boss) emit('animal', 'trike', b.pos, 1); } } if (b.state === 'warn') { b.face = b.bearing(); b.pose('graze'); b.q.goal.wag = 0.4; if (d > 10 && b.wait < 0) b.set('idle', 1); }
+      if (this.busy.has(b)) continue; const d = b.dist(), boss = i === 0; if (d < 6.5 * b.s + 1 && G.player.speed > 4.6 && G.player.state !== 'ride') { if (b.state !== 'warn') { b.set('warn', 4); b.halt(); if (boss) emit('animal', 'trike', b.pos, 1); } } if (b.state === 'warn') { b.face = b.bearing(); b.pose('graze'); b.q.goal.wag = 0.4; if ((d > 10 && b.wait < 0) || (b.t > 2.4 && G.player.speed < 1.8)) { b.set('idle', 5); b.pose('alert'); b.q.goal.wag = 0.2; b.face = null; } }
       else if (!b.to && b.wait < 0) { const h = b.home, go = b.r() < 0.45; if (go) { const q = b.spot(h.x, h.z, 9); if (q) b.go(q.x, q.z, false, 1.5); b.pose('stand'); b.wait = 2; } else { b.pose(b.r() < 0.7 ? 'graze' : 'alert'); b.wait = b.r.range(5, 12); } b.face = null; } b.q.look = d < 13 && b.state !== 'warn' && !b.to ? V(p.x, p.y + 1.3, p.z) : null; b.update(dt);
     }
     for (const [i, b] of this.longs.entries()) { if (this.busy.has(b)) { b.update(dt); continue; }
@@ -82,11 +93,11 @@ export class Cast {
   // ---------------------------------------------------------------- 12,000 BC
   private winter(dt: number) {
     const p = G.player.pos, home = flag('calf') === 'home';
-    for (const [i, b] of this.mammoths.entries()) {
+    for (const [i, b] of this.mammoths.entries()) { if (this.busy.has(b)) continue;
       const d = b.dist(), near = home && i === 0 && this.calf.dist(b.pos) < 6; if (!b.to && b.wait < 0) { const q = b.r() < 0.4 && !near ? b.spot(HERD[0], HERD[1], 11) : null; if (q) { b.go(q.x, q.z, false, 2); b.pose('stand'); b.wait = 4; b.q.goal.trunk = 0; } else { b.pose(b.r() < 0.6 ? 'graze' : 'stand'); b.wait = b.r.range(6, 13); b.q.goal.trunk = b.r() < 0.3 ? 1 : 0; if (b.r() < 0.25) emit('animal', 'mammoth', b.pos, b.s); } }
       b.q.look = near ? this.calf.pos.clone().setY(this.calf.pos.y + 1) : d < 15 && !b.to ? V(p.x, p.y + 1.4, p.z) : null; b.update(dt);
     }
-    { const b = this.calf, st = flag('calf'), d = b.dist(), m = this.mammoths[0]; if (st === 'follow') {
+    { const b = this.calf, st = flag('calf'), d = b.dist(), m = this.mammoths[0]; if (!st && this.busy.has(m) && b.dist(m.pos) < 11) { setFlag('calf', 'follow'); emit('animal', 'calf', b.pos, 0.7); } else if (st === 'follow') {
         if (Math.hypot(b.pos.x - HERD[0], b.pos.z - HERD[1]) < 15 || b.dist(m.pos) < 11) { setFlag('calf', 'home'); emit('animal', 'mammoth', m.pos, 1.2); b.go(m.pos.x + 1.5, m.pos.z + 1.5, true, 3.4, () => { b.pose('alert'); b.q.goal.trunk = 1; m.q.goal.trunk = 0.6; }); m.halt(); m.wait = 12; m.face = m.bearing(b.pos); }
         else if (d > 3.4) { if (!b.to || Math.hypot(b.to.x - p.x, b.to.z - p.z) > 1.5) b.go(p.x, p.z, d > 7, 2.6); } else { b.halt(); b.face = b.bearing(); } b.q.goal.trunk = d < 4 ? 0.7 : 0.1; b.q.goal.wag = 0.7; b.pose('stand'); if (b.r() < dt * 0.05) emit('animal', 'calf', b.pos, 0.6); if (d > 45) { const q = b.spot(p.x, p.z, 22, 14); if (q) b.place(q.x, q.z); }
       } else if (!b.to && b.wait < 0) { const c = st === 'home' ? m.pos : { x: AT.calf[0], z: AT.calf[1] }, q = b.spot(c.x, c.z, st === 'home' ? 7 : 4, st === 'home' ? 3 : 0); if (q && b.r() < 0.6) b.go(q.x, q.z, st === 'home' && b.r() < 0.4, 0.8); b.wait = b.r.range(2, 6); b.pose(b.r() < 0.5 ? 'stand' : 'alert'); b.q.goal.trunk = b.r() < 0.5 ? 1 : 0; if (!st && b.r() < 0.5) emit('animal', 'calf', b.pos, 0.7); }
@@ -123,7 +134,7 @@ export class Cast {
       else if (!b.to && b.wait < 0) { b.set('idle'); const c = { x: 0, z: 0, n: 0 }; for (const [j, o] of this.sheep.entries()) if (!inPen.includes(j)) { c.x += o.pos.x; c.z += o.pos.z; c.n++; } const hx = lerp(c.x / c.n, AT.pasture[0], 0.3), hz = lerp(c.z / c.n, AT.pasture[1], 0.3), q = b.r() < 0.45 ? b.spot(hx, hz, 7) : null; if (q) { b.go(q.x, q.z, false, 0.6); b.pose('graze'); b.wait = 2; } else { b.pose(b.r() < 0.78 ? 'graze' : 'alert'); b.wait = b.r.range(4, 11); if (b.r() < 0.22) emit('animal', 'sheep', b.pos, 0.8); } }
       if (b.state !== 'follow') b.q.look = d < 5 && b.state !== 'bolt' ? V(p.x, p.y + 1.2, p.z) : null; b.q.goal.jaw = b.state === 'idle' && !b.to ? Math.max(0, Math.sin(b.t * 6)) * 0.35 : 0; b.update(dt);
     }
-    this.bishop(dt);
+    this.bishop(dt); this.waiting(dt, this.horse, 'horse');
   }
   /** The Bishop keeps hours of his own: sits, washes, moves on, sits. */
   private bishop(dt: number) {
@@ -135,7 +146,10 @@ export class Cast {
   petCat() { this.purr = 6; this.cat.halt(); this.cat.set('sit', 9); emit('animal', 'purr', this.cat.pos, 1); }
   // ---------------------------------------------------------------- 802,701
   private garden(dt: number) {
-    const P = G.player, p = P.pos; for (const [i, b] of this.deer.entries()) {
+    this.waiting(dt, this.stag, 'stag'); const P = G.player, p = P.pos, led = this.busy.has(this.stag) && P.state === 'ride'; for (const [i, b] of this.deer.entries()) {
+      if (led && b.dist() < 30) { // the old one is running, so everybody runs
+        const l = this.stag, k = 3 + i * 1.7, sd = i % 2 ? 1 : -1, x = l.pos.x - Math.sin(l.yaw) * k + Math.cos(l.yaw) * sd * (1.7 + i * 0.35), z = l.pos.z - Math.cos(l.yaw) * k - Math.sin(l.yaw) * sd * (1.7 + i * 0.35), far = Math.hypot(x - b.pos.x, z - b.pos.z); b.set('herd', 2); b.q.look = null; b.o.run = 13; if (far > 2) { if (!b.to || Math.hypot(b.to.x - x, b.to.z - z) > 0.9) b.go(x, z, far > 4 || l.v > 3, 0.8); b.pose(far > 4 ? 'run' : 'alert'); } else { b.halt(); b.pose('alert'); } b.update(dt); continue;
+      } else if (b.state === 'herd') { b.o.run = 9; b.home = { x: b.pos.x, z: b.pos.z }; b.set('watch', 3); b.halt(); }
       const d = b.dist(), noise = P.speed * 1.9 + (P.airborne ? 5 : 0), calm = P.state === 'sit'; if (b.state !== 'bolt' && !calm && d < 4.5 + noise) { const a = Math.atan2(b.pos.x - p.x, b.pos.z - p.z) + b.r.range(-0.6, 0.6); b.set('bolt', 3); b.pose('run'); for (const k of [0, 0.5, -0.5, 1.1, -1.1, 1.7]) { const x = b.pos.x + Math.sin(a + k) * 19, z = b.pos.z + Math.cos(a + k) * 19; if (b.free(x, z)) { b.go(x, z, true, 1.2); break; } } emit('animal', 'deer', b.pos, 0.8); }
       else if (b.state === 'bolt') { if (!b.to) { b.set('watch', 4); b.pose('alert'); b.face = b.bearing(); } }
       else if (d < 17 && !calm && b.state !== 'watch' && P.speed > 0.4) { b.set('watch', b.r.range(3, 5)); b.halt(); b.pose('alert'); }
@@ -144,13 +158,25 @@ export class Cast {
       b.q.look = d < 20 && b.state !== 'bolt' && (b.state === 'watch' || d < 9) ? V(p.x, p.y + 1.3, p.z) : null; b.update(dt);
     }
   }
+  /** Waiting for company: grazes near its post, looks up when somebody comes, and does not mind being climbed on. */
+  private waiting(dt: number, b: Beast, id: 'horse' | 'elephant' | 'stag') {
+    if (this.busy.has(b)) return; const P = G.player, p = P.pos, d = b.dist(), g = b.q.goal, den = this.dens.get(b), away = Math.hypot(b.pos.x - den.x, b.pos.z - den.z), near = d < (id === 'elephant' ? 9.5 : 7.5) && P.state !== 'ride';
+    if (near) { if (b.to && d < 6) b.halt(); if (b.state !== 'greet') { const first = b.t > 6; b.set('greet', 2.2); b.pose('alert'); if (first) emit('animal', id === 'stag' ? 'deer' : id, b.pos, b.s); g.wag = 0.5; } b.q.look = V(p.x, p.y + 1.35, p.z); g.jaw = 0; if (id === 'elephant') { g.trunk = b.wait > 0 ? 0.95 : 0.22 + 0.12 * Math.sin(b.t * 1.3); g.ear = 0.45 + 0.35 * Math.sin(b.t * 2.2); } else if (id === 'stag') { const bow = b.wait > 0.4 && b.wait < 1.9; g.bow = damp(g.bow, bow ? 0.55 : 0, 6, dt); b.pose(bow ? 'graze' : 'alert'); } else if (b.wait < 0 && b.r() < dt * 0.12) { emit('animal', 'huff', b.pos, 1); b.wait = 3; } }
+    else {
+      if (b.state === 'greet') { b.set('idle', 1.5); g.trunk = 0; g.ear = 0; g.bow = 0; g.wag = 0.2; }
+      if (away > 16 && d > 38) { if (!b.to) b.go(den.x, den.z, id !== 'elephant', 1, () => { b.face = den.yaw; b.home = { x: den.x, z: den.z }; }); }
+      else if (!b.to && b.wait < 0) { b.set('idle'); b.face = null; const q = b.r() < 0.35 ? b.spot(b.home.x, b.home.z, id === 'horse' ? 3.4 : 5) : null; if (q) { b.go(q.x, q.z, false, 0.6); b.pose('stand'); b.wait = 2; } else { b.pose(id === 'elephant' ? 'stand' : b.r() < 0.72 ? 'graze' : 'alert'); b.wait = b.r.range(5, 11); if (id === 'elephant') g.trunk = b.r() < 0.3 ? 1 : 0; } }
+      b.q.look = null; if (id === 'elephant') { g.ear = 0.3 + 0.3 * Math.sin(b.t * 1.4); if (g.trunk > 0.9 && b.wait > 3 && b.wait < 4.4 && d < 45 && b.q.cur.trunk > 0.8) { const o = b.q.mouth.getWorldPosition(V()), F = G.fx; for (let i = 0; i < 2; i++) F.add({ x: o.x, y: o.y, z: o.z, vx: -Math.sin(b.yaw) * (2.2 + F.rand()) + (F.rand() - 0.5), vy: 2.6 + F.rand(), vz: -Math.cos(b.yaw) * (2.2 + F.rand()) + (F.rand() - 0.5), g: 9, size: 0.03 + 0.04 * F.rand(), life: 0.8, kind: 3, hex: '#e6f8ff', a: 0.9, drag: 0.2, wind: 0 }); } }
+      g.jaw = b.state === 'idle' && !b.to && id !== 'elephant' ? Math.max(0, Math.sin(b.t * 5)) * 0.3 : 0;
+    }
+    b.update(dt);
+  }
   // ---------------------------------------------------------------- 30,000,000
   private shore(dt: number) {
     const p = G.player.pos; for (const k of this.crabs) {
-      if (this.busy.has(k as any)) continue; const d = Math.hypot(p.x - k.pos.x, p.z - k.pos.z), near = d < 3.2 + k.s * 1.3; k.t -= dt; k.c.guard = damp(k.c.guard, near ? 1 : 0, 4, dt); if (near) { k.v = damp(k.v, 0, 5, dt); k.yaw += clamp(wrapPi(Math.atan2(p.x - k.pos.x, p.z - k.pos.z) - k.yaw), -0.7, 0.7) * dt; if (k.t < 0) { k.t = 3; emit('animal', 'crab', k.pos, k.s); } }
+      if (this.busy.has(k as any)) continue; const d = Math.hypot(p.x - k.pos.x, p.z - k.pos.z), near = d < 3.2 + k.s * 1.3; k.t -= dt; for (const c of k.cols) { c.x = k.pos.x; c.z = k.pos.z; c.y0 = k.pos.y - 0.5; c.y1 = k.pos.y + k.s * 0.9; } /* the big one has nothing to prove */ k.c.guard = damp(k.c.guard, near && k.s < 2 ? 1 : 0, 4, dt); if (near) { k.v = damp(k.v, 0, 5, dt); k.yaw += clamp(wrapPi(Math.atan2(p.x - k.pos.x, p.z - k.pos.z) - k.yaw), -0.7, 0.7) * dt; if (k.t < 0) { k.t = 3; emit('animal', 'crab', k.pos, k.s); } }
       else { if (k.t < 0) { k.t = this.r.range(4, 10); k.dir = this.r() < 0.3 ? 0 : this.r.sign(); k.yaw += this.r.range(-0.4, 0.4); } k.v = damp(k.v, k.dir * 0.32 * Math.sqrt(k.s), 2, dt); }
-      const vx = Math.cos(k.yaw) * k.v, vz = -Math.sin(k.yaw) * k.v, x = k.pos.x + vx * dt, z = k.pos.z + vz * dt, y = G.terrain.h(x, z); if (y > ERAS[5].water + 0.1 && Math.hypot(x, z) < 70 && Math.hypot(x, z) > 7) { k.pos.set(x, y, z); } else { k.dir = -k.dir; k.v = 0; k.yaw += 0.5; } k.c.update(dt, k.pos, vx, vz, k.yaw);
+      const vx = Math.cos(k.yaw) * k.v, vz = -Math.sin(k.yaw) * k.v, x = k.pos.x + vx * dt, z = k.pos.z + vz * dt, y = G.terrain.h(x, z), q = { x, z }; pushOut(q, k.s * 0.6, y + 0.4, y + 1, 0.5, k.cols); if (Math.hypot(q.x - x, q.z - z) < 0.01 && y > ERAS[5].water + 0.1 && Math.hypot(x, z) < 70 && Math.hypot(x, z) > 7) { k.pos.set(x, y, z); } else { k.dir = -k.dir; k.v = 0; k.yaw += 0.5; } k.c.update(dt, k.pos, vx, vz, k.yaw);
     }
   }
 }
-void save;
