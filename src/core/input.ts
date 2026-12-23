@@ -1,4 +1,5 @@
 import { emit } from './g';
+import { fingers } from './phone';
 import { settings } from './settings';
 
 export type Device = 'kb' | 'touch' | 'xbox' | 'ps';
@@ -6,9 +7,11 @@ type Btn = 'jump' | 'sprint' | 'act' | 'journal' | 'map' | 'menu' | 'back' | 're
 const KEYS: Record<string, Btn> = { Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyE: 'act', KeyJ: 'journal', KeyM: 'map', KeyO: 'menu', Escape: 'back', KeyR: 'recenter', KeyQ: 'attack', KeyX: 'guard' };
 const PAD: [number, Btn][] = [[0, 'jump'], [2, 'act'], [1, 'back'], [3, 'journal'], [7, 'sprint'], [5, 'next'], [9, 'menu'], [8, 'map'], [11, 'recenter'], [4, 'prev'], [5, 'attack'], [4, 'guard'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 
+/** A page may be told that it has no business with gamepads. Then there are none. */
+const pads = () => { try { return [...(navigator.getGamepads?.() ?? [])]; } catch { return []; } };
 /** One place where keyboard, mouse, touch and gamepad become the same few intentions. */
 class Input {
-  device: Device = matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'kb';
+  device: Device = fingers() ? 'touch' : 'kb';
   x = 0; y = 0; lookX = 0; lookY = 0; zoom = 0; /** A/D or the stick, without the arrow keys: works the machine's lever while arrows move the focus. */ steer = 0;
   held: Partial<Record<Btn, boolean>> = {}; private pressed = new Set<Btn>(); private keys = new Set<string>(); private pad: boolean[] = [];
   touch = { x: 0, y: 0, jump: false, sprint: false, act: false };
@@ -53,7 +56,7 @@ class Input {
     this.lookX += (k('KeyC') - k('KeyZ')) * dt * 1.9 * -1;
     if (this.touch.x || this.touch.y) { x = this.touch.x; y = this.touch.y; }
     if (this.flung) { x = this.flung.x; y = this.flung.y; this.flung = null; this.pressed.add('jump'); }
-    const p = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g?.connected && g.buttons.length > 9) : null, pad: Partial<Record<Btn, boolean>> = {};
+    const p = pads().find((g) => g?.connected && g.buttons.length > 9), pad: Partial<Record<Btn, boolean>> = {};
     if (p) {
       const dz = (v: number) => (Math.abs(v) < 0.17 ? 0 : (v - Math.sign(v) * 0.17) / 0.83), ax = dz(p.axes[0]), ay = dz(p.axes[1]), lx = dz(p.axes[2] ?? 0), ly = dz(p.axes[3] ?? 0);
       const any = ax || ay || lx || ly || p.buttons.some((b) => b.pressed); if (any) this.use(/054c|playstation|dualshock|dualsense|^wireless controller/i.test(p.id) ? 'ps' : 'xbox');
@@ -69,7 +72,7 @@ class Input {
   /** True once per press. */
   hit(b: Btn) { return this.pressed.has(b); }
   /** A nudge in the hand, where there is something in it that can. */
-  buzz(k: number, ms: number) { if (this.device === 'touch') { if (k > 0.6) navigator.vibrate?.(Math.min(35, ms * 0.22)); return; } if (this.device === 'kb') return; for (const g of navigator.getGamepads?.() ?? []) (g as any)?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: k * 0.7 })?.catch?.(() => { /* a quiet one, then */ }); }
+  buzz(k: number, ms: number) { if (this.device === 'touch') { if (k > 0.6) navigator.vibrate?.(Math.min(35, ms * 0.22)); return; } if (this.device === 'kb') return; for (const g of pads()) (g as any)?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: k * 0.7 })?.catch?.(() => { /* a quiet one, then */ }); }
   take(b: Btn) { const h = this.pressed.has(b); this.pressed.delete(b); return h; }
   endFrame() { this.pressed.clear(); this.lookX = this.lookY = this.zoom = 0; }
 }

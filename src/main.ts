@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { emit, G, on } from './core/g';
 import { inp } from './core/input';
+import { host, onPhone } from './core/phone';
 import { tx } from './core/i18n';
 import { damp } from './core/math';
 import { rng } from './core/rng';
@@ -19,7 +20,7 @@ import { Water } from './render/water';
 import { Motes, Particles } from './render/particles';
 import { atlasUniform } from './render/materials';
 import { plantAtlas } from './render/atlas';
-import { Pace, phone } from './render/pace';
+import { Pace } from './render/pace';
 import { Terrain } from './world/terrain';
 import { World } from './world/world';
 import { model } from './world/eraworld';
@@ -64,14 +65,13 @@ import { applyPage, openSettings } from './ui/settings';
 import { Title } from './ui/title';
 import { Keepsakes } from './game/keepsakes';
 import { Touch } from './ui/touch';
-import { watchTurn } from './ui/turn';
 import { Sound } from './audio';
 import { Bank } from './audio/bank';
 import { Music } from './audio/music';
 import { score } from './audio/score';
 
 /** `?dev` walks straight into the valley for tests; `?dev=title` starts as usual but keeps the test hooks. */
-const DEV = new URLSearchParams(location.search).get('dev'), quick = DEV === '';
+const DEV = new URLSearchParams(host.location.search).get('dev'), quick = DEV === '';
 const canvas = document.getElementById('view') as HTMLCanvasElement; if (!quick) loadSave(); G.save = save; applyPage();
 let title: Title = null, opening: Opening, journal: Journal, thumbs: Touch, pace: Pace, panel: Panel, sky: THREE.Object3D, motes: Motes, blueTo = 0, redraw = 2;
 /** Lets the page breathe while the valley is being put together. */
@@ -80,7 +80,7 @@ const nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)); let t0 
 async function load() {
   const at = async (p: number) => { title?.progress(p); if (quick || performance.now() - t0 < 12) return; if (G.r) G.r.prime(G.r.scene); await breathe(); }; await at(0.02);
   const R = (G.r = new Renderer(canvas)); pace = G.pace = new Pace(); R.resize(innerWidth, innerHeight, quick ? Math.min(devicePixelRatio, 1.5) : pace.dpr); await at(0.06);
-  R.gl.initTexture((U.uPaint.value = paintTexture())); await at(0.09); R.gl.initTexture((atlasUniform.value = plantAtlas(phone() ? 256 : 384))); await at(0.14);
+  R.gl.initTexture((U.uPaint.value = paintTexture())); await at(0.09); R.gl.initTexture((atlasUniform.value = plantAtlas(onPhone() ? 256 : 384))); await at(0.14);
   const T = (G.terrain = new Terrain()); U.uHeight.value = T.heightTex; const tg = T.build(groundMaterial()); R.show(tg, { reflect: true, shadow: 'static' }); R.scene.add(tg); await at(0.18);
   sky = skyDome(); R.show(sky, { reflect: true }); R.scene.add(sky); const water = (R.water = new Water()); R.show(water.mesh, { late: true }); R.scene.add(water.mesh); if (!quick) pace.apply(); else R.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5));
   const grass = (G.grass = new Grass()); R.show(grass.group); R.scene.add(grass.group); const fx = (G.fx = new Particles()); motes = new Motes(); R.show(fx.mesh, { late: true }); R.show(motes.mesh, { late: true }); R.scene.add(fx.mesh, motes.mesh); await at(0.22);
@@ -118,7 +118,7 @@ on('btn', (b: string) => {
 }); on('journal', (o: boolean) => { if (!o) unpause(); });
 addEventListener('resize', () => { if (!G.fit) return; G.fit(); redraw = 3; }); on('setting', () => { redraw = 3; });
 addEventListener('pagehide', () => writeSave()); document.addEventListener('visibilitychange', () => { if (document.hidden) writeSave(); });
-canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); writeSave(); }); canvas.addEventListener('webglcontextrestored', () => location.reload());
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); writeSave(); }); canvas.addEventListener('webglcontextrestored', () => host.location.reload());
 
 let last = performance.now(); G.ms = 16; const PAUSED = { t: 0 };
 function tick(now: number) {
@@ -127,7 +127,6 @@ function tick(now: number) {
   const bl = G.r.fx.blue; if (Math.abs(bl.value - blueTo) > 0.002) bl.value = damp(bl.value, blueTo, blueTo ? 1.6 : 0.95, dt); else bl.value = blueTo; if (!G.paused) updateCards(dt); panel.update(dt); G.hud.update(dt); G.sound.update(dt); thumbs.update(); if (!G.paused || redraw > 0 || G.live) { G.draw(); redraw = Math.max(0, redraw - 1); } if (!quick && !G.paused) pace.update(ms); G.ready = true; requestAnimationFrame(tick);
 }
 async function main() {
-  watchTurn();
   if (DEV != null) G.dev = { on, STRIDE, TIDY, SNUFF, foeSkin, foeUniforms, settings, U, AT, groundAt, pushOut, treeStep, THREE, Forest, SPECIES, model, rng, Quad, BEASTS, Flock, Flyer, Crab, Robot, Human, LOOKS, MERRYN, easy, inp, current: () => I.current, doable: I.doable, acts: I.acts, actById: I.actById, begin, resume, again, restore, toTitle, title: () => title, openSettings, cards, SIGHTS, CAUSES, TONES, Bank, Music, score }; G.sound = new Sound(); G.setFlag = setFlag; G.after = I.after; if (DEV != null) G.setSetting = setSetting;
   if (quick) { await load(); G.mode = 'play'; last = performance.now(); requestAnimationFrame(tick); return; }
   title = new Title({ begin, resume, again }); await breathe(); const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { title.fail(tx('This needs a browser with WebGL 2. The valley is all there; it just can’t be drawn.', 'Butuh browser dengan WebGL 2. Lembahnya ada, cuma tidak bisa digambar.')); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();

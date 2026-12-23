@@ -1,5 +1,6 @@
 import { G, on } from '../core/g';
 import { clamp, damp, smooth } from '../core/math';
+import { fingers } from '../core/phone';
 import { settings } from '../core/settings';
 import { Ambience } from './ambience';
 import { Bank } from './bank';
@@ -22,7 +23,7 @@ export class Sound {
   private wake() {
     const ua = (navigator as any).userActivation; if (ua && !ua.hasBeenActive) return; if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume(); return; }
     const AC = window.AudioContext ?? (window as any).webkitAudioContext; if (!AC) return; try { this.ctx = new AC({ latencyHint: 'interactive' }); } catch { return; }
-    const small = settings.quality === 'low' || matchMedia('(pointer: coarse)').matches; this.bank = new Bank(this.ctx); this.mix = new Mix(this.ctx, this.bank); this.mix.hrtf = !small; this.music = new Music(this.ctx, this.bank, this.mix.musicIn, this.mix.hallIn); this.amb = new Ambience(this.mix); if (G.talk) this.meet(); wire(this.mix, this.music); void this.mix.rooms(small);
+    const small = settings.quality === 'low' || fingers(); this.bank = new Bank(this.ctx); this.mix = new Mix(this.ctx, this.bank); this.mix.hrtf = !small; this.music = new Music(this.ctx, this.bank, this.mix.musicIn, this.mix.hallIn); this.amb = new Ambience(this.mix); if (G.talk) this.meet(); wire(this.mix, this.music); void this.mix.rooms(small);
     for (const n of FIRST) void this.bank.load(n); for (const s of ['grass', 'dirt', 'stone', 'snow', 'sand', 'wood']) for (let v = 0; v < 6; v++) void this.bank.load('step.' + s, 0, v); void this.music.prepare('discovery'); setInterval(() => this.music.pump(), 110); void this.ctx.resume();
   }
   /** Voices need people. */

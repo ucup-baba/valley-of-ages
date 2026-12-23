@@ -83,7 +83,10 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 
 ### HP
 
-- Hanya mendatar. Kalau HP dipegang tegak, permainan berhenti dan meminta diputar.
+- Selalu mendatar. Di HP, game dimainkan di dalam bingkai (`iframe`) seukuran HP yang direbahkan, dan bingkainya diputar 90° selama HP dipegang tegak (`src/page.ts`). Di dalam bingkai, ukuran layar, sentuhan, dan CSS semuanya melihat layar lebar biasa, jadi bagian lain dari game tidak perlu tahu.
+- HP dikenali dari perangkatnya, bukan dari lebar halaman (`core/phone.ts`). Mode "Situs desktop" memberi HP halaman selebar 980 px yang dikecilkan, dan bingkainya mengembalikan ukuran itu ke ukuran HP.
+- `touch-action` dihitung browser menurut layar, bukan menurut bingkai yang diputar. Karena itu daftar yang bisa digulung memakai `pan-x` selama HP tegak (kelas `up`).
+- Layar penuh dan arah layar milik halaman luar (`host`). Dengan `?dev`, game berjalan tanpa bingkai supaya mudah diuji; tambahkan `&frame` untuk memakainya.
 - Layar setinggi 480 px atau kurang (`pocket()`) memakai huruf lebih kecil dan jarak lebih rapat supaya lembahnya tetap terlihat.
 - Pengaturan dan jurnal menjadi buku dua halaman yang dibalik dengan usapan, tanpa gulir (`ui/leaves.ts`, diperiksa `tools/pocket.mjs`).
 - Papan mesin waktu selalu satu baris. Selama papan terbuka, teks pikiran pindah ke atas layar supaya tidak menutupi tuas dan tokohnya (`tools/panel.mjs`).

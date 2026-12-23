@@ -38,9 +38,5 @@
 .calm .caption, .calm .title, .calm .title .paper { transition-duration: .3s !important; }
 
 @media (max-height: 480px) { .setts { padding: .55rem 0 .5rem; } .setts header { padding: 0 1rem .2rem 1.4rem; } .setts header h2 { font-size: 1.35rem; } .setts footer { padding: .35rem 1.4rem 0; } .setts footer .btn { min-height: 40px; padding: .3em 1em; } .scols { padding: 0 1.4rem .4rem; } }
-
-/* a phone held upright */
-.turnit { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .55rem; padding: 2rem calc(26px + var(--sr)) 2rem calc(26px + var(--sl)); text-align: center; color: var(--paper); background: radial-gradient(120% 80% at 50% 38%, #1c5684, #123f63 52%, #0a2a45); }
-.turnit::before { content: ""; position: absolute; inset: 14px; border: 1px solid rgba(201, 216, 223, .5); outline: 3px double rgba(201, 216, 223, .3); outline-offset: 4px; pointer-events: none; }
-.turnit h2 { margin: .8rem 0 0; font-weight: 800; font-size: 1.75rem; line-height: 1.12; text-wrap: balance; } .turnit p { margin: 0; font: italic 400 1.25rem/1.35 var(--hand); color: var(--pale); max-width: 22rem; } .turnit .alt { font-size: 1.12rem; color: var(--brass-light); } .turnit .btn { margin-top: 1.1rem; } .turnit small { margin-top: .7rem; max-width: 19rem; font-size: .95rem; line-height: 1.4; color: var(--pale); }
-.tp { width: min(46vw, 190px); height: auto; color: var(--paper); } .tp .ph { transform-box: view-box; transform-origin: 80px 80px; transform: rotate(90deg); animation: turnit 2.8s cubic-bezier(.6, 0, .2, 1) infinite; } @keyframes turnit { 0%, 18% { transform: rotate(0); } 52%, 86% { transform: rotate(90deg); } 100% { transform: rotate(0); } }
+/* The browser goes by the glass and not by the page: in a frame that is turned on its side, up and down is across. */
+@media (min-height: 481px) { .up .pgc, .up .book, .up .scols, .up .slide input { touch-action: pan-x; } }

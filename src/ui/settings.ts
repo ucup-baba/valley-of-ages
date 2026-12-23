@@ -1,16 +1,16 @@
 import { emit, G, on } from '../core/g';
 import { inp } from '../core/input';
 import { L, tx, type Tx } from '../core/i18n';
+import { host } from '../core/phone';
 import { setSetting, settings, type Settings } from '../core/settings';
 import { h, pocket, relabel, svg, ui, type Txt } from './dom';
 import { glyph, ICON, mouse } from './icons';
 import { deal, Leaves } from './leaves';
 import { enter, leave, layerAt } from './nav';
+import { canFull, isFull, onFull, toggleFull } from './turn';
 
-export const canFull = () => !!document.fullscreenEnabled;
-export function toggleFull() { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); }
 /** Settings that live in the page rather than in the game. */
-export function applyPage() { const d = document.documentElement; d.style.setProperty('--ts', String(settings.textSize / 100)); d.lang = settings.lang; document.body.classList.toggle('calm', settings.reduceMotion); }
+export function applyPage() { const d = document.documentElement; d.style.setProperty('--ts', String(settings.textSize / 100)); d.lang = host.document.documentElement.lang = settings.lang; document.body.classList.toggle('calm', settings.reduceMotion); }
 type Num = 'music' | 'voice' | 'sfx' | 'textSize' | 'turn'; type Bool = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 const row = (label: Tx, ctl: HTMLElement, note?: Tx) => h('div', { class: 'srow' }, h('span', { class: 'sl' }, label, note ? h('small', {}, note) : null), ctl);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -36,7 +36,7 @@ let open: HTMLElement | null = null; export const settingsOpen = () => !!open;
 interface Opts { title?: () => void; done?: () => void }
 /** Everything that can be adjusted, by subject. */
 function subjects(off: (() => void)[]) {
-  const full = canFull() ? (() => { const b = h('button', { class: 'sw', attr: { role: 'switch', 'aria-checked': String(!!document.fullscreenElement), 'aria-label': tx('Full screen', 'Layar penuh') }, click: () => { toggleFull(); emit('ui', 'ok'); } }, h('i', {}), h('span', {}, () => L(document.fullscreenElement ? tx('On', 'Ya') : tx('Off', 'Tidak')))), f = () => { b.setAttribute('aria-checked', String(!!document.fullscreenElement)); relabel(b); }; document.addEventListener('fullscreenchange', f); off.push(() => document.removeEventListener('fullscreenchange', f)); return row(tx('Full screen', 'Layar penuh'), b); })() : null, S = (t: Tx, ...k: (HTMLElement | null)[]) => [h('h3', {}, t), ...k.filter(Boolean)] as HTMLElement[], touch = inp.device === 'touch';
+  const full = canFull() ? (() => { const b = h('button', { class: 'sw', attr: { role: 'switch', 'aria-checked': String(isFull()), 'aria-label': tx('Full screen', 'Layar penuh') }, click: () => { toggleFull(); emit('ui', 'ok'); } }, h('i', {}), h('span', {}, () => L(isFull() ? tx('On', 'Ya') : tx('Off', 'Tidak')))), f = () => { b.setAttribute('aria-checked', String(isFull())); relabel(b); }; off.push(onFull(f)); return row(tx('Full screen', 'Layar penuh'), b); })() : null, S = (t: Tx, ...k: (HTMLElement | null)[]) => [h('h3', {}, t), ...k.filter(Boolean)] as HTMLElement[], touch = inp.device === 'touch';
   return {
     lang: S(tx('Language', 'Bahasa'), pick('lang', tx('Language', 'Bahasa'), [['en', tx('English', 'English')], ['id', tx('Indonesia', 'Indonesia')]]), flip('both', tx('Show both at once', 'Tampilkan keduanya'), tx('The other language in small type, under what is said', 'Bahasa satunya, dengan huruf kecil, di bawah percakapan'))),
     sound: S(tx('Sound', 'Suara'), slide('music', tx('Music', 'Musik'), 0, 1, 0.05, pct), slide('voice', tx('Voices', 'Suara tokoh'), 0, 1, 0.05, pct), slide('sfx', tx('Everything else', 'Suara lainnya'), 0, 1, 0.05, pct), flip('narrator', tx('Merryn thinks aloud', 'Merryn berpikir keras'), tx('Off: thoughts are written, not spoken', 'Jika tidak: pikirannya cuma tertulis, tak bersuara')), flip('clearVoice', tx('Clearer voices', 'Suara lebih jelas'), tx('Everything else steps back while somebody speaks', 'Suara lain mengecil saat ada yang bicara'))),

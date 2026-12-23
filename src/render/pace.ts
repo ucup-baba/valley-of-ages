@@ -1,17 +1,15 @@
 import { G, on } from '../core/g';
+import { onPhone } from '../core/phone';
 import { settings } from '../core/settings';
 import { setCoverage } from './materials';
 import { QUALITY } from './renderer';
 
-const coarse = () => matchMedia('(pointer: coarse)').matches, small = () => Math.min(screen.width, screen.height) < 560;
-/** A phone, near enough: smaller leaf pictures and a lighter valley to begin with. */
-export const phone = () => coarse() && small();
 /** Keeps the picture moving. Chooses a level, then the number of pixels, from how long frames really take. */
 export class Pace {
   level: 'high' | 'low'; dpr = 1; private sum = 0; private n = 0; private bad = 0; private good = 0; private falls = 0; private rest = 2; private was: { a: number; level: 'high' | 'low'; dpr: number } | null = null; private capped = false;
   constructor() { this.reset(); on('setting', (k: string) => { if (k === 'quality') { this.reset(); this.apply(); } }); on('arrive', () => (this.rest = 2)); document.addEventListener('visibilitychange', () => (this.rest = 2)); }
   get max() { return Math.min(devicePixelRatio || 1, this.level === 'high' ? 1.5 : 1.25); }
-  private reset() { const q = settings.quality, weak = phone() || ((navigator as any).deviceMemory ?? 8) <= 3; this.level = q === 'auto' ? (weak ? 'low' : 'high') : q; this.dpr = this.max; this.falls = 0; this.rest = 2; this.was = null; this.capped = false; }
+  private reset() { const q = settings.quality, weak = onPhone() || ((navigator as any).deviceMemory ?? 8) <= 3; this.level = q === 'auto' ? (weak ? 'low' : 'high') : q; this.dpr = this.max; this.falls = 0; this.rest = 2; this.was = null; this.capped = false; }
   apply() { G.r.q = { ...QUALITY[this.level] }; setCoverage(G.r.q.msaa > 0); G.r.staticDirty = true; G.r.resize(innerWidth, innerHeight, this.dpr); }
   update(ms: number) {
     if (this.rest > 0) { this.rest -= ms / 1000; this.sum = this.n = 0; return; } if (settings.quality !== 'auto' || document.hidden || G.travel?.moving) return; if (ms > 120) return; this.sum += ms; if (++this.n < 70) return; const a = this.sum / this.n; this.sum = this.n = 0; G.paceMs = a;

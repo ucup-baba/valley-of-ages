@@ -48,7 +48,8 @@ Tiap zaman juga punya penghuni yang suka cari gara-gara, lengkap dengan pemimpin
 
 ## Main di HP
 
-- Dimainkan dengan **layar mendatar**. Di Android, game masuk ke layar penuh dan mengunci posisinya sendiri.
+- Selalu tampil **mendatar**, juga saat HP dipegang tegak, rotasinya dikunci, atau mode "Situs desktop" di browser menyala. Tinggal miringkan HP-nya.
+- Di Android, game masuk ke layar penuh sendiri pada ketukan pertama.
 - Di iPhone, layar penuh hanya bisa lewat **Bagikan → Tambah ke Layar Utama**, lalu buka dari ikonnya.
 - Pengaturan dan jurnal berbentuk buku. Geser kiri atau kanan untuk membalik halaman.
 - Kalau terasa berat, buka Pengaturan → Gambar → Kualitas → Rendah. Pilihan Otomatis menyesuaikan sendiri.
@@ -113,6 +114,7 @@ Penguji di `tools/` berjalan selama `npm run dev` menyala. Yang paling sering di
 | `node tools/blows.mjs` | setiap serangan lawan bisa ditangkis atau dihindari |
 | `node tools/still.mjs stop` | gerak diam langsung berhenti saat tombol ditekan |
 | `node tools/panel.mjs coba` | papan mesin waktu di sembilan ukuran layar |
+| `node tools/turn.mjs` | HP dipegang tegak, mendatar, dan dalam mode "Situs desktop" |
 | `node tools/pocket.mjs` | buku pengaturan dan jurnal di HP |
 | `node tools/cover.mjs` | membuat ulang gambar sampul, ikon, dan gambar di halaman ini |
 

@@ -8,8 +8,8 @@ import { credits } from './credits';
 import { h, svg, ui } from './dom';
 import { crystalSvg, ICON } from './icons';
 import { enter, leave } from './nav';
-import { openSettings, toggleFull } from './settings';
-import { lieDown } from './turn';
+import { openSettings } from './settings';
+import { canFull, lieDown, toggleFull } from './turn';
 
 const N = (v: number) => +v.toFixed(1), P = (l: [number, number][], z = '') => 'M' + l.map(([x, y]) => `${N(x)} ${N(y)}`).join('L') + z;
 /** The machine as M. Tregarron drew it. Every stroke knows when it is drawn: `a` is where in the loading it begins, `w` how long it takes. */
@@ -62,7 +62,7 @@ export class Title {
   again() { this.on = true; this.blue = 1; this.t = 0; this.fill(); this.el.classList.remove('go'); ui().append(this.el); this.menu.inert = false; enter(this.menu, () => { /* as above */ }, { focus: this.menu.querySelector<HTMLElement>('.btn') }); }
   private fill() {
     const has = save.started, B = (t: Tx, f: () => void, c = 'line') => h('button', { class: c, click: () => { emit('ui', 'ok'); f(); } }, t); this.menu.replaceChildren(); this.menu.append(has ? B(tx('Continue', 'Lanjutkan'), () => this.go(this.o.resume), 'btn big') : B(tx('Begin', 'Mulai'), () => this.go(this.o.begin), 'btn big'));
-    if (has) this.menu.append(h('div', { class: 'where' }, h('span', { html: crystalSvg(save.shards, 26) }), h('span', {}, () => `${L(ERAS[save.era].label)} · ${save.shards.length}/5`)), B(tx('Start again', 'Mulai dari awal'), () => this.confirm())); this.menu.append(B(tx('Settings', 'Pengaturan'), () => openSettings()), B(tx('Credits', 'Kredit'), () => credits())); if (document.fullscreenEnabled) this.menu.append(B(tx('Full screen', 'Layar penuh'), () => toggleFull())); void numberFmt; void ICON;
+    if (has) this.menu.append(h('div', { class: 'where' }, h('span', { html: crystalSvg(save.shards, 26) }), h('span', {}, () => `${L(ERAS[save.era].label)} · ${save.shards.length}/5`)), B(tx('Start again', 'Mulai dari awal'), () => this.confirm())); this.menu.append(B(tx('Settings', 'Pengaturan'), () => openSettings()), B(tx('Credits', 'Kredit'), () => credits())); if (canFull()) this.menu.append(B(tx('Full screen', 'Layar penuh'), () => toggleFull())); void numberFmt; void ICON;
   }
   private confirm() { const shut = () => { leave(this.conf); this.conf.remove(); this.conf = null; }; this.conf = h('section', { class: 'over on', attr: { role: 'alertdialog', 'aria-modal': 'true', 'aria-label': tx('Start again', 'Mulai dari awal') } }, h('div', { class: 'sheet ask' }, h('p', {}, tx('This tears up the journal, and puts everything back where it was. Quite sure?', 'Ini akan merobek jurnalmu dan mengembalikan semuanya seperti semula. Yakin?')), h('div', { class: 'row' }, h('button', { class: 'btn quiet', click: () => { emit('ui', 'back'); shut(); } }, tx('No, keep it', 'Tidak, simpan saja')), h('button', { class: 'btn', click: () => { emit('ui', 'ok'); shut(); this.go(this.o.again); } }, tx('Yes, start again', 'Ya, mulai lagi'))))); ui().append(this.conf); enter(this.conf, shut); }
   private go(f: () => void) { if (!this.on) return; this.on = false; lieDown(); this.menu.inert = true; leave(this.menu); this.el.classList.add('go'); emit('begin'); setTimeout(() => this.el.remove(), 1300); f(); }

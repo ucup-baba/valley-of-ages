@@ -33,6 +33,8 @@ export async function build() {
     entryPoints: [join(root, 'src/main.ts')], bundle: true, write: false, format: 'esm', target: 'es2022',
     minify: !dev, legalComments: 'none', define: { 'import.meta.env.DEV': String(dev) }, logLevel: 'silent',
   });
+  // what starts it, in a frame of its own on a phone
+  const page = await esbuild.build({ entryPoints: [join(root, 'src/page.ts')], bundle: true, write: false, format: 'iife', target: 'es2022', minify: !dev, legalComments: 'none', logLevel: 'silent' });
   const css = await esbuild.build({ entryPoints: [join(root, 'src/ui/style.css')], bundle: true, write: false, minify: !dev, logLevel: 'silent' });
   // The page carries the list of recordings beside it, so it never asks for a file that is not there.
   const list = (d, sub = '') => (existsSync(join(root, 'public', d, sub)) ? readdirSync(join(root, 'public', d, sub), { withFileTypes: true }) : []).flatMap((e) => (e.isDirectory() ? list(d, join(sub, e.name)) : /\.(mp3|ogg|m4a|wav)$/i.test(e.name) ? [join(sub, e.name).replaceAll('\\', '/')] : [])).sort();
@@ -43,7 +45,8 @@ export async function build() {
     .replace('{/*FILES*/}', () => JSON.stringify(files))
     .replace('/*FONTS*/', () => fonts)
     .replace('/*CSS*/', () => css.outputFiles[0].text)
-    .replace('/*JS*/', () => js.outputFiles[0].text.replaceAll('</script', '<\\/script'));
+    .replace('/*JS*/', () => js.outputFiles[0].text.replaceAll('</script', '<\\/script'))
+    .replace('/*PAGE*/', () => page.outputFiles[0].text.replaceAll('</script', '<\\/script'));
   mkdirSync(dist, { recursive: true });
   writeFileSync(join(dist, 'index.html'), html);
   for (const e of readdirSync(join(root, 'public'), { withFileTypes: true })) if (e.isFile()) cpSync(join(root, 'public', e.name), join(dist, e.name));
