@@ -2,6 +2,7 @@
 // SITE_URL=https://…/ (optional) tells the page its own address, which chat programs want before they show a picture with the link.
 import * as esbuild from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 
@@ -23,7 +24,7 @@ const fonts = [
 ].join('\n');
 
 /** Put on a phone's home screen, the game opens without the browser round it, lying down. */
-const app = { name: 'Valley of Ages', short_name: 'Valley of Ages', description: 'Satu lembah, enam zaman, dan sepoci teh yang mulai dingin.', start_url: './', scope: './', display: 'fullscreen', orientation: 'landscape', background_color: '#0a2a45', theme_color: '#0a2a45', categories: ['games'], icons: [192, 512].flatMap((n) => ['any', 'maskable'].map((purpose) => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose }))) };
+const app = { name: 'Valley of Ages', short_name: 'Valley of Ages', description: 'Satu lembah, enam zaman, dan sepoci teh yang mulai dingin.', start_url: './', scope: './', display: 'fullscreen', orientation: 'landscape', background_color: '#0a2a45', theme_color: '#0a2a45', categories: ['games'], icons: [192, 512].flatMap((n) => ['any', 'maskable'].map((purpose) => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose }))), screenshots: [{ src: 'cover.jpg', sizes: '1200x630', type: 'image/jpeg', form_factor: 'wide' }] };
 /** Whose work is inside the page. */
 const licences = () => [['three.js', 'three'], ['Besley', '@fontsource/besley'], ['Old Standard TT', '@fontsource/old-standard-tt']].map(([n, p]) => `${n}\n${'='.repeat(n.length)}\n\n${readFileSync(join(root, 'node_modules', p, 'LICENSE'), 'utf8').trim()}\n`).join('\n\n');
 
@@ -51,6 +52,9 @@ export async function build() {
   writeFileSync(join(dist, 'index.html'), html);
   for (const e of readdirSync(join(root, 'public'), { withFileTypes: true })) if (e.isFile()) cpSync(join(root, 'public', e.name), join(dist, e.name));
   writeFileSync(join(dist, 'manifest.webmanifest'), JSON.stringify(app, null, 1)); writeFileSync(join(dist, 'licenses.txt'), licences());
+  // what keeps a copy of all this in the device, for when there is no internet; it is a different one whenever anything in the page is
+  const beside = ['manifest.webmanifest', 'licenses.txt', 'cover.jpg', 'icon-180.png', 'icon-192.png', 'icon-512.png'], more = Object.entries(files).flatMap(([d, l]) => l.map((f) => `${d}/${f.split('/').map(encodeURIComponent).join('/')}`)), version = createHash('sha256').update(html).update(JSON.stringify([app, beside, more])).digest('hex').slice(0, 12);
+  const sw = await esbuild.build({ entryPoints: [join(root, 'src/sw.ts')], bundle: true, write: false, format: 'iife', target: 'es2022', minify: !dev, legalComments: 'none', define: { VERSION: JSON.stringify(version), FILES: JSON.stringify(beside), MORE: JSON.stringify(more) }, logLevel: 'silent' }); writeFileSync(join(dist, 'sw.js'), sw.outputFiles[0].text);
   for (const d of ['music', 'sounds', 'voice']) {
     const src = join(root, 'public', d), out = join(dist, d);
     mkdirSync(out, { recursive: true });
@@ -68,7 +72,7 @@ let running = null, stamp = 0;
 /** Several pages may ask at once; they share one build. */
 const fresh = () => { const now = newest(join(root, 'src')) + newest(join(root, 'public')); if (running) return running; if (now === stamp) return Promise.resolve(); return (running = build().then(() => { stamp = now; }).finally(() => { running = null; })); };
 
-const mime = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 function serve() {
   createServer(async (req, res) => {
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);

@@ -5,6 +5,8 @@
 import { host, onPhone } from './core/phone';
 
 const ask = new URLSearchParams(location.search);
+/** What the page knows and the game inside it would like to know. */
+const page: { dress?: (d: Document | null) => void; /** There is a copy in the device. */ stored?: boolean; /** The browser would put the game on the home screen, if asked. */ install?: any } = host === window ? ((window as any).VOA_PAGE = {}) : {}, tell = () => dispatchEvent(new Event('voa-page'));
 /** The program is kept as text, so that only the window that plays it has to read it. */
 function start() { const text = document.getElementById('game'), s = document.createElement('script'); s.type = 'module'; s.textContent = text.textContent; text.replaceWith(s); }
 
@@ -24,7 +26,7 @@ function lying() {
   };
   // some phones only know their new size a moment after they have said that it changed
   const soon = () => { lay(); for (const ms of [120, 400, 900]) setTimeout(lay, ms); };
-  (window as any).VOA_PAGE = { dress }; f.addEventListener('load', () => { f.contentWindow.focus(); soon(); }); document.body.replaceChildren(edge, f); lay();
+  Object.assign(page, { dress }); f.addEventListener('load', () => { f.contentWindow.focus(); soon(); }); document.body.replaceChildren(edge, f); lay();
   for (const e of ['resize', 'orientationchange']) addEventListener(e, soon); new ResizeObserver(lay).observe(edge, { box: 'border-box' });
 }
 
@@ -32,5 +34,8 @@ if (host !== window) { (host as any).VOA_PAGE.dress(document); start(); }
 else {
   // put on the home screen, it opens without the browser round it
   if (/^https?:$/.test(location.protocol)) for (const [rel, href] of [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'icon-180.png']]) document.head.append(Object.assign(document.createElement('link'), { rel, href }));
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); page.install = e; tell(); }); addEventListener('appinstalled', () => { page.install = null; tell(); });
   if (onPhone() && (!ask.has('dev') || ask.has('frame'))) lying(); else start();
+  // a copy for places without internet; not before the page itself is up, and never while somebody is working on it
+  if ('serviceWorker' in navigator && 'caches' in window && !ask.has('dev') && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) { const keep = () => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(async () => { for (let i = 0; i < 60 && !(await caches.match('./')); i++) await new Promise((r) => setTimeout(r, 1000)); if (await caches.match('./')) { page.stored = true; tell(); } }).catch(() => { /* a private window: then it needs the internet every time */ }); if (document.readyState === 'complete') setTimeout(keep, 1500); else addEventListener('load', () => setTimeout(keep, 1500)); }
 }

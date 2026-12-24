@@ -7,7 +7,7 @@ import { open } from './shot.mjs';
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms)), OUT = process.env.OUT ?? 'shots/';
 /** A camera that sees whatever `look(png)` holds up to it, a little askew and not quite steady. */
-const CAMERA = () => { const c = document.createElement('canvas'); c.width = 1280; c.height = 960; const x = c.getContext('2d'); let img = null, t = 0; setInterval(() => { t++; x.fillStyle = '#3a3f45'; x.fillRect(0, 0, 1280, 960); if (img) { x.save(); x.translate(640 + Math.sin(t * 0.21) * 14, 480 + Math.cos(t * 0.17) * 11); x.rotate(0.07 + 0.02 * Math.sin(t * 0.13)); const k = Math.min(1180 / img.width, 900 / img.height); x.scale(k, k); x.drawImage(img, -img.width / 2, -img.height / 2); x.restore(); } }, 60);
+export const CAMERA = () => { const c = document.createElement('canvas'); c.width = 1280; c.height = 960; const x = c.getContext('2d'); let img = null, t = 0; setInterval(() => { t++; x.fillStyle = '#3a3f45'; x.fillRect(0, 0, 1280, 960); if (img) { x.save(); x.translate(640 + Math.sin(t * 0.21) * 14, 480 + Math.cos(t * 0.17) * 11); x.rotate(0.07 + 0.02 * Math.sin(t * 0.13)); const k = Math.min(1180 / img.width, 900 / img.height); x.scale(k, k); x.drawImage(img, -img.width / 2, -img.height / 2); x.restore(); } }, 60);
   window.look = (src) => new Promise((r) => { if (!src) { img = null; r(); return; } const i = new Image(); i.onload = () => { img = i; r(); }; i.src = src; }); navigator.mediaDevices.getUserMedia = async () => { window.asked = (window.asked ?? 0) + 1; await new Promise((r) => setTimeout(r, 400)); if (window.nocam) throw Object.assign(new Error('no'), { name: 'NotAllowedError' }); return c.captureStream(20); }; };
 export const PHONE = { w: 844, h: 390, mobile: true, dpr: 2 };
 
