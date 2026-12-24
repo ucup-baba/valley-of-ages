@@ -118,6 +118,8 @@ export class Aboard {
     const P = G.player, v = this.go.vel; if (P.pos.y - Math.max(G.terrain.h(P.pos.x, P.pos.z), G.iceY == null ? U.uWater.value : -99) < 3.6 + (this.giant ? 2 : 0)) { this.off(); return; }
     this.leave(); P.stand(P.pos.x, P.pos.z, P.pos.y + 0.5); P.vel.set(v.x * 0.72, 4.6, v.z * 0.72); P.spd = Math.hypot(P.vel.x, P.vel.z); P.airborne = true; P.fallTop = P.pos.y; P.set('air'); P.openUmbrella(); P.vel.y = 4.2; emit('jump');
   }
+  /** Whoever sat in front is not there any more. From high up it is the umbrella again; `home`: this one is on the way out as well. */
+  left(home: boolean) { if (!this.behind) return; const P = G.player, y = groundAt(P.pos.x, P.pos.z, P.pos.y).y; if (!home && P.pos.y - y > 6) this.leap(); else { this.leave(); P.stand(P.pos.x, P.pos.z, y); } }
   private leave() { this.see(false); this.behind = false; this.mySeat = null; if (!this.key) this.kind = 0; }
   /** Down: beside the friend, if the friend got off somewhere particular, or else beside the animal. */
   private off(o: Friend | null = null) {

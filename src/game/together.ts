@@ -4,7 +4,7 @@ import { lodge, save, setFlag, touch, visiting, type Save } from '../core/state'
 import { party } from '../net/party';
 import { PARTY } from '../text/party';
 import { U } from '../render/uniforms';
-import { groundAt, pushOut, type Col } from '../world/colliders';
+import { pushOut, type Col } from '../world/colliders';
 import { FINDS } from '../text/lines';
 import { Echo } from './echo';
 import { Friend, IS } from './friend';
@@ -27,7 +27,7 @@ const MOVERS = 24, WORKS = 6, HERD = 2 + MOVERS * 3 + WORKS, herd = page(5, HERD
 
 /** Two people in one valley. The host's is the one that counts; the visitor's is a copy that is kept in step with it. */
 export class Together {
-  friend: Friend | null = null; /** What the friend is up on, and whether there is room behind. */ steed = new Aboard(); private rod = new OtherRod(); /** What happens now is the friend's doing, and need not be told to the friend. */ mute = false; /** Both of them are in the same valley. */ live = false; private open = false; private asked = false; private sent = false; private world: ((d: { save: Save; works: number[] }) => void) | null = null; private acc = 0; private slow = 0; private walk = 0; private n: Record<string, number> = {}; private notes = new Map<string, string>(); private beasts = new Tape(HERD, { turns: Array.from({ length: MOVERS }, (_, i) => 4 + i * 3), hard: HERD });
+  friend: Friend | null = null; /** What the friend is up on, and whether there is room behind. */ steed = new Aboard(); private rod = new OtherRod(); /** What happens now is the friend's doing, and need not be told to the friend. */ mute = false; /** Both of them are in the same valley. */ live = false; private open = false; private asked = false; private sent = false; private world: ((d: { save: Save; works: number[] } | null) => void) | null = null; private acc = 0; private slow = 0; private walk = 0; private n: Record<string, number> = {}; private notes = new Map<string, string>(); private beasts = new Tape(HERD, { turns: Array.from({ length: MOVERS }, (_, i) => 4 + i * 3), hard: HERD });
   constructor(private o: Opts) {
     on('party', (s: string, was: boolean, mine = false) => { if (s === 'open' && !was) this.open = this.asked = this.sent = false; if (s === 'lost') this.over(mine); }); const hear = party.hear.bind(party), host = (f: (d: any) => void) => (d: any) => { if (party.host) f(d); }, guest = (f: (d: any) => void) => (d: any) => { if (party.guest && visiting()) f(d); };
     new Echo(() => (this.live ? this.friend : null));
@@ -63,20 +63,20 @@ export class Together {
   private begin() { this.friend ??= new Friend(); this.friend.swap(party.guest); this.friend.hide(); this.live = true; this.acc = this.slow = this.walk = 0; this.beasts.clear(); this.steed.clear(); this.rod.clear(); G.r.water.company(true); }
   /** The visitor steps through the door. */
   async enter() {
-    const d = await new Promise<{ save: Save; works: number[] }>((r) => { this.world = r; party.say('knock'); }); const own = LESSONS.map((k) => save.f[k]); lodge(d.save); LESSONS.forEach((k, i) => { save.f[k] = own[i]; }); this.o.restore(); this.works(d.works); this.o.view(); const [x, z] = this.beside(save); G.player.place(x, z, Math.atan2(save.x - x, save.z - z)); G.cam.yaw = G.player.yaw + Math.PI; G.cam.snap();
+    const d = await new Promise<{ save: Save; works: number[] } | null>((r) => { this.world = r; party.say('knock'); }); if (!d) { /* gone, between the door and the mat */ this.o.home(false); return; } const own = LESSONS.map((k) => save.f[k]); lodge(d.save); LESSONS.forEach((k, i) => { save.f[k] = own[i]; }); this.o.restore(); this.works(d.works); this.o.view(); const [x, z] = this.beside(save); G.player.place(x, z, Math.atan2(save.x - x, save.z - z)); G.cam.yaw = G.player.yaw + Math.PI; G.cam.snap();
     this.begin(); party.inside = true; G.mode = 'play'; emit('resume'); party.say('in'); G.hud.remind(14);
   }
   /** A level, dry, empty place a step or two away from somebody. */
   beside(p: Place): [number, number] {
     const T = G.terrain, N = G.player.pos.clone(); for (const r of [1.5, 2.1, 2.9]) for (let i = 0; i < 10; i++) { const a = i * 2.4 + 0.6, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, y = T.h(x, z), q = { x, z }; if (Math.hypot(x, z) < 2.2 || Math.hypot(x, z) > 108 || (G.iceY == null && y < U.uWater.value + 0.1) || Math.abs(y - T.h(p.x, p.z)) > 0.9 || T.normal(x, z, N).y < 0.86) continue; pushOut(q, 0.42, y + 0.1, y + 1.7, 0.4); if (Math.hypot(q.x - x, q.z - z) < 0.02) return [x, z]; } return [p.x, p.z];
   }
-  private over(mine: boolean) { const was = this.live; this.live = this.sent = this.asked = false; this.world = null; if (this.steed.behind) { const p = G.player; p.stand(p.pos.x, p.pos.z, groundAt(p.pos.x, p.pos.z, p.pos.y).y); } this.steed.clear(); this.rod.clear(); if (this.friend) { this.friend.perch = null; this.friend.dread = 0; this.friend.swap(false); this.friend.hide(); } if (was) { G.r.water.company(false); G.cast.loose(); G.travel.alone(); for (const n of Object.values(G.cast.people) as Npc[]) n.taken = false; } if (party.guest && party.inside) this.o.home(mine); else if (was) G.hud.say(PARTY.gone); }
+  private over(mine: boolean) { const was = this.live, w = this.world; this.live = this.sent = this.asked = false; this.world = null; w?.(null); this.steed.left(party.guest && party.inside); this.steed.clear(); this.rod.clear(); if (this.friend) { this.friend.perch = null; this.friend.dread = 0; this.friend.swap(false); this.friend.hide(); } if (was) { G.r.water.company(false); G.cast.loose(); G.travel.alone(); for (const n of Object.values(G.cast.people) as Npc[]) n.taken = false; } if (party.guest && party.inside) this.o.home(mine); else if (was) G.hud.say(PARTY.gone); }
 
   // ------------------------------------------------------------------------------------ every frame
   /** Before anything moves: what has been said since the last time. */
   update(dt: number) {
     if (!party.on) return; if (party.host) {
-      const now = G.mode === 'play' || G.mode === 'machine' || (this.open && G.mode !== 'title'); /* there has to be a valley behind the door */ if (now !== this.open) party.say('door', { open: (this.open = now) });
+      const now = (G.mode === 'play' || G.mode === 'machine' || (this.open && G.mode !== 'title')) && !G.travel.moving; /* there has to be a valley behind the door, and it has to stand still */ if (now !== this.open) party.say('door', { open: (this.open = now) });
       if (this.asked && now && !G.travel.moving) { this.asked = false; this.friend ??= new Friend(); this.friend.swap(false); for (const k of LISTS) this.n[k] = save[k].length; this.notes.clear(); for (const k in save.f) this.notes.set(k, JSON.stringify(save.f[k])); party.say('world', { save, works: this.works() }); this.sent = true; }
       if (this.sent && (this.slow -= dt) < 0) { this.slow = 0.6; this.tidings(); }
     }

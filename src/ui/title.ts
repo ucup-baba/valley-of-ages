@@ -46,7 +46,7 @@ function plans(): string {
 const page = (): { stored?: boolean; install?: any } => (host as any).VOA_PAGE ?? {}, apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), installable = () => !!page().install || (apple && !(host.navigator as any).standalone && host.location.protocol === 'https:');
 /** Blueprint first, then the valley behind it, still blue. */
 export class Title {
-  el: HTMLElement; private pap: HTMLElement; private strokes: { e: any; a: number; w: number; t: boolean; d: boolean }[] = []; private p = 0; private want = 0; private bar: HTMLElement; private pc: HTMLElement; private menu: HTMLElement; private last = 0; ready = false; private onReady: () => void = null; private t = 0; blue = 1; on = true; private conf: HTMLElement | null = null; private kept = h('div', { class: 'kept', attr: { role: 'status' } }); private could = false;
+  el: HTMLElement; private pap: HTMLElement; private strokes: { e: any; a: number; w: number; t: boolean; d: boolean }[] = []; private p = 0; private want = 0; private bar: HTMLElement; private pc: HTMLElement; private menu: HTMLElement; private last = 0; ready = false; private onReady: () => void = null; private t = 0; blue = 1; on = true; private conf: HTMLElement | null = null; private kept = h('div', { class: 'kept', attr: { role: 'status' } }); private could = false; private off = 0;
   constructor(private o: { begin: () => void; resume: () => void; again: () => void; /** Not alone, this time; and if it is clear already with whom, straight there. */ pair: (to?: Valley) => void; /** Something is still being made: does the rest, and says how far it is. */ wait: () => ((show: (p: number) => void) => Promise<void>) | null }) {
     this.pap = h('div', { class: 'paper' }); this.pap.append(svg(plans())); this.gather(); this.pc = h('span', {}, '0%'); this.bar = h('div', { class: 'drawing', attr: { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': tx('Drawing up the plans', 'Menggambar rancangan') } }, h('i', {}, tx('Drawing up the plans', 'Menggambar rancangan')), h('div', { class: 'dimline' }, h('b', {})), this.pc);
     this.menu = h('nav', { class: 'menu', attr: { 'aria-label': tx('Main menu', 'Menu utama') } }); this.menu.inert = true;
@@ -64,7 +64,7 @@ export class Title {
   fail(t: Tx) { this.bar.replaceChildren(h('i', {}, t)); this.on = false; }
   show() { this.fill(); this.extras(); this.el.classList.add('live'); setTimeout(() => { this.pap.hidden = true; }, 2300); this.menu.inert = false; enter(this.menu, () => { /* nowhere further back than this */ }, { focus: this.menu.querySelector<HTMLElement>('.btn') }); }
   /** Coming back from the menu inside the game. */
-  again() { this.on = true; this.blue = 1; this.t = 0; this.fill(); this.el.classList.remove('go'); ui().append(this.el); this.menu.inert = false; enter(this.menu, () => { /* as above */ }, { focus: this.menu.querySelector<HTMLElement>('.btn') }); }
+  again() { clearTimeout(this.off); this.on = true; this.blue = 1; this.t = 0; this.fill(); this.el.classList.remove('go'); ui().append(this.el); this.menu.inert = false; enter(this.menu, () => { /* as above */ }, { focus: this.menu.querySelector<HTMLElement>('.btn') }); }
   /** Somebody in the house has their valley open: that can be had with one press. */
   private house() { const v = meet.list[0], row = this.menu.querySelector('.duo.us'); if (!row) return; const b = row.querySelector<HTMLElement>('.nearby'); if (!v) { b?.remove(); return; } if (b?.dataset.id === v.id) return; const was = b === document.activeElement; b?.remove(); const n = h('button', { class: 'nearby', attr: { 'data-id': v.id }, click: () => { emit('ui', 'ok'); this.o.pair(v); } }, () => fill(L(PARTY.goTo), { name: L(called(v.n)) })); row.append(n); if (was) n.focus(); }
   private fill() {
@@ -81,7 +81,7 @@ export class Title {
   async go(f: () => void) {
     if (!this.on) return; this.on = false; meet.look('title', false); lieDown(); this.menu.inert = true; leave(this.menu); emit('begin');
     const w = this.o.wait(); if (w) { const line = this.bar.querySelector('.dimline b') as HTMLElement, show = (p: number) => { line.style.transform = `scaleX(${p.toFixed(3)})`; this.pc.textContent = Math.round(p * 100) + '%'; }; show(0); this.bar.querySelector('i')!.replaceWith(h('i', {}, tx('Just a moment', 'Sebentar lagi'))); this.el.classList.add('wait'); await w(show); this.el.classList.remove('wait'); }
-    this.el.classList.add('go'); setTimeout(() => this.el.remove(), 1300); f();
+    this.el.classList.add('go'); this.off = window.setTimeout(() => this.el.remove(), 1300); f();
   }
   /** The camera strolls while nobody has decided anything. */
   camera(dt: number) { this.t += dt; const a = Math.sin(this.t * 0.045) * 0.5, y = G.terrain.h(0, 0), tall = innerWidth / innerHeight < 0.8, c = G.cam.shot; if (!c) return; const sh = ERAS[G.era] ? 0 : 0; c.pos.set(Math.sin(0.5 + a) * 21, y + 6.4 + Math.sin(this.t * 0.06), Math.cos(0.5 + a) * 21); c.look.set(tall ? -4 : -9 + sh, y + (tall ? -4.6 : 4.2), tall ? -6 : -8); c.fov = tall ? 48 : 46; }

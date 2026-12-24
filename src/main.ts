@@ -136,7 +136,7 @@ function pair(inside: boolean, to?: Valley) { G.paused = inside; const s = openP
 /** A door that stands open is easily forgotten. */
 const ajar = () => { if (meet.door && !party.on && G.mode === 'play') G.hud.say(fill(L(PARTY.openNow), { name: L(meet.name) }), { now: true }); }; on('resume', () => G.after(2.5, ajar));
 /** Back from somebody else's valley, to one's own title page. */
-function goHome() { lodge(null); forgetPictures(); restore(); if (title && G.mode !== 'title') toTitle(); }
+function goHome() { lodge(null); forgetPictures(); restore(); if (title && (G.mode !== 'title' || !title.on)) toTitle(); }
 const begin = () => { finish(); save.started = true; writeSave(); blueTo = 0; emit('title', false); G.world.setEra(2); G.enterEra(2); opening.play(() => { G.mode = 'play'; G.hud.remind(12); }); };
 const resume = () => { finish(); restoreView(); blueTo = 0; emit('title', false); G.mode = 'play'; G.hud.remind(10); emit('resume'); };
 /** Coming back after the title page: the valley has been going on quietly by itself. */
