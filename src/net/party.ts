@@ -15,9 +15,9 @@ class Party {
   }
   private turn(s: Standing) { const was = this.on; if (s === 'open') { this.on = true; this.quiet = false; if (!was) this.keep(true); } if (s === 'quiet') this.quiet = true; if (s === 'lost') { this.on = this.quiet = false; this.link = null; this.keep(false); } emit('party', s, was); if (s === 'lost') { this.role = 'alone'; this.inside = false; } }
   /** Writes an invitation; the answer to it is a link. */
-  async invite() { this.drop(); const l = this.take(new Link(true), 'host'); this.wait(); return linkOf(await l.invite()); }
+  async invite(wide = false) { this.drop(); const l = this.take(new Link(true, wide), 'host'); this.wait(); return linkOf(await l.invite()); }
   /** Reads an invitation and writes the reply to it. Throws `Misread` if it is anything else. */
-  async join(code: string) { unpack(code); this.drop(); const l = this.take(new Link(false), 'guest'); try { return linkOf(await l.reply(code)); } catch (e) { this.drop(); throw e; } }
+  async join(code: string, wide = false) { unpack(code); this.drop(); const l = this.take(new Link(false, wide), 'guest'); try { return linkOf(await l.reply(code)); } catch (e) { this.drop(); throw e; } }
   async accept(code: string) { await this.link?.accept(code); }
   /** Lets go without a word, or with one if anybody is there to hear it. */
   drop(mine = true) { const l = this.link; this.link = null; this.door?.close(); this.door = null; if (l) { l.onState = () => {}; l.shut(); } const was = this.on; this.on = this.quiet = false; this.keep(false); if (was) emit('party', 'lost', true, mine); this.role = 'alone'; this.inside = false; }

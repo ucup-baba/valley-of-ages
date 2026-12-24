@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { emit, G, on } from './core/g';
 import { inp } from './core/input';
 import { host, onPhone } from './core/phone';
-import { tx } from './core/i18n';
+import { fill, L, tx } from './core/i18n';
 import { damp } from './core/math';
 import { rng } from './core/rng';
 import { setSetting, settings } from './core/settings';
@@ -81,6 +81,8 @@ import { applyPage, openSettings } from './ui/settings';
 import { Title } from './ui/title';
 import { invited, openParty, partyOnTop, partyOpen } from './ui/party';
 import { party } from './net/party';
+import { meet, type Valley } from './net/meet';
+import { PARTY } from './text/party';
 import { codeIn } from './net/link';
 import { Together } from './game/together';
 import { Keepsakes } from './game/keepsakes';
@@ -130,7 +132,9 @@ const unpause = () => { G.paused = false; };
 function toTitle() { if (party.host) party.drop(); writeSave(); unpause(); G.mode = 'title'; blueTo = 1; G.hud.hush(); quiet(); G.cam.to({ pos: G.r.camera.position.clone(), look: G.player.pos.clone(), fov: 46 }, 2.4); title.again(); emit('title', true); }
 /** The sheet about playing with somebody. From inside the valley, a visit begins at the title page. */
 const doors = { visit: () => void title.go(() => { finish(); blueTo = 0; emit('title', false); void G.both.enter(); }), ready: () => !!title?.ready && G.mode === 'title' };
-function pair(inside: boolean) { G.paused = inside; openParty({ ...doors, done: inside ? unpause : undefined, away: inside ? (then) => { unpause(); toTitle(); then(); } : undefined }); }
+function pair(inside: boolean, to?: Valley) { G.paused = inside; const s = openParty({ ...doors, done: inside ? () => { unpause(); ajar(); } : undefined, play: inside ? undefined : () => void title.start(), away: inside ? (then) => { unpause(); toTitle(); then(); } : undefined }); if (to) void s.knock(to); }
+/** A door that stands open is easily forgotten. */
+const ajar = () => { if (meet.door && !party.on && G.mode === 'play') G.hud.say(fill(L(PARTY.openNow), { name: L(meet.name) }), { now: true }); }; on('resume', () => G.after(2.5, ajar));
 /** Back from somebody else's valley, to one's own title page. */
 function goHome() { lodge(null); forgetPictures(); restore(); if (title && G.mode !== 'title') toTitle(); }
 const begin = () => { finish(); save.started = true; writeSave(); blueTo = 0; emit('title', false); G.world.setEra(2); G.enterEra(2); opening.play(() => { G.mode = 'play'; G.hud.remind(12); }); };
@@ -141,7 +145,7 @@ const again = () => { resetSave(); forgetPictures(); G.save = save; restore(); b
 
 on('btn', (b: string) => {
   if (G.mode !== 'play' || busy() || performance.now() - layerAt < 60 || G.talk.active || G.scene.on || G.travel.open || G.ending.on) return;
-  if (b === 'back' && G.signs.shut()) return; if (b === 'journal' || b === 'map') { G.paused = true; journal.open(b === 'map' ? 'map' : undefined); } else if (b === 'menu' || b === 'back') { G.paused = true; openSettings({ title: title ? (visiting() ? () => party.drop() : toTitle) : undefined, done: unpause, pair: () => pair(true) }); emit('ui', 'open'); }
+  if (b === 'back' && G.signs.shut()) return; if (b === 'party') { pair(true); return; } if (b === 'journal' || b === 'map') { G.paused = true; journal.open(b === 'map' ? 'map' : undefined); } else if (b === 'menu' || b === 'back') { G.paused = true; openSettings({ title: title ? (visiting() ? () => party.drop() : toTitle) : undefined, done: unpause, pair: () => pair(true) }); emit('ui', 'open'); }
 }); on('journal', (o: boolean) => { if (!o) unpause(); });
 addEventListener('resize', () => { if (!G.fit) return; G.fit(); redraw = 3; }); on('setting', () => { redraw = 3; });
 addEventListener('pagehide', () => writeSave()); document.addEventListener('visibilitychange', () => { if (document.hidden) writeSave(); });
@@ -161,9 +165,9 @@ function tick(now: number) {
   const bl = G.r.fx.blue; if (Math.abs(bl.value - blueTo) > 0.002) bl.value = damp(bl.value, blueTo, blueTo ? 1.6 : 0.95, dt); else bl.value = blueTo; if (!G.paused || party.on) updateCards(dt); panel.update(dt); G.hud.update(dt); G.sound.update(dt); thumbs.update(); if (!G.paused || redraw > 0 || G.live || party.on) { G.draw(); redraw = Math.max(0, redraw - 1); } if (rest) { if (G.mode === 'title' && (lull -= ms) < 0) { if (rest.next().done) rest = null; lull = 40; } } else if (!quick && !G.paused) pace.update(ms); G.ready = true; requestAnimationFrame(tick);
 }
 async function main() {
-  if (DEV != null) G.dev = { on, STRIDE, TIDY, SNUFF, foeSkin, foeUniforms, settings, U, AT, blocked, groundAt, pushOut, treeStep, THREE, Forest, SPECIES, model, drawn, rng, Quad, Ptero, HUGE, BEASTS, Swarm, bodyOf, Flock, Flyer, Crab, Robot, Human, LOOKS, MERRYN, easy, inp, current: () => I.current, doable: I.doable, acts: I.acts, actById: I.actById, begin, resume, again, restore, toTitle, party, openParty, lodge, title: () => title, openSettings, cards, SIGHTS, CAUSES, CATCHES, TONES, Bank, Music, score }; G.sound = new Sound(); G.setFlag = setFlag; G.after = I.after; if (DEV != null) G.setSetting = setSetting;
+  if (DEV != null) G.dev = { on, STRIDE, TIDY, SNUFF, foeSkin, foeUniforms, settings, U, AT, blocked, groundAt, pushOut, treeStep, THREE, Forest, SPECIES, model, drawn, rng, Quad, Ptero, HUGE, BEASTS, Swarm, bodyOf, Flock, Flyer, Crab, Robot, Human, LOOKS, MERRYN, easy, inp, current: () => I.current, doable: I.doable, acts: I.acts, actById: I.actById, begin, resume, again, restore, toTitle, party, meet, openParty, lodge, title: () => title, openSettings, cards, SIGHTS, CAUSES, CATCHES, TONES, Bank, Music, score }; G.sound = new Sound(); G.setFlag = setFlag; G.after = I.after; if (DEV != null) G.setSetting = setSetting;
   if (quick) { await load(); G.mode = 'play'; last = performance.now(); requestAnimationFrame(tick); return; }
-  title = new Title({ begin, resume, again, wait, pair: () => pair(false) }); const from = codeIn(host.location.hash); if (from) { host.history.replaceState(null, '', host.location.pathname + host.location.search); void invited(from, doors); } await breathe(); const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { title.fail(tx('This needs a browser with WebGL 2. The valley is all there; it just can’t be drawn.', 'Butuh browser dengan WebGL 2. Lembahnya ada, cuma tidak bisa digambar.')); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();
+  title = new Title({ begin, resume, again, wait, pair: (to) => pair(false, to) }); const from = codeIn(host.location.hash); if (from) { host.history.replaceState(null, '', host.location.pathname + host.location.search); void invited(from, doors); } await breathe(); const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { title.fail(tx('This needs a browser with WebGL 2. The valley is all there; it just can’t be drawn.', 'Butuh browser dengan WebGL 2. Lembahnya ada, cuma tidak bisa digambar.')); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();
   try { await load(); } catch (e) { title.fail(tx('Something came off in the workshop. Reloading usually puts it back on.', 'Ada yang copot di bengkel. Biasanya beres setelah halaman dimuat ulang.')); throw e; }
   G.mode = 'title'; blueTo = 1; G.r.fx.blue.value = 1; G.cam.to({ pos: new THREE.Vector3(0, 9, 21), look: new THREE.Vector3(-9, 7, -8), fov: 46 }, 0); title.camera(0); await title.drawn(); last = performance.now(); requestAnimationFrame(tick); title.show(); emit('title', true); if (partyOpen()) partyOnTop();
 }
