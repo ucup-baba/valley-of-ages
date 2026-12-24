@@ -37,8 +37,12 @@ export class World {
     G.eras = this.eras; G.r.onStatic = (begin: boolean) => { for (const e of this.eras) if (e.group.visible) e.forest.cull(G.r.camera, begin, G.r.q.name === 'low' ? 0.55 : 1); };
   }
   setEra(i: number) { this.over = null; G.s = i; G.era = i; const W = this.eras[i]; G.cols = W.cols; G.lifts = W.lifts; G.iceY = ERAS[i].ice ? 0 : null; this.sunSpin = 0; this.apply(i); W.refresh(); if (this.era !== i) { this.era = i; emit('era', i); } }
+  /** For as long as `f` runs, this is age `k`: its ground, its ice, its walls. For whoever has to be there before the machine is. */
+  as(k: number, f: () => void) {
+    const W = this.eras[k], { era, cols, lifts, iceY, dynCols } = G, w = U.uWater.value; Object.assign(G, { era: k, cols: W.cols, lifts: W.lifts, iceY: ERAS[k].ice ? 0 : null, dynCols: W.actors.flatMap((a) => a.cols ?? []) }); U.uWater.value = ERAS[k].water; try { f(); } finally { Object.assign(G, { era, cols, lifts, iceY, dynCols }); U.uWater.value = w; }
+  }
   apply(s: number) {
-    G.s = s; const i = clamp(Math.floor(s), 0, 4), t = clamp(s - i), a = ERAS[i], b = ERAS[i + 1], n = (k: keyof Era) => lerp(a[k] as number, b[k] as number, t), u: any = U;
+    G.s = s; const near: number[] = []; const i = clamp(Math.floor(s), 0, 4), t = clamp(s - i), a = ERAS[i], b = ERAS[i + 1], n = (k: keyof Era) => lerp(a[k] as number, b[k] as number, t), u: any = U;
     for (const [k, h] of COLORS) u[k].value.copy(col(a[h] as string)).lerp(col(b[h] as string), t);
     const br = n('bright'); U.uSunCol.value.multiplyScalar(br); U.uShade.value.multiplyScalar(0.6 + 0.4 * br);
     const w = G.r.water.mat.uniforms; w.uWaterA.value.copy(col(a.waterA)).lerp(col(b.waterA), t); w.uWaterB.value.copy(col(a.waterB)).lerp(col(b.waterB), t);
@@ -50,7 +54,8 @@ export class World {
     if (this.sunSpin) D.applyAxisAngle(new THREE.Vector3(D.z, 0, -D.x).normalize(), -this.sunSpin);
     U.uDay.value = lerp(0.2, 1, smooth(-0.14, 0.12, D.y));
     this.shade();
-    this.eras.forEach((e, k) => { const g = smooth(0.56, 0.05, Math.abs(s - k)); e.grow.value = g; e.group.visible = g > 0.002; if (g < 1 || e.group.userData.full !== (g === 1)) for (const p of e.props) p.scale.setScalar(Math.max(0.001, g) * p.userData.s); e.group.userData.full = g === 1; });
+    this.eras.forEach((e, k) => { const g = smooth(0.56, 0.05, Math.abs(s - k)); e.grow.value = g; if (g > 0.002 && !e.group.visible && s !== k) near.push(k); e.group.visible = g > 0.002; if (g < 1 || e.group.userData.full !== (g === 1)) for (const p of e.props) p.scale.setScalar(Math.max(0.001, g) * p.userData.s); e.group.userData.full = g === 1; });
+    /* places, everybody: this age is about to be seen from the machine */ for (const k of near) this.as(k, () => emit('near', k));
   }
   private over: { to: Air; k: number } | null = null;
   /** Lays another light over this one, as much of it as is asked for; none of it, once nobody insists any more. */

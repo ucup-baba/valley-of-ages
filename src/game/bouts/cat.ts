@@ -5,7 +5,7 @@ import { CAT } from '../../actors/giants';
 import { Quad } from '../../actors/quad';
 import type { Mounts } from '../mounts';
 import type { Air } from '../../world/world';
-import { floor, Giant, V, type Act, type Trick, type V3, type Zone } from '../giants';
+import { floor, Giant, PULSE, V, type Act, type Trick, type V3, type Zone } from '../giants';
 
 const HEAD = V(), Q = V(), COLD = '#7fdcff';
 /** Ten thousand years BC: three metres at the shoulder, extremely quick, and convinced that everything is string. */
@@ -104,7 +104,7 @@ export class Frostfang extends Giant {
     }
     yield* this.wait(0.35, () => this.stance(6)); yield* this.pounce(1);
   }
-  private *bellow(b: number): Act { emit('giant', this, 'inhale', this.pos); yield* this.wait(0.45, (q) => { this.pose({ bow: 0.35, crouch: 0.6, np: 0.05, hp: -0.3, jaw: 0.1, ear: 1 }, 8); this.charge = q; }); emit('giant', this, 'roar', this.pos); let k = 0; yield* this.wait(b, (q, dt) => { this.pose({ crouch: 0.15, rear: 0.16, np: 0.9, hp: 0.18, jaw: 1 - 0.3 * smooth(0.8, 1, q), ear: 1, tail: 0.8, wag: 0.5 }, 13); this.charge = 1; this.quake(0.6 * (1 - q)); if ((k -= dt) < 0) { k = 0.12; this.face(HEAD); G.fx.add({ x: HEAD.x, y: HEAD.y, z: HEAD.z, size: 1.2, grow: 15, life: 0.5, kind: 6, hex: '#dff6ff', a: 0.35, drag: 0, wind: 0 }); } }); }
+  private *bellow(b: number): Act { emit('giant', this, 'inhale', this.pos); yield* this.wait(0.45, (q) => { this.pose({ bow: 0.35, crouch: 0.6, np: 0.05, hp: -0.3, jaw: 0.1, ear: 1 }, 8); this.charge = q; }); emit('giant', this, 'roar', this.pos); let k = 0; yield* this.wait(b, (q, dt) => { this.pose({ crouch: 0.15, rear: 0.16, np: 0.9, hp: 0.18, jaw: 1 - 0.3 * smooth(0.8, 1, q), ear: 1, tail: 0.8, wag: 0.5 }, 13); this.charge = 1; this.quake(0.6 * (1 - q)); if ((k -= dt) < 0) { k = PULSE; this.face(HEAD); G.fx.add({ x: HEAD.x, y: HEAD.y, z: HEAD.z, size: 1.2, grow: 15, life: 0.5, kind: 6, hex: '#dff6ff', a: 0.35, drag: 0, wind: 0 }); } }); }
   protected *roar(): Act { this.gaze(false); yield* this.bellow(0.35); this.wave(this.pos.x, this.pos.z, 17, { hurt: 0.5, push: 10 }, 13, this.phase === 2 ? '#c79bff' : '#bfefff', 0.8); this.bits(this.pos.x, this.pos.z, 26, 9, '#ffffff', 0.9); const n = this.phase === 2 ? 16 : 10; for (let i = 0; i < n; i++) { const a = (i / n) * TAU, r = 4.6 + (i % 2) * 1.2; G.giants.spike(this.pos.x + Math.sin(a) * r, this.pos.z + Math.cos(a) * r, 1.5 + (i % 2) * 0.7); } yield* this.wait(1.0, () => this.pose({ crouch: 0.1, rear: 0.2, np: 0.95, hp: 0.2, jaw: 1, ear: 1, tail: 0.9 }, 12)); yield* this.wait(0.3, () => this.stance()); }
   protected *down(): Act { this.gaze(false); this.high = null; this.q.clawW = [0, 0]; const s = this.rnd() < 0.5 ? 1 : -1; emit('giant', this, 'groan', this.pos); yield* this.wait(0.4, (q) => this.pose({ np: 1.0, hp: 0.3, jaw: 0.8, roll: 0.3 * s * q, crouch: 0.3 }, 10)); this.q.air = true; yield* this.wait(0.36, () => this.pose({ lie: 1.0, crouch: 0, roll: 1.25 * s, np: -0.05, hp: 0, jaw: 0.5, lid: 0.5, ny: -0.2 * s }, 12)); this.quake(1.1); this.bits(this.pos.x, this.pos.z, 28, 7, '#ffffff', 0.9); emit('giant', this, 'thud', this.pos); this.pose({ lie: 1.0, crouch: 0, roll: 1.25 * s, np: -0.1, hp: -0.05, jaw: 0.45, lid: 0.6, ny: -0.2 * s, ear: 0.4, wag: 0.1 }, 5); }
   protected *up(): Act { if (!this.q.air) return; yield* this.wait(0.5, (q) => { this.pose({ lie: 1 - q, roll: 0.3 * (1 - q), np: 0.3, crouch: 0.6 }, 8); if (q > 0.55) this.q.air = false; }); this.q.air = false; yield* this.wait(0.3, () => this.stance(6)); }

@@ -240,6 +240,8 @@ export abstract class Giant {
   protected move(dt: number) {
     const h = this.home, p = this.pos, q = this.goal; p.x += this.vx * dt; p.z += this.vz * dt; if (q && this.fighting && G.giants.two.led) { const age = clamp((performance.now() - q.at) / 1000, 0, 0.25), ex = q.x + q.vx * age - p.x, ez = q.z + q.vz * age - p.z, e = Math.hypot(ex, ez), k = e > 6 && this.high == null ? 1 : 1 - Math.exp(-(e > 1.2 ? 4.5 : 2.2) * dt); p.x += ex * k; p.z += ez * k; this.yaw = turnTo(this.yaw, q.yaw, 0.9 * dt); } if (this.st !== 'friend') { const dx = p.x - h.x, dz = p.z - h.z, l = Math.hypot(dx, dz), m = this.reach; if (l > m) { p.x = h.x + (dx / l) * m; p.z = h.z + (dz / l) * m; } } this.footing(dt); this.body.update(dt, p, this.vx, this.vz, this.yaw);
   }
+  /** Takes up its place this instant, whether anybody is looking or not. */
+  lie() { this.move(1 / 60); }
   /** How far from the middle of its ground it will go. */
   protected get reach() { return this.home.r - 2; }
   /** Off the ground: how high the soles of its feet are. */ protected high: number | null = null;
@@ -258,12 +260,14 @@ const SHOTS: Record<ShotKind, ((g: Geo) => void) | null> = {
   rocket: (g) => { g.set('cloth', '#d8343a').at(0, -0.05, 0, () => g.cyl(0.11, 0.11, 0.42, 12)); g.set('cloth', '#ffd468').at(0, 0.10, 0, () => g.cyl(0.115, 0.115, 0.09, 12)); g.set('cloth', '#2a4b91').at(0, 0.37, 0, () => g.lathe([[0.15, 0], [0, 0.26]], 12)); g.set('wood', '#d9b98a').tube([V(0.12, 0.2, 0), V(0.12, -0.5, 0), V(0.12, -0.95, 0)], () => 0.018, 5, { rows: 2 }); g.set('glow', '#ffb04a', 0, { emit: 1 }).at(0, -0.08, 0, () => g.ball(0.08, 0.05, 0.08, 8)); },
   pin: (g) => { g.set('wood', '#e8cfa0').ball(0.10, 0.07, 0.10, 10); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, b = a + 0.8; g.set('cloth', ['#d8343a', '#f8e9c9', '#2a4b91'][i % 3]).tube([V(Math.cos(a) * 0.07, 0, Math.sin(a) * 0.07), V(Math.cos(a + 0.25) * 0.26, 0, Math.sin(a + 0.25) * 0.26), V(Math.cos(b) * 0.40, 0, Math.sin(b) * 0.40)], (t) => lerp(0.045, 0.062, t), 7, { rows: 6 }); g.set('glow', '#ffd27a', 0, { emit: 1 }).at(Math.cos(b) * 0.42, 0, Math.sin(b) * 0.42, () => g.ball(0.06, 0.06, 0.06, 7)); } },
 };
+/** Seconds between the rings of a roar. What fills the picture must not flash more than three times a second: some heads cannot take it. */
+export const PULSE = 0.36;
 /** The six giants, and everything they throw. */
 export class Giants {
   list: Giant[] = []; marks = new Marks(); beams: [Beam, Beam] = [new Beam(), new Beam()]; bolts = new Bolts(); zones: Zone[] = []; waves: Wave[] = []; shots: Shot[] = []; private patches: Patch[] = []; private spikes: { m: THREE.Object3D; t: number; h: number; x: number; y: number; z: number }[] = []; private pool: Partial<Record<ShotKind, THREE.Object3D[]>> = {}; private r = rng(4242); /** Seconds the player has been too far away. */ private gone = 0; private rim = 0;
   /** The camera may leave the player for this. */ film: Act | null = null; readonly finale = new Finale(); /** For when there are two people. */ readonly two = new Accord(this);
   private lit = stage.age == null;
-  constructor() { for (const m of [this.marks.mesh, this.beams[0].mesh, this.beams[1].mesh, this.bolts.mesh]) { m.userData.later = true; G.r.show(m, { late: true }); G.r.scene.add(m); } on('arrive', () => this.muster()); }
+  constructor() { for (const m of [this.marks.mesh, this.beams[0].mesh, this.beams[1].mesh, this.bolts.mesh]) { m.userData.later = true; G.r.show(m, { late: true }); G.r.scene.add(m); } on('arrive', () => this.muster()); /* on its own ground now, and on its own ice */ on('near', (k: number) => { const g = this.list.find((q) => q.era === k); g?.reset(); g?.lie(); }); }
   *build(makers: [number, () => Giant][]): Generator<void> { for (const [e, make] of makers) { const g = ofAge(e, make, true); g.body.root.traverse((c) => { c.userData.later = true; }); g.feel(); const w = g.wings; if (w) G.flight.add(w.d, w.b, g.home.x, g.home.z, g.home.yaw).giant = g; G.cast.put(e, g.body.root, g.body.s ?? 1); G.eras[e].actors.push({ cols: g.cols }); this.list.push(g); yield; } }
   /** The giant of this age. */
   get here(): Giant | null { return this.list.find((g) => g.era === G.era) ?? null; }
@@ -283,7 +287,8 @@ export class Giants {
     act({ id: 'spar-giant', era: null, r: 3.2, up: 9, rank: 0.3, label: GIANT.again, at, when: () => { const g = this.here; return !!g && g.st === 'friend' && g.t > 3 && !off() && free() && home(g) && !G.both?.steed.holds(g); }, run: () => this.here!.wake() });
     on('sitdown', () => { const g = this.here; if (g?.fighting && !this.two.on) g.pause(); });
   }
-  muster(e = G.era) { this.finale.stop(); for (const g of this.list) if (g.era === e) g.reset(); this.clear(); this.film = null; hold('giant', false); }
+  /** Everybody back to bed, also in the other ages. */
+  muster() { this.finale.stop(); for (const g of this.list) { g.reset(); g.lie(); } this.clear(); this.film = null; hold('giant', false); }
   clear() { this.zones.length = 0; this.waves.length = 0; for (const s of this.shots) if (s.m) s.m.visible = false; this.shots.length = 0; for (const s of this.spikes) s.m.visible = false; this.spikes.length = 0; this.patches.length = 0; for (const b of this.beams) b.off(); this.bolts.clear(); }
 
   // ---- things in the air

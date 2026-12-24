@@ -15,7 +15,7 @@ const VIEW: Record<number, number[]> = { 0: [34, 9, 26, 62, 15, -44, 50], 1: [-2
 /** Takes the picture of one age between two frames, and puts everything back. The canvas fills in a moment later. */
 export function takeGlimpse(e: number) {
   const R = G.r, cam = new THREE.PerspectiveCamera(50, 1, 0.1, 900), was = G.era, eye = G.eye, v = VIEW[e], later: Promise<void>[] = [], go = (i: number) => { G.world.setEra(i); G.enterEra(i); G.cast.settle(true); };
-  go(e); G.cast.update(0.016); G.eye = v; G.draw(true); cam.position.set(v[0], v[1], v[2]); cam.lookAt(v[3], v[4], v[5]); cam.fov = v[6]; const [a, b] = R.plates(cam, 460, 256, e !== 5 && e !== 2, later); if (a) glimpse[e] = a; engraving[e] = b; void Promise.allSettled(later); G.eye = eye; go(was);
+  go(e); if (e !== was) emit('near', e); G.cast.update(0.016); G.eye = v; G.draw(true); cam.position.set(v[0], v[1], v[2]); cam.lookAt(v[3], v[4], v[5]); cam.fov = v[6]; const [a, b] = R.plates(cam, 460, 256, e !== 5 && e !== 2, later); if (a) glimpse[e] = a; engraving[e] = b; void Promise.allSettled(later); G.eye = eye; go(was);
 }
 interface Hole { m: THREE.Mesh; u: Record<string, { value: any }>; at: THREE.Vector3; e: number; t0: number }
 /** Six and a bit seconds of things going wrong. */

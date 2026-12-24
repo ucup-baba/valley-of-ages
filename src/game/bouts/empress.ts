@@ -5,7 +5,7 @@ import { clamp, damp, lerp, smooth, TAU, wrapPi } from '../../core/math';
 import { EMPRESS } from '../../actors/giants';
 import { Moth } from '../../actors/moth';
 import type { Air } from '../../world/world';
-import { floor, Giant, surface, V, type Act, type Trick, type V3, type Zone } from '../giants';
+import { floor, Giant, PULSE, surface, V, type Act, type Trick, type V3, type Zone } from '../giants';
 import { MOON, Moonback } from '../moonback';
 import type { Mounts } from '../mounts';
 
@@ -143,7 +143,7 @@ export class LanternEmpress extends Giant {
   protected *flinch(): Act { this.halt(); this.q.lureW[0] = this.q.lureW[1] = 0; const s = this.side; yield* this.wait(1.3, (q, dt) => { this.go(-3.4 * (1 - smooth(0, 0.6, q))); this.aim(dt, 0.3); this.pose({ alt: 2.7, pitch: 1.15 - 0.4 * q, roll: 0.5 * s * Math.sin(q * 9) * (1 - q), dih: 0.7 * (1 - q), amp: 0.3, beat: 2.2, lid: 0.5, ear: -0.8 }, 9); }); this.halt(); }
   protected *roar(): Act {
     this.gaze(false); emit('giant', this, 'inhale', this.pos); const F = G.fx; yield* this.wait(0.85, (q) => { this.slack(0.8); this.pose({ pitch: 1.4, alt: 4.2, wrap: smooth(0, 0.6, q), amp: 0, lid: 1, curl: 0.2 }, 10); this.charge = q; if (F.rand() < 0.9) { const a = F.rand() * TAU, r = 6 + 3 * F.rand(); F.add({ x: this.pos.x + Math.cos(a) * r, y: this.pos.y + 6 * F.rand(), z: this.pos.z + Math.sin(a) * r, vx: -Math.cos(a) * r * 2, vy: 2, vz: -Math.sin(a) * r * 2, size: 0.2, life: 0.45, kind: 5, hex: SPARK[(F.rand() * 4) | 0], a: 1, wind: 0, drag: 0, spin: 5 }); } });
-    this.bloom(1.4); this.wave(this.pos.x, this.pos.z, 17, { hurt: 0.5, push: 10 }, 13, '#ffc9ee', 0.8); let k = 0; yield* this.wait(1.35, (q, dt) => { this.pose({ pitch: 1.28, alt: 4.6, wrap: 0, dih: 0.16 + 0.05 * Math.sin(q * 40), amp: 0.02, lid: 0, ear: 1 }, 14); this.charge = 1; this.quake(0.5 * (1 - q)); if ((k -= dt) < 0) { k = 0.12; this.face(HEAD); F.add({ x: HEAD.x, y: HEAD.y, z: HEAD.z, size: 1, grow: 17, life: 0.5, kind: 6, hex: SPARK[(F.rand() * 4) | 0], a: 0.5, wind: 0, drag: 0 }); } }); yield* this.wait(0.3, () => this.pose({}, 5));
+    this.bloom(1.4); this.wave(this.pos.x, this.pos.z, 17, { hurt: 0.5, push: 10 }, 13, '#ffc9ee', 0.8); let k = 0; yield* this.wait(1.35, (q, dt) => { this.pose({ pitch: 1.28, alt: 4.6, wrap: 0, dih: 0.16 + 0.05 * Math.sin(q * 40), amp: 0.02, lid: 0, ear: 1 }, 14); this.charge = 1; this.quake(0.5 * (1 - q)); if ((k -= dt) < 0) { k = PULSE; this.face(HEAD); F.add({ x: HEAD.x, y: HEAD.y, z: HEAD.z, size: 1, grow: 17, life: 0.5, kind: 6, hex: SPARK[(F.rand() * 4) | 0], a: 0.5, wind: 0, drag: 0 }); } }); yield* this.wait(0.3, () => this.pose({}, 5));
   }
   /** Open, all at once. */
   private bloom(k = 1) { this.bone('thorax', HEAD); emit('giant', this, 'roar', this.pos); this.flare(HEAD, Math.round(60 * k), 11 * k, 1.5); const F = G.fx; for (let i = 0; i < 40 * k; i++) { const a = F.rand() * TAU, v = 5 + 7 * F.rand(); F.add({ x: HEAD.x, y: HEAD.y + (F.rand() - 0.5) * 3, z: HEAD.z, vx: Math.cos(a) * v, vy: 1 + 3 * F.rand(), vz: Math.sin(a) * v, g: 2, drag: 1.2, size: 0.24, life: 2.2, kind: 4, hex: SPARK[i % 4], a: 1, wind: 0.6, spin: 5 }); } this.bits(this.pos.x, this.pos.z, 24, 9); }

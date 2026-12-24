@@ -47,7 +47,7 @@ export class Flight {
     act({ id: 'up-wing', era: null, r: 5, rank: -0.3, label: { get 0() { return near?.d.label[0] ?? ''; }, get 1() { return near?.d.label[1] ?? ''; }, length: 2 } as unknown as Tx, at: (o) => { near = this.nearest(); return near ? o.copy(near.pos).setY(near.pos.y + 1.5) : o.set(0, -99, 0); }, when: () => { const f = this.nearest(); return !!f && this.st === 'free' && f.mode === 'perch' && Math.hypot(f.pos.x - P().pos.x, f.pos.z - P().pos.z) < f.d.reach && !G.ride.on && !G.mounts.busy && !G.foes?.busy; }, run: () => { if (near) this.mount(near); } });
     act({ id: 'land', era: null, r: 9, up: 9, in: ['ride'], label: tx('Land', 'Mendarat'), dock: true, at: (o) => o.copy(P().pos).setY(P().pos.y + 1.15), when: () => this.st === 'ride' && this.who!.mode === 'fly' && !!this.found(), run: () => this.land(this.who!, this.spotted!) });
     act({ id: 'off-wing', era: null, r: 9, up: 9, in: ['ride'], label: tx('Get down', 'Turun'), at: (o) => o.copy(P().pos).setY(P().pos.y + 1.15), when: () => this.st === 'ride' && this.who!.mode === 'perch' && this.t > 1.2 && this.blow < 0 && still() && this.who!.b.cur.open < 0.25, run: () => this.dismount() });
-    on('arrive', () => this.reset());
+    on('arrive', () => this.reset()); on('near', (k: number) => { for (const f of this.list) if (f.d.era === k && !f.giant) { this.roost(f); f.b.update(1 / 60, f.pos, f.yaw, 0, 0, false); } });
   }
   add(d: FlyDef, b: Winged, x: number, z: number, yaw: number): Flyer {
     const f: Flyer = { d, b, pos: V(x, 0, z), yaw, home: { x, z, yaw }, mode: 'perch', t: 0, v: 0, vy: 0, yawV: 0, vel: V(), alone: 99, spot: null, from: V(), fromV: V(), T: 1, mood: 2 + this.list.length * 1.7, act: 'look', pushed: false, greeted: false };

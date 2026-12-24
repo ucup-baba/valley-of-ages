@@ -65,8 +65,18 @@ export class Cast {
     flock(0, new Flock(7, 'ptero', 0.3, '#fff', '#fff', 20, 40)); this.pteros = new Flock(3, 'ptero', 1.15, '#fff', '#fff', 40, 34); for (const b of this.pteros.birds) this.put(0, b.root, b.s, true, true); yield;
     flock(1, new Flock(7, 'bird', 1.0, '#fdfbf6', '#8b93a6', 17, 44)); yield; flock(2, new Flock(7, 'bird', 0.95, '#fbf8f0', '#5c6872', 18, 46)); yield; flock(3, new Flock(7, 'bird', 0.95, '#f4f7f4', '#3f7f8a', 21, 48)); yield; flock(4, new Flock(7, 'bird', 1.0, '#f6d9a4', '#b86a4a', 17, 42)); yield; flock(5, new Flock(7, 'bird', 0.8, '#e6c6c0', '#a08296', 13, 36)); yield;
     { const m = model((g) => g.set('bark', '#8a6d52').tube([V(-0.02, 0, -0.24), V(0.01, 0.01, 0.05), V(0, 0, 0.24)], (t) => lerp(0.02, 0.014, t), 6, { rows: 6 }), r); m.visible = false; this.put(1, m); this.stick = { m, p: V(), v: V(), st: 'none' }; this.all.pop(); }
-    on('flag', (k: string) => { if (k === 'beacon' || k === 'buried') this.settle(); }); on('arrive', () => { this.settle(true); this.stable(); });
+    on('flag', (k: string) => { if (k === 'beacon' || k === 'buried') this.settle(); }); on('arrive', () => { this.settle(true); this.stable(); }); on('near', (k: number) => this.lie(k));
   }
+  /** Everybody of an age that is coming into view stands where they will be found. Until then they have not stood anywhere, which is to say: in the middle, where the machine is. */
+  private lie(k: number) {
+    /* dressed at full size, and only then small with distance: hair and coat tails measure themselves against the world */ for (const a of this.all) if (a.era === k) a.root.scale.setScalar(a.s); this.settle(true); this.stable(); const dt = 1 / 60, w = ERAS[k].water; for (const n of Object.values(this.people)) if (n.era === k) n.update(dt);
+    /* twice: from far away they only listen every other time */ for (const b of this.of(k)) for (let i = 0; i < 2; i++) b.q.update(dt, b.pos, 0, 0, b.yaw);
+    if (k === 5) for (const c of this.crabs) c.c.update(dt, c.pos, 0, 0, c.yaw); this.flocks[k]?.update(dt, w); if (k === 0) { this.nest(); this.pteros.update(dt, w); }
+  }
+  /** The animals of one age. */
+  private of(k: number): Beast[] { return [[...this.trikes, ...this.longs], [...this.mammoths, this.calf, this.dog], [...this.sheep, this.cat, this.horse], [this.elephant], [...this.deer, this.stag], []][k]; }
+  /** The great ones keep to the pinnacle, unless they are showing somebody the way. */
+  private nest() { if (!this.pteros.goal) { const [x, z] = AT.pinnacle; this.pteros.home.set(x, 40, z); } }
   /** Puts people where the story has left them. */
   settle(arriving = false) {
     const n = this.people, wren = n.wren, seven = n.seven;
@@ -92,7 +102,7 @@ export class Cast {
   }
   // ---------------------------------------------------------------- 66,000,000 BC
   private giants(dt: number) {
-    if (!this.pteros.goal) { const [x, z] = AT.pinnacle; this.pteros.home.set(x, 40, z); }
+    this.nest();
     for (const [i, b] of this.trikes.entries()) {
       if (this.busy.has(b)) continue; const P = who(b.pos), p = P.pos, d = b.dist(), boss = i === 0; if (d < 6.5 * b.s + 1 && P.speed > 4.6 && P.state !== 'ride') { if (b.state !== 'warn') { b.set('warn', 4); b.halt(); if (boss) emit('animal', 'trike', b.pos, 1); } } if (b.state === 'warn') { b.face = b.bearing(); b.pose('graze'); b.q.goal.wag = 0.4; if ((d > 10 && b.wait < 0) || (b.t > 2.4 && P.speed < 1.8)) { b.set('idle', 5); b.pose('alert'); b.q.goal.wag = 0.2; b.face = null; } }
       else if (!b.to && b.wait < 0) { const h = b.home, go = b.r() < 0.45; if (go) { const q = b.spot(h.x, h.z, 9); if (q) b.go(q.x, q.z, false, 1.5); b.pose('stand'); b.wait = 2; } else { b.pose(b.r() < 0.7 ? 'graze' : 'alert'); b.wait = b.r.range(5, 12); } b.face = null; } b.q.look = d < 13 && b.state !== 'warn' && !b.to ? V(p.x, p.y + 1.3, p.z) : null; b.update(dt);

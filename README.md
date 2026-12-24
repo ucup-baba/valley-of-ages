@@ -244,7 +244,10 @@ Penguji di `tools/` berjalan selama `npm run dev` menyala. Yang paling sering di
 | `node tools/pocket.mjs` | buku pengaturan dan jurnal di HP |
 | `node tools/adapt.mjs` | gambar makin tajam di HP yang kuat, dan tetap lancar di HP yang lemah |
 | `node tools/steady.mjs` | tampilan tidak pernah bergeser dari tempatnya |
+| `node tools/blink.mjs 0 all` | tidak ada cahaya besar yang berkedip lebih dari tiga kali per detik, demi pemain yang peka (nomor raksasa 0–5, atau `trips` untuk perjalanan waktu) |
+| `node tools/places.mjs` | pada perjalanan pertama ke tiap zaman, penghuninya sudah berdiri di tempatnya sejak mulai terlihat, bukan di atas mesin waktu |
 | `node tools/cover.mjs` | membuat ulang gambar sampul, ikon, dan gambar di halaman ini |
+| `node tools/cinema.mjs take all` | merekam film pendek gamenya, adegan demi adegan; lanjutkan dengan `sound`, lalu `cut` (perlu ffmpeg, hasilnya di `video/`) |
 
 ## Memasang versi baru
 

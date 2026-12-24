@@ -60,7 +60,7 @@ import { Scene } from './game/scene';
 import { Fire } from './game/fire';
 import { Story } from './game/story';
 import { Side } from './game/side';
-import { Signs } from './game/signs';
+import { Signs, SIGNS } from './game/signs';
 import { Hints } from './game/hints';
 import { Opening, takeGlimpse } from './game/opening';
 import { drawUp, stage, undrawn } from './actors/rig';
@@ -168,7 +168,7 @@ function tick(now: number) {
   const bl = G.r.fx.blue; if (Math.abs(bl.value - blueTo) > 0.002) bl.value = damp(bl.value, blueTo, blueTo ? 1.6 : 0.95, dt); else bl.value = blueTo; if (!G.paused || party.on) updateCards(dt); panel.update(dt); G.hud.update(dt); G.sound.update(dt); thumbs.update(); if (!G.paused || redraw > 0 || G.live || party.on) { G.draw(); redraw = Math.max(0, redraw - 1); } if (rest) { if (G.mode === 'title' && (lull -= ms) < 0) { if (rest.next().done) rest = null; lull = 40; } } else if (!quick && !G.paused) pace.update(ms); G.ready = true; requestAnimationFrame(tick);
 }
 async function main() {
-  if (DEV != null) G.dev = { on, STRIDE, TIDY, SNUFF, foeSkin, foeUniforms, settings, U, AT, blocked, groundAt, pushOut, treeStep, THREE, Forest, SPECIES, model, drawn, rng, Quad, Ptero, HUGE, BEASTS, Swarm, bodyOf, Flock, Flyer, Crab, Robot, Human, LOOKS, MERRYN, easy, inp, current: () => I.current, doable: I.doable, acts: I.acts, actById: I.actById, begin, resume, again, restore, toTitle, party, meet, openParty, lodge, title: () => title, openSettings, cards, SIGHTS, CAUSES, CATCHES, TONES, Bank, Music, score, wire, Duel, Friend }; G.sound = new Sound(); G.setFlag = setFlag; G.after = I.after; if (DEV != null) G.setSetting = setSetting;
+  if (DEV != null) G.dev = { on, STRIDE, TIDY, SNUFF, foeSkin, foeUniforms, settings, U, AT, blocked, groundAt, pushOut, treeStep, THREE, Forest, SPECIES, model, drawn, rng, Quad, Ptero, HUGE, BEASTS, Swarm, bodyOf, Flock, Flyer, Crab, Robot, Human, LOOKS, MERRYN, easy, inp, current: () => I.current, doable: I.doable, acts: I.acts, actById: I.actById, begin, resume, again, restore, toTitle, party, meet, openParty, lodge, title: () => title, openSettings, cards, SIGHTS, CAUSES, CATCHES, TONES, Bank, Music, score, wire, Duel, Friend, takeGlimpse, SIGNS }; G.sound = new Sound(); G.setFlag = setFlag; G.after = I.after; if (DEV != null) G.setSetting = setSetting;
   if (quick) { await load(); G.mode = 'play'; last = performance.now(); requestAnimationFrame(tick); return; }
   title = new Title({ begin, resume, again, wait, pair: (to) => pair(false, to) }); const from = codeIn(host.location.hash); if (from) { host.history.replaceState(null, '', host.location.pathname + host.location.search); void invited(from, doors); } await breathe(); const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { title.fail(tx('This needs a browser with WebGL 2. The valley is all there; it just can’t be drawn.', 'Butuh browser dengan WebGL 2. Lembahnya ada, cuma tidak bisa digambar.')); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();
   try { await load(); } catch (e) { title.fail(tx('Something came off in the workshop. Reloading usually puts it back on.', 'Ada yang copot di bengkel. Biasanya beres setelah halaman dimuat ulang.')); throw e; }

@@ -6,7 +6,7 @@ import { WYRM } from '../../actors/giants';
 import { Quad } from '../../actors/quad';
 import type { Mounts } from '../mounts';
 import type { Air } from '../../world/world';
-import { floor, Giant, V, type Act, type Trick, type V3, type Zone } from '../giants';
+import { floor, Giant, PULSE, V, type Act, type Trick, type V3, type Zone } from '../giants';
 
 const HEAD = V(), Q = V(), M = V(), FIRE = new THREE.Color('#ff8a2a'), PARTY = ['#ff5a4a', '#ffd468', '#6fb2ff', '#fff6d8', '#ff9ad0'];
 /** 1899: nine tons of boilerplate, ordered for the Jubilee, delivered the week after. Has kept itself in readiness since. */
@@ -131,7 +131,7 @@ export class Jubilee extends Giant {
 
   protected *roar(): Act {
     this.gaze(false); emit('giant', this, 'inhale', this.pos); yield* this.wait(0.55, (q) => { this.pose({ np: 0.2, nc: -0.6, hp: -0.4, crouch: 0.4 * q, wing: 0.05, jaw: 0.1 }, 8); this.charge = q; }); this.toot(1.4); emit('giant', this, 'roar', this.pos); this.wave(this.pos.x, this.pos.z, 17, { hurt: 0.5, push: 10 }, 13, '#ffd468', 0.8); this.bits(this.pos.x, this.pos.z, 26, 9, '#ffffff', 0.9);
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, x = this.pos.x + Math.sin(a) * 8, z = this.pos.z + Math.cos(a) * 8, y = this.pos.y + 8 + (i % 2) * 3; G.after(0.15 + i * 0.12, () => G.giants.firework(x, y, z, PARTY[i % 5], 1.3)); } let k = 0; yield* this.wait(1.35, (q, dt) => { this.pose({ rear: 0.34, np: 1.2, nc: -0.5, hp: 0.35, jaw: 1, wing: 1, flap: 0.8 }, 13); this.charge = 1; this.quake(0.6 * (1 - q)); if ((k -= dt) < 0) { k = 0.12; this.face(HEAD); G.fx.add({ x: HEAD.x, y: HEAD.y, z: HEAD.z, size: 1.3, grow: 15, life: 0.5, kind: 6, hex: '#fff0c8', a: 0.35, drag: 0, wind: 0 }); } }); yield* this.wait(0.3, () => this.stance());
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, x = this.pos.x + Math.sin(a) * 8, z = this.pos.z + Math.cos(a) * 8, y = this.pos.y + 8 + (i % 2) * 3; G.after(0.15 + i * 0.12, () => G.giants.firework(x, y, z, PARTY[i % 5], 1.3)); } let k = 0; yield* this.wait(1.35, (q, dt) => { this.pose({ rear: 0.34, np: 1.2, nc: -0.5, hp: 0.35, jaw: 1, wing: 1, flap: 0.8 }, 13); this.charge = 1; this.quake(0.6 * (1 - q)); if ((k -= dt) < 0) { k = PULSE; this.face(HEAD); G.fx.add({ x: HEAD.x, y: HEAD.y, z: HEAD.z, size: 1.3, grow: 15, life: 0.5, kind: 6, hex: '#fff0c8', a: 0.35, drag: 0, wind: 0 }); } }); yield* this.wait(0.3, () => this.stance());
   }
   protected *down(): Act {
     this.gaze(false); this.q.reachW = 0; this.q.reach = null; this.beams[0].off(); const s = this.rnd() < 0.5 ? 1 : -1; emit('giant', this, 'groan', this.pos); yield* this.wait(0.45, (q) => { this.pose({ np: 1.0, hp: 0.3, jaw: 0.7, roll: 0.16 * s * Math.sin(q * 20), crouch: 0.3, wing: 0.7, spin: 14 }, 12); }); yield* this.wait(0.3, () => this.pose({ lie: 1.0, roll: 0.24 * s, np: -0.45, nc: -0.5, hp: -0.05, jaw: 0.5, lid: 0.6, wing: 0.22, spin: 3 }, 14)); this.quake(1.1); this.bits(this.pos.x, this.pos.z, 26, 7); emit('giant', this, 'thud', this.pos); this.local('mid', 0, 1, 0, HEAD); G.fx.burst(14, { x: HEAD.x, y: HEAD.y, z: HEAD.z, size: 0.24, life: 1, kind: 5, hex: '#ffd468', vy: 6, g: 12, spin: 6 }, 0.6, 5); this.pose({ lie: 1.0, roll: 0.24 * s, np: -0.5, nc: -0.5, hp: -0.05, jaw: 0.45, lid: 0.7, wing: 0.15, wag: 0.02, spin: 1 }, 5);

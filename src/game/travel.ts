@@ -9,6 +9,7 @@ import { MACHINE } from '../actors/machine';
 /** Sitting in the machine and going when. The valley follows `G.s`; there is nothing to load. */
 export class Travel {
   open = false; lever = 0; hold = 0; drag: number | null = null; s = 2; speed = 0; private vel = 0; private auto: { a: number; b: number; t: number; T: number } | null = null; private from = 2; private away = false; private angle = 0; private refuse = 0; private lastDet = 2; /** The lever is only falling back after a trip by emblem; it means nothing by it. */ private slack = false; private fov = 46; /** Somebody else has the lever, and this one is holding on: on the way, or just arrived. */ along: 'going' | 'there' | null = null; private off = 0;
+  /** How often the sun goes round between two ages, and how often from the next one on. The further, the faster, the fewer: night must not follow day more than three times a second. */ private days = 5; private pace = 5; private leg = -1;
   /** The machine runs on one piece of crystal; the last age needs the whole of it. */
   get powered() { return save.shards.length > 0; }
   get whole() { return save.shards.length >= 5; }
@@ -30,7 +31,7 @@ export class Travel {
     if (this.open) return; const p = G.player, a = MACHINE.yaw, c = Math.cos(a), s = Math.sin(a), y = G.terrain.h(0, 0); this.off = 0; if (!this.along) {
       for (const q of [G.ride, G.mounts, G.flight, G.brolly]) q.reset(); G.angler.drop(); p.carry(null); p.goal = null; p.frozen = false; const q = p.pos.clone(); if (Math.hypot(q.x, q.z) > 3.4 || Math.abs(q.y - y) > 1.2) { for (const at of [q, { x: c * 1.7, y, z: -s * 1.7 }]) G.fx.burst(26, { x: at.x, y: at.y + 0.9, z: at.z, size: 0.05, life: 1.1, kind: 2, hex: '#8beaf8', a: 1, vy: 1.2, g: 0.6 }, 0.5, 1.8); p.pos.set(c * 1.7 - s * 0.4, y, -s * 1.7 - c * 0.4); emit('whoosh', p.pos, 0.7); }
       this.s = this.from = G.era; this.away = false; this.angle = 0; this.lastDet = G.era; G.mode = 'machine'; p.sit({ obj: G.machine.group, pos: new THREE.Vector3(0.58, 0.195, -0.42), yaw: 0, h: 0.88, pose: 'lean', hold: new THREE.Vector3(0.553, 1.58, -0.53) }); this.shoot(1);
-    } this.along = 'going'; this.depart();
+    } this.along = 'going'; this.pace = 3; this.depart();
   }
   /** Here we are, says the one who can see the dial. */
   got(i: number) { if (this.along !== 'going') return; this.along = 'there'; this.off = 0.9; this.arrive(i); }
@@ -40,10 +41,10 @@ export class Travel {
 
   go(i: number) {
     if (!this.open || this.auto || i === Math.round(this.s) && !this.moving) return; if (!this.allowed(i)) { this.deny(i); return; }
-    const d = Math.abs(i - this.s); this.auto = { a: this.s, b: i, t: 0, T: (2.3 + 1.35 * d) * (settings.reduceMotion ? 0.7 : 1) }; this.depart();
+    const d = Math.abs(i - this.s); this.auto = { a: this.s, b: i, t: 0, T: (2.3 + 1.35 * d) * (settings.reduceMotion ? 0.7 : 1) }; this.pace = clamp(Math.floor((1.55 * this.auto.T) / d), 1, 5); this.depart();
   }
   deny(i: number) { if (G.real < this.refuse) return; this.refuse = G.real + 1.2; emit('refuse', i); }
-  private depart() { if (this.away) return; this.away = true; this.from = Math.round(this.s); emit('depart', this.from); }
+  private depart() { if (this.away) return; this.away = true; this.leg = -1; this.from = Math.round(this.s); emit('depart', this.from); }
   private arrive(i: number) {
     const was = this.from, first = !save.visited.includes(i); this.s = i; this.vel = 0; this.auto = null; this.away = false; this.from = i; G.world.setEra(i); G.enterEra?.(i); save.era = i;
     if (first) save.visited.push(i); if (i !== was) save.stats.trips++; touch(); writeSave(); emit('arrive', i, first, was); if (!settings.reduceMotion) G.cam.kick(1.2);
@@ -60,13 +61,13 @@ export class Travel {
     if (this.auto) { const A = this.auto; A.t += dt; this.s = lerp(A.a, A.b, ease(A.t / A.T)); if (A.t >= A.T) { this.arrive(A.b); this.slack = true; } }
     else if (this.slack && !want) { if (Math.abs(this.lever) < 0.06) this.slack = false; }
     else if (Math.abs(this.lever) > 0.06 && this.powered && !G.both.waits) { // the lever: slower through each age, so that it can be caught
-      const near = smooth(0.3, 0.02, Math.abs(this.s - Math.round(this.s))), v = Math.sign(this.lever) * Math.abs(this.lever) ** 1.3 * lerp(0.46, 0.2, near); this.vel = damp(this.vel, v, 5, dt); let n = this.s + this.vel * dt; if (n < 0) { n = 0; this.vel = 0; } if (n > max) { if (max === 4 && this.lever > 0.5) this.deny(5); n = max; this.vel = 0; } if (Math.abs(n - Math.round(this.s)) > 0.004) this.depart(); this.s = n;
+      this.pace = 5; const near = smooth(0.3, 0.02, Math.abs(this.s - Math.round(this.s))), v = Math.sign(this.lever) * Math.abs(this.lever) ** 1.3 * lerp(0.46, 0.2, near); this.vel = damp(this.vel, v, 5, dt); let n = this.s + this.vel * dt; if (n < 0) { n = 0; this.vel = 0; } if (n > max) { if (max === 4 && this.lever > 0.5) this.deny(5); n = max; this.vel = 0; } if (Math.abs(n - Math.round(this.s)) > 0.004) this.depart(); this.s = n;
     } else if (Math.abs(this.lever) > 0.5) this.deny(this.lever > 0 ? 3 : 1);
     else if (this.away) { const i = Math.round(this.s), d = i - this.s; this.vel = damp(this.vel, clamp(d * 2.6, -0.5, 0.5), 7, dt); this.s += this.vel * dt; if (Math.abs(i - this.s) < 0.003) this.arrive(i); }
     if (this.away) this.whirl(); const v = Math.abs(this.s - s0) / Math.max(dt, 1e-3); this.speed = damp(this.speed, this.away ? clamp(0.25 + v * 1.7) : 0, this.away ? 3 : 4, dt); this.gaze(dt); G.leverBall = M.ball.getWorldPosition(new THREE.Vector3());
   }
   /** The valley in between. */
-  private whirl() { const f = this.s - Math.floor(this.s), turns = settings.reduceMotion ? 1 : 5; G.world.sunSpin = f < 0.0005 ? 0 : f * TAU * turns; G.world.apply(this.s); const det = Math.round(this.s); if (det !== this.lastDet) { this.lastDet = det; emit('detent', det); } }
+  private whirl() { const k = Math.floor(this.s), f = this.s - k; if (k !== this.leg || f < 0.0005) { this.leg = k; this.days = this.pace; } G.world.sunSpin = f < 0.0005 ? 0 : f * TAU * (settings.reduceMotion ? 1 : this.days); G.world.apply(this.s); const det = Math.round(this.s); if (det !== this.lastDet) { this.lastDet = det; emit('detent', det); } }
   private gaze(dt: number) {
     this.angle += dt * 0.11; const c = G.cam; if (c.shot) { const a = 0.35 + Math.sin(this.angle) * 0.22, tall = innerWidth / innerHeight < 0.8, d = (tall ? 9.2 : 7.6) - this.speed * 0.5, y = G.terrain.h(0, 0); c.shot.pos.set(Math.sin(a) * d, y + (tall ? 2.6 : 2.15), Math.cos(a) * d); c.shot.fov = this.fov + this.speed * 6; }
     G.r.fx.speed.value = settings.reduceMotion ? 0 : damp(G.r.fx.speed.value, this.speed * 0.45, 5, dt); G.machine.update(dt, this.speed, this.lever);
