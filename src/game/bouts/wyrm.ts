@@ -35,8 +35,8 @@ export class Jubilee extends Giant {
   mounted() { this.gaze(false); this.pose({ wing: 0.3 }, 5); }
   update(dt: number) { super.update(dt); if (this.st !== 'sleep') this.wisps(dt, this.st === 'friend' ? 3 : [9, 13, 18][this.phase] + this.charge * 14, this.phase === 2 && this.fighting); }
   /** With somebody up: at a trot it walks like a dragon, and beyond that it goes like an express. */
-  carried(dt: number) {
-    super.carried(dt); const v = Math.abs(G.mounts.v), g = this.q.goal, roll = v > 7.6 && !G.mounts.air; if (g.tuck > 0.5 !== roll && !this.q.air) emit('giant', this, roll ? 'chuff' : 'clank', this.pos, 4); g.tuck = roll ? 1 : 0; g.crouch = roll ? 1.9 : 0; if (g.flap < 0.1) g.wing = roll ? 0.18 : 0.3; this.wisps(dt, 5 + v * 0.4, false, 0.55);
+  carried(dt: number, by: Mounts) {
+    super.carried(dt, by); const v = Math.abs(by.v), g = this.q.goal, roll = v > 7.6 && !by.air; if (this.fast !== roll && !this.q.air) { this.fast = roll; emit('giant', this, roll ? 'chuff' : 'clank', this.pos, 4); } g.tuck = roll ? 1 : 0; g.crouch = roll ? 1.9 : 0; if (g.flap < 0.1) g.wing = roll ? 0.18 : 0.3; this.wisps(dt, 5 + v * 0.4, false, 0.55);
     if (roll) { const F = G.fx; if (F.rand() < dt * 30) for (const s of [1, -1]) { this.ahead(-1.6 + 3.3 * (F.rand() < 0.5 ? 1 : 0), 1.25 * s, Q); F.add({ x: Q.x, y: this.pos.y + 0.1, z: Q.z, vx: -Math.sin(this.yaw) * 3, vy: 1.5 + F.rand(), vz: -Math.cos(this.yaw) * 3, g: 6, size: 0.13, life: 0.4, kind: 5, hex: '#ffd27a', a: 1, drag: 1 }); } }
   }
   /** Out of the chimneys. */
@@ -44,7 +44,7 @@ export class Jubilee extends Giant {
     if ((this.puffT -= dt * rate) > 0) return; this.puffT = 1; const F = G.fx, s = F.rand() < 0.5 ? 1 : -1; this.local('head', 0.42 * s, 1.50, -0.46, Q); F.add({ x: Q.x, y: Q.y, z: Q.z, vx: this.vx * 0.3, vy: (2 + F.rand()) * (2 - k), vz: this.vz * 0.3, size: 0.3 * k, grow: 1.5 * k, life: 1.3 * k, hex: hot ? '#6d6470' : '#ffffff', a: 0.5 * k, drag: 0.7, wind: 1 }); if (hot) F.add({ x: Q.x, y: Q.y, z: Q.z, vy: 3, size: 0.42, grow: -0.3, life: 0.35, kind: 1, hex: '#ff9a3a', a: 0.9, wind: 0.3 });
   }
   /** The whistle, with its own cloud. */
-  private toot(k = 1) { emit('giant', this, 'whistle', this.pos, k); this.local('hip', 0, 1.30, 0.23, Q); const up = G.mounts?.giant === this; G.fx.burst(Math.round(9 * k), { x: Q.x, y: Q.y, z: Q.z, size: up ? 0.2 : 0.35, grow: up ? 1.1 : 2.2, life: up ? 0.6 : 0.9, hex: '#ffffff', a: up ? 0.45 : 0.7, vy: up ? 11 : 5 * k, drag: 2 }, 0.1, 1.2); }
+  private toot(k = 1) { emit('giant', this, 'whistle', this.pos, k); this.local('hip', 0, 1.30, 0.23, Q); const up = G.mounts?.high === this || !!G.both?.steed.holds(this); G.fx.burst(Math.round(9 * k), { x: Q.x, y: Q.y, z: Q.z, size: up ? 0.2 : 0.35, grow: up ? 1.1 : 2.2, life: up ? 0.6 : 0.9, hex: '#ffffff', a: up ? 0.45 : 0.7, vy: up ? 11 : 5 * k, drag: 2 }, 0.1, 1.2); }
   /** From its mouth to there. */
   private flame(to: V3, k = 1) {
     this.mouth(M); this.beams[0].set(M, to, 0.34 * k, 0.75, FIRE, -1); const F = G.fx, d = Q.copy(to).sub(M), l = d.length(); d.divideScalar(l || 1); const v = l / 0.42; for (let i = 0; i < 4; i++) { const w = 0.16; F.add({ x: M.x, y: M.y, z: M.z, vx: (d.x + (F.rand() - 0.5) * w) * v, vy: (d.y + (F.rand() - 0.5) * w) * v, vz: (d.z + (F.rand() - 0.5) * w) * v, size: 0.4 + 0.3 * F.rand(), grow: (i % 2 ? 4.2 : 2.6) * k, life: 0.42, kind: i % 2 ? 2 : 1, hex: ['#ffb45a', '#ff9a3a', '#ff6a24'][i % 3], a: i % 2 ? 0.6 : 0.9, drag: 0, wind: 0 }); } if (F.rand() < 0.5) F.add({ x: to.x, y: to.y + 0.4, z: to.z, vy: 2, size: 0.8, grow: 1.6, life: 0.7, hex: '#7a6a66', a: 0.45, drag: 1 });

@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import type { Feeling, Human, Pose } from '../actors/human';
+import { drip, Gear } from '../actors/gear';
 import { bodyOf } from '../actors/seafolk';
-import { figure, makeFloat, Reel, THINGS, Twine, Whip } from '../actors/tackle';
+import { figure } from '../actors/tackle';
 import { emit, G, on } from '../core/g';
 import { inp } from '../core/input';
 import type { Tx } from '../core/i18n';
 import { clamp, damp, dampAngle, ease, lerp, smooth, wrapPi } from '../core/math';
 import { settings } from '../core/settings';
 import { save, touch } from '../core/state';
-import { Swarm } from '../render/swim';
 import { U } from '../render/uniforms';
 import { CATCHES, FISHING, type Catch } from '../text/fishing';
 import { FOUND, SEA } from '../text/sea';
@@ -17,21 +17,21 @@ import { CATCH, HOLE } from '../world/reef';
 import { act } from './interact';
 import { Tussle } from './tussle';
 
-type V3 = THREE.Vector3; const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), DOWN = V(0, -1, 0), W = V(), W2 = V(), D = V(), E = new THREE.Euler(), ONE = [1, 1, 1];
+type V3 = THREE.Vector3; const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), DOWN = V(0, -1, 0), W = V(), W2 = V(), D = V(), E = new THREE.Euler();
 /** ready: rod out; wind, cast; wait: float on the water; strike, fight; land: out it comes; show; free: back it goes; lost; reel: in again for another go */
 type St = 'off' | 'ready' | 'wind' | 'cast' | 'wait' | 'strike' | 'fight' | 'land' | 'show' | 'free' | 'lost' | 'reel';
 /** Somewhere to throw to: a heading, and from where to where along it there is water enough. */
 interface Reach { yaw: number; a: number; b: number; /** The first water along the way, however shallow. */ edge: number; ice?: [number, number] }
 /** Whatever is taking an interest in the bait. */
-interface Bait { c: Catch; s: number; L: number; cm: number; p: V3; v: V3; yaw: number; pitch: number; roll: number; bend: number; beat: number; side: number; fear: boolean; tint: readonly number[] }
+interface Bait { c: Catch; s: number; L: number; cm: number; p: V3; v: V3; yaw: number; pitch: number; roll: number; bend: number; beat: number; side: number; fear: boolean }
 export interface Haul { c: Catch; cm: number; first: boolean; record: boolean; clean: boolean; keep: boolean }
-const NEED = 0.6, BITE = 0.95, HAND = V(0, 1.07, 0);
+const NEED = 0.6, BITE = 0.95;
 
 /** Merryn, an umbrella with a rod in it, and whoever is hungry. */
 export class Angler {
   st: St = 'off'; t = 0; power = 0; tus: Tussle | null = null; got: Haul | null = null; /** What there is to say about the last try. */ msg: { t: Tx; line?: Tx; bad?: boolean; n: number } | null = null; bait: Bait | null = null; /** Seconds since it bit, or -1. */ bite = -1; hold = false; /** Where the rod points, in body space. */ el = 0.7; az = 0; float = V(); tip = V();
   private place: Reach | null = null; private at: Reach = { yaw: 0, a: 3, b: 6, edge: 1 }; private look = 0; private still = 0; private was = false; private nibs = 0; private clock = 0; private dip = 0; private near = 0; private from = V(); private to = V(); private T = 1; private flown = false; private load = 0; private pull = V(0, -1, 0); private out = 0; private crank = 0; private ticks = 0; private lateral = 0; private luck = [0, 0, 0, 0, 0, 0]; private fled = 0; private strained = 0; private ring = 0; private leapt = 0; private said = 0; private quits = 0;
-  private whip = new Whip(); private twine = new Twine(); private bob = makeFloat(); private reel = new Reel(); private things: Record<string, THREE.Group> = {}; private swarms: Record<string, Swarm> = {}; private shown: Swarm | null = null; private thing: THREE.Group | null = null; private mark = V(0, 0, 0);
+  /** Rod, reel, line and float, and the shape of whoever has taken it. */ gear!: Gear; private mark = V(0, 0, 0);
   private shot = { pos: V(), look: V(), fov: 48 }; private aim = { pos: V(), look: V(), fov: 48 }; private yawTo = 0; stance: [number, number, number][] = [[0.12, 0.1, 0.25], [-0.12, -0.1, -0.45]]; private q = Q(); private up = V(0, 1, 0); private fin = V(); private rest = 0;
   get on() { return this.st !== 'off'; }
   /** Which little picture the bar shows. */ get figure() { return this.bait ? figure(this.bait.c.body) : 'fish'; }
@@ -39,14 +39,14 @@ export class Angler {
   get mood(): Feeling { const s = this.st; return s === 'fight' ? (this.tus!.strain > 0.35 || this.tus!.slack > 0.5 ? 'wince' : 'firm') : s === 'strike' ? 'shout' : s === 'wind' || s === 'cast' ? 'firm' : s === 'wait' ? (this.bite >= 0 ? 'surprise' : 'curious') : s === 'show' ? (this.got!.c.body === 'thing' ? 'curious' : 'joy') : s === 'land' ? (this.t > 0.5 ? 'joy' : 'surprise') : s === 'lost' ? (this.t < 0.5 ? 'surprise' : 'sad') : s === 'free' ? 'happy' : 'calm'; }
 
   init() {
-    for (const o of [this.whip.group, this.twine.group, this.bob]) { G.r.show(o, { shadow: 'dynamic', reflect: true }); o.visible = false; G.r.scene.add(o); } this.reel.group.visible = false; G.r.show(this.reel.group, { shadow: 'dynamic', reflect: true }); G.player.umb.group.add(this.reel.group);
+    this.gear = new Gear(G.player.umb);
     const P = () => G.player; act({ id: 'fish', era: null, rank: -0.9, r: 12, up: 14, label: (() => (this.place?.ice ? FISHING.ice : FISHING.start)) as unknown as Tx, at: (o) => { const q = this.place; return q ? (q.ice ? o.set(q.ice[0], this.level + 0.25, q.ice[1]) : o.set(P().pos.x + Math.sin(q.yaw) * (q.a + 0.6), this.level + 0.2, P().pos.z + Math.cos(q.yaw) * (q.a + 0.6))) : o.set(0, -99, 0); }, when: () => !!this.place && this.st === 'off' && this.still > 0.3 && this.free, run: () => this.begin() });
     act({ id: 'unfish', era: null, r: 20, up: 20, in: ['fish'], dock: 'corner', label: FISHING.stop, at: (o) => o.copy(P().pos).setY(P().pos.y + 1), when: () => (this.st === 'ready' || this.st === 'wait') && this.t > 0.2 && this.bite < 0, run: () => this.quit() });
     act({ id: 'keepfish', era: 2, r: 20, up: 20, in: ['fish'], dock: 'none', label: FISHING.keep, at: (o) => o.copy(P().pos).setY(P().pos.y + 1), when: () => this.st === 'show' && this.t > 0.5 && !!this.got?.keep, run: () => this.keep() });
     on('arrive', () => this.drop()); on('scuffle', (go: boolean) => { if (go && this.on) this.quit(); });
   }
   /** The reel goes with whichever umbrella is Merryn's. */
-  clip(umb: { group: THREE.Group }) { umb.group.add(this.reel.group); }
+  clip(umb: { group: THREE.Group }) { this.gear?.clip(umb); }
   private get level() { return G.iceY ?? U.uWater.value; }
   /** Nothing else wants doing first. */
   private get free() { const P = G.player; return P.state === 'ground' && !P.hand.kind && !G.foes?.busy && !G.ride.on && !G.mounts.on && !G.flight.on && !G.talk.active && !G.scene.on; }
@@ -78,16 +78,11 @@ export class Angler {
   }
   private last = '';
   private invite() {
-    const c = this.next ? CATCHES.find((q) => q.id === this.next)! : this.choose(); this.next = ''; const s = lerp(...c.size, Math.random() ** 1.5), L = c.body === 'thing' ? 0.25 : bodyOf(c.body).L, a = this.at.yaw + (Math.random() < 0.5 ? 1 : -1) * lerp(0.7, 1.5, Math.random()), r = this.at.ice ? 1.6 : lerp(2.6, 3.8, Math.random()), t = c.tint ? new THREE.Color(c.tint) : null;
-    this.bait = { c, s, L, cm: Math.round(L * s * c.cm), p: V(this.float.x + Math.sin(a) * r, this.level - 1.1, this.float.z + Math.cos(a) * r), v: V(), yaw: a + Math.PI, pitch: 0, roll: 0, bend: 0, beat: 0, side: Math.sin(a - this.at.yaw) > 0 ? 1 : -1, fear: false, tint: t ? [t.r, t.g, t.b] : ONE };
-    this.last = c.id; this.nibs = c.body === 'thing' ? 0 : c.giant ? 1 : Math.floor(Math.random() * 3.4); this.clock = lerp(1.7, 3.6, Math.random()) * (c.body === 'thing' ? 1.3 : 1); this.near = 0; this.bite = -1; this.fled = 0; this.model();
+    const c = this.next ? CATCHES.find((q) => q.id === this.next)! : this.choose(); this.next = ''; const s = lerp(...c.size, Math.random() ** 1.5), L = c.body === 'thing' ? 0.25 : bodyOf(c.body).L, a = this.at.yaw + (Math.random() < 0.5 ? 1 : -1) * lerp(0.7, 1.5, Math.random()), r = this.at.ice ? 1.6 : lerp(2.6, 3.8, Math.random());
+    this.bait = { c, s, L, cm: Math.round(L * s * c.cm), p: V(this.float.x + Math.sin(a) * r, this.level - 1.1, this.float.z + Math.cos(a) * r), v: V(), yaw: a + Math.PI, pitch: 0, roll: 0, bend: 0, beat: 0, side: Math.sin(a - this.at.yaw) > 0 ? 1 : -1, fear: false };
+    this.last = c.id; this.nibs = c.body === 'thing' ? 0 : c.giant ? 1 : Math.floor(Math.random() * 3.4); this.clock = lerp(1.7, 3.6, Math.random()) * (c.body === 'thing' ? 1.3 : 1); this.near = 0; this.bite = -1; this.fled = 0; this.gear.pick(c);
   }
   /** For tests: who is to bite next. */ next = '';
-  private model() {
-    const b = this.bait!; if (this.shown) this.shown.group.visible = false; if (this.thing) this.thing.visible = false; this.shown = this.thing = null;
-    if (b.c.body === 'thing') { const g = (this.things[b.c.id] ??= (() => { const o = THINGS[b.c.id](); G.r.show(o, { shadow: 'dynamic', reflect: true }); G.r.scene.add(o); return o; })()); this.thing = g; g.visible = false; g.scale.setScalar(1.35); }
-    else { const w = (this.swarms[b.c.body] ??= (() => { const o = new Swarm(bodyOf(b.c.body), 1, { value: 1 }); G.r.scene.add(o.group); return o; })()); this.shown = w; }
-  }
 
   // ------------------------------------------------------------------------------------------------ what happens
   update(dt: number) {
@@ -114,7 +109,7 @@ export class Angler {
   }
   /** Where the camera is, seen from here, near enough. */
   private get facing() { const P = G.player.pos; return Math.atan2(this.aim.pos.x - P.x, this.aim.pos.z - P.z) + 0.26; }
-  private again() { this.msg = null; this.got = null; this.tus = null; this.bite = -1; this.yawTo = this.at.yaw; this.was = true; if (this.shown) this.shown.group.visible = false; if (this.thing) this.thing.visible = false; this.bait = null; this.go('ready'); }
+  private again() { this.msg = null; this.got = null; this.tus = null; this.bite = -1; this.yawTo = this.at.yaw; this.was = true; this.gear.pick(null); this.bait = null; this.go('ready'); }
   private throwIt() { const a = this.at, P = G.player.pos, d = a.ice ? a.a : lerp(a.a + 0.35, a.b, ease(this.power)); this.to.set(P.x + Math.sin(a.yaw) * d, this.level, P.z + Math.cos(a.yaw) * d); if (a.ice) this.to.set(a.ice[0], this.level + 0.012, a.ice[1]); this.T = 0.42 + d * 0.045; this.flown = false; this.go('cast'); }
   private ripple(x: number, z: number, k: number) { if (!this.at.ice) G.r.water.ripple(x, z, k); }
   private haulIn(m?: Tx, bad = true, line?: Tx) { this.from.copy(this.float); if (m) this.tell(m, bad, line); this.go('reel'); }
@@ -174,10 +169,9 @@ export class Angler {
     else if (st === 'land') { const q = smooth(0, 0.22, t); el = lerp(1.1, 1.75, q); rate = 24; reel = 0; P.hr.set(-0.2, lerp(-0.1, 0.24, q), lerp(0.24, 0.14, q)); P.pitch = -0.16 * q * (1 - smooth(0.5, 0.9, t)); P.spine = -0.1 * q; P.headP = -0.24 * q * (1 - smooth(0.7, 1.05, t)); P.y = -0.05 + 0.06 * q; P.hl.set(0.26, lerp(-0.2, 0.2, q), 0.3); foot(0.14, 0.12, 0.3, 0.14, -0.12, 0.5); k = 18; if (t > 0.62) this.hold2(P, smooth(0.62, 1, t)); }
     else if (st === 'show') { reel = 0; this.hold2(P, 1); foot(0.12, 0.06, 0.32, 0.12, -0.05, 0.42); k = 11; const b = 0.5 + 0.5 * Math.sin(c * 2.2); P.y = 0.008 * b; P.headR = 0.07 + 0.02 * Math.sin(c * 1.3); }
     else if (st === 'free') { const q = smooth(0.12, 0.55, t) * (1 - smooth(1.35, 1.9, t)), o = smooth(0.78, 0.95, t); P.y = -0.43 * q; P.pitch = 0.3 * q; P.spine = 0.26 * q; P.headP = 0.22 * q; foot(0.14, 0.22 * q, 0.1, 0.13, -0.32 * q, 0.2); P.tr = 0.9 * q; const wide = lerp(0.12, 0.2, o); P.hl.set(wide, lerp(-0.2, -0.42, q), 0.38 + 0.08 * o); P.hr.set(-wide, lerp(-0.2, -0.42, q), 0.38 + 0.08 * o); P.gl = P.gr = lerp(0.5, 0.05, o); reel = 0; k = 12; }
-    if (reel) { const g = this.reel.grip; g.updateWorldMatrix(true, false); this.inChest(h, W.setFromMatrixPosition(g.matrixWorld)); if (W.length() < 0.75) P.hl.copy(W); P.gl = 0.92; }
-    this.reel.turn(this.crank - this.spun); this.spun = this.crank; this.el = damp(this.el, el, rate, dt); this.az = damp(this.az, az, rate, dt); return k;
+    if (reel) { const g = this.gear.reel.grip; g.updateWorldMatrix(true, false); this.inChest(h, W.setFromMatrixPosition(g.matrixWorld)); if (W.length() < 0.75) P.hl.copy(W); P.gl = 0.92; }
+    this.el = damp(this.el, el, rate, dt); this.az = damp(this.az, az, rate, dt); return k;
   }
-  private spun = 0;
   /** How a catch is held up for inspection: by the lip beside one's face, or along both arms. */
   private hold2(P: Pose, k: number) {
     const b = this.bait!; if (!b) return; if (b.c.hang) { P.hr.lerp(W.set(-0.40, 0.10 + 0.012 * Math.sin(G.time * 2.2), 0.24), k); P.er.set(-0.75, -1, -0.1); P.hl.lerp(W.set(0.235, -0.40, 0.045), k); P.el.set(1, 0.05, -0.45); P.x = lerp(P.x, 0.03, k); P.bend = -0.05 * k; P.twist = -0.16 * k; P.spine = -0.04; P.headY = -0.10 * k; }
@@ -192,18 +186,18 @@ export class Angler {
 
   /** Rod, line, float and fish, once everybody is standing where they are going to stand. */
   after(dt: number) {
-    const on = this.on, st = this.st, t = this.t; if (!on) { if (this.twine.group.visible || this.bob.visible) { for (const o of [this.whip.group, this.twine.group, this.bob]) o.visible = false; this.reel.group.visible = false; if (this.shown) this.shown.group.visible = false; if (this.thing) this.thing.visible = false; this.out = 0; } return; }
-    const u = G.player.umb.group as THREE.Group, b = this.bait, h: Human = G.player.human, w = this.level, k = u.scale.x; D.set(0, 1, 0).applyQuaternion(u.quaternion); W.copy(HAND).multiplyScalar(k).applyQuaternion(u.quaternion).add(u.position); this.reel.group.visible = this.out > 0.12; const water = st === 'fight' || st === 'strike', far = this.float.distanceTo(W);
+    const on = this.on, st = this.st, t = this.t, R = this.gear, k = R.k; if (!on) { R.hide(); this.out = 0; return; }
+    const b = this.bait, h: Human = G.player.human, w = this.level, water = st === 'fight' || st === 'strike'; W.copy(R.root(G.player.umb.group));
     // what the rod has to put up with
     let load = 0.1; const T0 = water && b ? b.p : this.float; this.pull.subVectors(T0, W); if (this.pull.lengthSq() < 0.01) this.pull.copy(DOWN); this.pull.normalize(); if (st === 'fight' && this.tus) load = 0.42 + 0.34 * this.rest + 0.2 * this.tus.strain + 0.05 * Math.sin(this.tus.t * 9); else if (st === 'strike') load = 0.7 * smooth(0, 0.12, t); else if (st === 'cast') load = t < 0.17 ? -0.0 : 0.05; else if (st === 'land') load = 0.5 * (1 - smooth(0.25, 0.6, t)); else if (st === 'wait') load = 0.12 + 0.35 * this.dip; else if (st === 'ready' || st === 'wind') { load = 0.13; this.pull.copy(DOWN); }
-    if (st === 'cast' && t < 0.3) { load = 0.75 * Math.sin(clamp(t / 0.3) * Math.PI); this.pull.set(-Math.sin(this.at.yaw), 0.35, -Math.cos(this.at.yaw)).normalize(); } this.load = damp(this.load, load, st === 'lost' ? 30 : 18, dt); const sway = st === 'lost' ? Math.sin(t * 34) * Math.exp(-t * 4) : st === 'ready' ? 0.02 * Math.sin(G.time * 2) : 0; this.whip.out = this.out; this.whip.update(W, D, this.pull, this.load, sway); this.tip.copy(this.whip.tip);
+    if (st === 'cast' && t < 0.3) { load = 0.75 * Math.sin(clamp(t / 0.3) * Math.PI); this.pull.set(-Math.sin(this.at.yaw), 0.35, -Math.cos(this.at.yaw)).normalize(); } this.load = damp(this.load, load, st === 'lost' ? 30 : 18, dt); const sway = st === 'lost' ? Math.sin(t * 34) * Math.exp(-t * 4) : st === 'ready' ? 0.02 * Math.sin(G.time * 2) : 0; k.out = this.out; k.load = this.load; k.pull.copy(this.pull); k.sway = sway; k.crank = this.crank; this.tip.copy(R.rod());
     // the float
     const hang = st === 'ready' || st === 'wind' || (st === 'cast' && !this.flown); if (hang) { const l = 0.42 + 0.1 * Math.sin(G.time * 1.3); this.to2.copy(this.tip).setY(this.tip.y - l); this.float.lerp(this.to2, 1 - Math.exp(-(st === 'cast' ? 9 : 15) * dt)); if (this.float.distanceTo(this.tip) > l * 1.2) this.float.sub(this.tip).setLength(l * 1.2).add(this.tip); } if (st === 'lost') { this.float.lerpVectors(this.from, this.tip, ease(clamp((t - 0.05) / 0.5))); this.float.y += Math.sin(clamp((t - 0.05) / 0.5) * Math.PI) * 0.9; }
-    if (st === 'fight' || st === 'strike') this.float.copy(this.enters(W2)); const bobs = this.out > 0.35 && st !== 'land' && st !== 'show' && st !== 'free' && !(st === 'fight'); this.bob.visible = bobs; const size = clamp(G.r.camera.position.distanceTo(this.float) * 0.16, 0.9, 1.7); this.bob.scale.setScalar(size); this.bob.position.copy(this.float); this.up.lerp(hang || st === 'reel' || st === 'lost' || st === 'cast' ? W2.subVectors(this.tip, this.float).normalize() : W2.set(Math.sin(G.time * 1.7) * 0.1 + 0.25 * this.dip * (b?.side ?? 1), 1, Math.cos(G.time * 1.3) * 0.1).normalize(), 1 - Math.exp(-12 * dt)).normalize(); this.bob.quaternion.setFromUnitVectors(W2.set(0, 1, 0), this.up);
+    if (st === 'fight' || st === 'strike') this.float.copy(this.enters(W2)); const bobs = this.out > 0.35 && st !== 'land' && st !== 'show' && st !== 'free' && !(st === 'fight'); k.bob = bobs; k.float.copy(this.float); const size = R.size; this.up.lerp(hang || st === 'reel' || st === 'lost' || st === 'cast' ? W2.subVectors(this.tip, this.float).normalize() : W2.set(Math.sin(G.time * 1.7) * 0.1 + 0.25 * this.dip * (b?.side ?? 1), 1, Math.cos(G.time * 1.3) * 0.1).normalize(), 1 - Math.exp(-12 * dt)).normalize(); k.up.copy(this.up);
     // the fish
-    if (b) this.beast(b, h, w, dt); const end = (st === 'fight' || st === 'strike' || st === 'land') && b ? this.mouth(W2, b) : W2.copy(this.float).addScaledVector(this.up, 0.19 * size); if (st === 'strike') end.lerp(this.float, 0.3); const l = this.tip.distanceTo(end), sag = hang ? 0 : st === 'wait' ? Math.min(0.9, l * 0.16) * (1 - 0.8 * this.dip) : st === 'cast' ? 0.25 + l * 0.05 : st === 'reel' || st === 'lost' ? 0.2 : st === 'fight' ? 0.10 * (1 - this.rest) : 0.02; this.twine.group.visible = this.out > 0.3 && st !== 'show' && st !== 'free' && !(st === 'land' && t > 0.8); if (this.twine.group.visible) this.twine.update(this.tip, end, sag, st === 'fight' ? 0.25 + this.rest * 0.5 + (this.tus?.strain ?? 0) : 0, st === 'fight' || st === 'land' || st === 'strike' ? -99 : this.at.ice ? w + 0.01 : w + 0.008);
+    k.c = b?.c ?? null; k.seen = false; if (b) this.beast(b, h, w, dt); const end = (st === 'fight' || st === 'strike' || st === 'land') && b ? this.mouth(W2, b) : W2.copy(this.float).addScaledVector(this.up, 0.19 * size); if (st === 'strike') end.lerp(this.float, 0.3); const l = this.tip.distanceTo(end); k.sag = hang ? 0 : st === 'wait' ? Math.min(0.9, l * 0.16) * (1 - 0.8 * this.dip) : st === 'cast' ? 0.25 + l * 0.05 : st === 'reel' || st === 'lost' ? 0.2 : st === 'fight' ? 0.10 * (1 - this.rest) : 0.02; k.line = this.out > 0.3 && st !== 'show' && st !== 'free' && !(st === 'land' && t > 0.8); k.end.copy(end); k.hum = st === 'fight' ? 0.25 + this.rest * 0.5 + (this.tus?.strain ?? 0) : 0; k.lies = !(water || st === 'land'); R.rest();
     if (st === 'wind' && this.power > 0.02 && !this.at.ice) { const a = this.at, d = lerp(a.a + 0.35, a.b, ease(this.power)), P = G.player.pos; this.mark.set(P.x + Math.sin(a.yaw) * d, w + 0.03, P.z + Math.cos(a.yaw) * d); if ((this.ring -= dt) < 0) { this.ring = 0.07; G.fx.add({ x: this.mark.x, y: this.mark.y, z: this.mark.z, kind: 7, size: 0.42, grow: 0.9, life: 0.4, hex: '#ffe9a0', a: 0.75 }); } }
-    if (st === 'show') G.player.human.look = this.gaze(this.fin); this.view(dt); void far;
+    if (st === 'show') G.player.human.look = this.gaze(this.fin); this.view(dt);
   }
   private to2 = V();
   /** Where the hook sits. */
@@ -218,12 +212,12 @@ export class Angler {
     if (st === 'strike') { this.swim(dt, W.set(this.float.x + Math.sin(this.at.yaw) * 1.2, w - 0.6, this.float.z + Math.cos(this.at.yaw) * 1.2), 3); }
     else if (st === 'land') { // out of the water, over her head and into her hands
       const k = clamp((t - 0.02) / 0.86), e = k * k * (3 - 2 * k) * 0.35 + k * 0.65, to = this.held(this.to2, h, b), top = Math.max(1.5, to.y - w + 0.9); b.p.lerpVectors(this.from, to, e); b.p.y += Math.sin(k * Math.PI) * top * 0.62; const v = Math.cos(k * Math.PI); b.pitch = lerp(-1.25 * clamp(v + 0.2, -0.6, 1), side ? -Math.PI / 2 : 0, smooth(0.62, 1, k)); b.yaw = dampAngle(b.yaw, hy - Math.PI / 2, smooth(0.35, 0.9, k) * 16, dt); b.roll = (1 - k) * Math.sin(k * 9) * 1.1; tail = (Math.sin(t * 26) * 0.75) / Math.max(1, b.L * b.s); b.beat += dt * 30; amp = 1.8;
-      if (k < 0.97 && (this.ring -= dt) < 0) { this.ring = 0.022; const F = G.fx, r = Math.random; F.add({ x: b.p.x + (r() - 0.5) * 0.3, y: b.p.y - 0.05, z: b.p.z + (r() - 0.5) * 0.3, vx: (r() - 0.5) * 0.9, vy: 0.4 * r(), vz: (r() - 0.5) * 0.9, g: 9.6, size: 0.014 + 0.022 * r(), life: 0.75, kind: r() < 0.4 ? 12 : 3, hex: '#dff6ff', a: 0.9, wind: 0 }); if (r() < 0.35) F.add({ x: b.p.x + (r() - 0.5) * 0.5, y: b.p.y + (r() - 0.5) * 0.4, z: b.p.z + (r() - 0.5) * 0.5, kind: 5, size: 0.07 + 0.08 * r(), life: 0.32, hex: '#fff2b0', a: 1 }); } if (k >= 1) this.held(b.p, h, b);
+      if (k < 0.97 && (this.ring -= dt) < 0) { this.ring = 0.022; drip(b.p); } if (k >= 1) this.held(b.p, h, b);
     } else if (st === 'show') { this.held(b.p, h, b); b.roll = 0; b.pitch = side ? -Math.PI / 2 : 0.03 * Math.sin(G.time * 2); b.yaw = hy - Math.PI / 2 + (side ? 0.14 * Math.sin(G.time * 1.1) : 0.12); const q = Math.exp(-t * 0.55), fl = Math.max(0, Math.sin(G.time * 2.1 + Math.sin(G.time * 0.7) * 2)) ** 3; tail = (Math.sin(G.time * 19) * (0.55 * q + 0.24 * fl)) / Math.max(1, b.L * b.s); b.beat += dt * lerp(5, 22, q * 0.7 + fl * 0.3); amp = 0.5 + q + fl; }
     else if (st === 'free') { const a = this.at, P = G.player.pos, d = a.ice ? a.a : Math.max(1.15, a.edge + 0.35); this.mark.set(a.ice ? a.ice[0] : P.x + Math.sin(a.yaw) * d, w, a.ice ? a.ice[1] : P.z + Math.cos(a.yaw) * d); if (t < 0.8) { const o = this.held(this.to2, h, { ...b, c: { ...b.c, hang: false } }); b.p.lerp(o, 1 - Math.exp(-16 * dt)); if (thing) b.p.y = Math.max(b.p.y, o.y); this.from.copy(b.p); b.pitch = damp(b.pitch, 0, 12, dt); b.roll = damp(b.roll, 0, 9, dt); b.yaw = dampAngle(b.yaw, a.yaw - (t > 0.5 ? 0 : Math.PI / 2), 9, dt); b.beat += dt * 12; this.leapt = 0; }
       else if (t < 1.22) { const k = (t - 0.8) / 0.42; b.p.lerpVectors(this.from, this.mark, k); b.p.y += Math.sin(k * Math.PI) * (0.25 + 0.16 * d); b.pitch = damp(b.pitch, lerp(-0.4, 1.1, k), 14, dt); b.yaw = dampAngle(b.yaw, a.yaw, 12, dt); b.beat += dt * 24; tail = (Math.sin(t * 30) * 0.5) / Math.max(1, b.L * b.s); } else { if (!this.leapt) { this.leapt = 1; b.v.set(Math.sin(a.yaw) * 2.4, -1.2, Math.cos(a.yaw) * 2.4); emit(a.ice ? 'plop' : 'splash', ...(a.ice ? [this.mark, 0.6] : [this.mark.x, this.mark.z, clamp(0.12 + 0.3 * b.L * b.s, 0.15, 0.5)])); emit('letgo', b.c.id, thing); } if (thing) { b.p.addScaledVector(W.set(0, -1, 0), dt); b.p.y -= dt * 0.4; } else this.swim(dt, W.set(this.mark.x + Math.sin(a.yaw + 0.4 * b.side) * 7, w - 1.7, this.mark.z + Math.cos(a.yaw + 0.4 * b.side) * 7), 4.6); } }
-    if (thing) { const g = this.thing!, wet = st === 'fight' || st === 'strike'; g.visible = st === 'land' || st === 'show' || st === 'free' || wet; g.position.copy(b.p); if (st === 'show') g.position.y += 0.16; g.rotation.set(st === 'show' ? 0.1 * Math.sin(G.time * 2) : Math.sin(t * 9) * 0.5, st === 'show' ? hy + 0.5 * Math.sin(G.time * 0.9) : t * 5, st === 'show' ? 0.08 * Math.cos(G.time * 1.7) : 0); return; }
-    const s = this.shown; if (!s) return; const hidden = st === 'lost' || st === 'reel' || (this.at.ice && b.p.y < w && st !== 'free' && st !== 'land'); s.begin(); if (st === 'lost' && b.c.giant ? t < 1.4 : !hidden || st === 'reel') { if (st === 'lost' || st === 'reel') this.swim(dt, W.set(this.float.x + Math.sin(this.at.yaw) * 14, w - 2.4, this.float.z + Math.cos(this.at.yaw) * 14), 5); s.add(false, b.p.x, b.p.y, b.p.z, b.s, b.yaw, b.pitch, b.roll, tail, b.beat, amp, b.tint); } s.end();
+    const q = this.gear.k, show = st === 'show'; q.s = b.s; q.tail = tail; q.beat = b.beat; q.amp = amp; if (thing) { q.seen = st === 'land' || show || st === 'free' || st === 'fight' || st === 'strike'; q.p.copy(b.p); if (show) q.p.y += 0.16; q.pitch = show ? 0.1 * Math.sin(G.time * 2) : Math.sin(t * 9) * 0.5; q.yaw = show ? hy + 0.5 * Math.sin(G.time * 0.9) : t * 5; q.roll = show ? 0.08 * Math.cos(G.time * 1.7) : 0; return; }
+    const hidden = st === 'lost' || st === 'reel' || (this.at.ice && b.p.y < w && st !== 'free' && st !== 'land'); if (st === 'lost' && b.c.giant ? t < 1.4 : !hidden || st === 'reel') { if (st === 'lost' || st === 'reel') this.swim(dt, W.set(this.float.x + Math.sin(this.at.yaw) * 14, w - 2.4, this.float.z + Math.cos(this.at.yaw) * 14), 5); q.seen = true; q.tail = tail; q.beat = b.beat; q.p.copy(b.p); q.yaw = b.yaw; q.pitch = b.pitch; q.roll = b.roll; }
   }
   /** The camera stands behind one shoulder; when there is something to look at, it walks round. */
   private view(dt: number, now = false) {

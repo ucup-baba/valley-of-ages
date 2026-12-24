@@ -27,6 +27,8 @@ export const PARTY = {
   lost1: tx('They did not find each other', 'Tidak saling menemukan'),
   lost1Note: tx('Are both on the same Wi-Fi? Some networks, in cafés and offices, do not let devices talk to each other. Then let one phone share its connection, and join that with the other.', 'Apakah Wi-Fi keduanya sama? Sebagian jaringan, misalnya di kafe dan kantor, melarang perangkat saling bicara. Kalau begitu nyalakan hotspot di salah satu HP, lalu sambungkan yang satunya ke situ.'),
   invited: tx('Your friend is coming along.', 'Temanmu ikut.'),
+  room: tx('She keeps her head down a moment longer. There is room for two up here.', 'Kepalanya belum diangkat. Di atas sini masih ada tempat untuk satu lagi.'),
+  caught: tx('Your friend has caught something: {what}, {cm} cm', 'Temanmu dapat ikan: {what}, {cm} cm'), fished: tx('Your friend has fished something up: {what}', 'Temanmu mengail sesuatu: {what}'),
   quiet: tx('Your friend has gone quiet', 'Temanmu diam sebentar'),
   wait: tx('Your friend is in the middle of something. It can wait a moment.', 'Temanmu sedang sibuk. Tunggu sebentar.'),
   gone: tx('Your friend has gone home.', 'Temanmu sudah pulang.'),

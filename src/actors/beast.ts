@@ -11,7 +11,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), N = V();
 export interface BeastOpt { walk: number; run: number; turn: number; r: number; /** Keep this far from the machine. */ shy?: number; solid?: number; free?: (x: number, z: number) => boolean }
 /** An animal that can get from here to there without walking into the lake. What it wants is somebody else's business. */
 export class Beast {
-  q: Quad; pos = V(); yaw: number; v = 0; /** Where the same animal is in somebody else's valley. There is only one of it, so that is where it is. */ led: { x: number; z: number; yaw: number } | null = null; to: { x: number; z: number; run: boolean; near: number; done?: () => void } | null = null; t = 0; state = 'idle'; wait: number; home: { x: number; z: number }; r: Rng; face: number | null = null; cols: Col[] = []; hidden = false; private dodge = 0; private side = 1; private chk = 0; private stuck = 0; /** Legs one could walk into, under a belly one can walk below. */ private legs: Col[] = []; flesh: Flesh;
+  q: Quad; pos = V(); yaw: number; v = 0; /** Where the same animal is in somebody else's valley. There is only one of it, so that is where it is. */ led: { x: number; z: number; yaw: number } | null = null; /** The friend is up there: whoever looks after the friend looks after this, too. */ shown = false; to: { x: number; z: number; run: boolean; near: number; done?: () => void } | null = null; t = 0; state = 'idle'; wait: number; home: { x: number; z: number }; r: Rng; face: number | null = null; cols: Col[] = []; hidden = false; private dodge = 0; private side = 1; private chk = 0; private stuck = 0; /** Legs one could walk into, under a belly one can walk below. */ private legs: Col[] = []; flesh: Flesh;
   constructor(public d: QuadDef, public s: number, seed: number, x: number, z: number, yaw: number, public o: BeastOpt) {
     this.q = new Quad(d, s, seed); this.r = rng(seed * 77 + 5); this.wait = this.r.range(1, 6); this.pos.set(x, this.q.ground(x, z), z); this.home = { x, z }; this.yaw = yaw; this.q.place(this.pos, yaw);
     if (o.solid && d.id !== 'longneck') for (const k of d.heavy ? [-0.32, 0.4] : [0]) this.cols.push({ t: 'c', x, z, y0: this.pos.y - 0.5, y1: this.pos.y + (d.hip + 0.5) * s, r: o.solid * s, noStand: true, noCam: d.hip < 1.2, tag: d.id, hz: k * d.len * s });
@@ -36,7 +36,7 @@ export class Beast {
     pos.y = damp(pos.y, this.q.ground(pos.x, pos.z), 10, dt); if (this.cols.length) this.colliders(); this.q.update(dt, pos, vx, vz, this.yaw);
   }
   update(dt: number) {
-    this.t += dt; this.wait -= dt; if (this.led) { this.follow(dt, this.led); return; } let want = this.yaw, sp = 0; const { pos, o } = this;
+    if (this.shown) return; this.t += dt; this.wait -= dt; if (this.led) { this.follow(dt, this.led); return; } let want = this.yaw, sp = 0; const { pos, o } = this;
     if (this.to) {
       const T = this.to, dx = T.x - pos.x, dz = T.z - pos.z, l = Math.hypot(dx, dz); if (l < T.near) { this.to = null; T.done?.(); } else {
         want = Math.atan2(dx, dz); this.chk -= dt; if (this.chk <= 0) { this.chk = 0.22; const L = Math.min(l, this.d.len * this.s * 0.6 + o.r * this.s + this.v * 0.5 + 0.3), ok = (a: number) => this.free(pos.x + Math.sin(a) * L, pos.z + Math.cos(a) * L); this.dodge = 0; if (l > L * 0.8 && !ok(want)) { for (const a of [0.45, 0.9, 1.4, 1.9, 2.5]) { if (ok(want + a * this.side)) { this.dodge = a * this.side; break; } if (ok(want - a * this.side)) { this.side *= -1; this.dodge = a * this.side; break; } } } }

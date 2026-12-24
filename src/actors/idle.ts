@@ -12,7 +12,7 @@ export const via = (t: number, ...k: [number, T3][]): T3 => { let i = 0; while (
 type Num = 'y' | 'z' | 'x' | 'pitch' | 'roll' | 'yaw' | 'spine' | 'bend' | 'twist' | 'headP' | 'headY' | 'headR' | 'gl' | 'gr' | 'wl' | 'wr' | 'bl' | 'br';
 const to = (v: V3, p: T3, k: number) => { v.x += (p[0] - v.x) * k; v.y += (p[1] - v.y) * k; v.z += (p[2] - v.z) * k; };
 export const add = (P: Pose, k: number, o: Partial<Record<Num, number>>) => { for (const n in o) (P as any)[n] += (o as any)[n] * k; };
-export const L = 1, R = -1; type Side = 1 | -1;
+export const L = 1, R = -1; export type Side = 1 | -1;
 /** Sends one hand somewhere: x is measured outwards on its own side, so both hands understand the same numbers. `e` is where the elbow points, `g` how far the fingers close. */
 export const hand = (P: Pose, s: Side, p: T3, k: number, e?: T3, g?: number) => { to(s > 0 ? P.hl : P.hr, [p[0] * s, p[1], p[2]], k); if (e) to(s > 0 ? P.el : P.er, [e[0] * s, e[1], e[2]], k); if (g != null) { const n = s > 0 ? 'gl' : 'gr'; P[n] += (g - P[n]) * k; } };
 export const both = (P: Pose, p: T3, k: number, e?: T3, g?: number) => { hand(P, L, p, k, e, g); hand(P, R, p, k, e, g); };

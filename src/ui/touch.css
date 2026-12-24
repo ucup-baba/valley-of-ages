@@ -8,3 +8,6 @@
 
 /* one thumb, one button */
 .touchpad.angling .tr, .touchpad.angling .tg, .touchpad.angling .th, .touchpad.hauled .tj, .touchpad.angling .ta { display: none; } .touchpad.angling .tj { width: 104px; height: 104px; background: rgba(143, 102, 29, .92); border-color: var(--brass-light); } .touchpad.angling .tj.down { background: var(--brass); }
+
+/* the back seat */
+.touchpad.behind .tr, .touchpad.behind .tg, .touchpad.behind .th { display: none; }

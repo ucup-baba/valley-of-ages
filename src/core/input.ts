@@ -3,8 +3,8 @@ import { fingers } from './phone';
 import { settings } from './settings';
 
 export type Device = 'kb' | 'touch' | 'xbox' | 'ps';
-type Btn = 'jump' | 'sprint' | 'act' | 'journal' | 'map' | 'menu' | 'back' | 'recenter' | 'prev' | 'next' | 'attack' | 'guard' | 'up' | 'down' | 'left' | 'right';
-const KEYS: Record<string, Btn> = { Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyE: 'act', KeyJ: 'journal', KeyM: 'map', KeyO: 'menu', Escape: 'back', KeyR: 'recenter', KeyQ: 'attack', KeyX: 'guard' };
+type Btn = 'jump' | 'sprint' | 'act' | 'journal' | 'map' | 'menu' | 'back' | 'recenter' | 'prev' | 'next' | 'attack' | 'guard' | 'sign' | 'up' | 'down' | 'left' | 'right';
+const KEYS: Record<string, Btn> = { Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyE: 'act', KeyJ: 'journal', KeyM: 'map', KeyO: 'menu', Escape: 'back', KeyR: 'recenter', KeyQ: 'attack', KeyX: 'guard', KeyT: 'sign' };
 const PAD: [number, Btn][] = [[0, 'jump'], [2, 'act'], [1, 'back'], [3, 'journal'], [7, 'sprint'], [5, 'next'], [9, 'menu'], [8, 'map'], [11, 'recenter'], [4, 'prev'], [5, 'attack'], [4, 'guard'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 
 /** A page may be told that it has no business with gamepads. Then there are none. */
@@ -25,7 +25,7 @@ class Input {
       if (e.ctrlKey || e.metaKey || e.altKey) return; const typing = (e.target as HTMLElement)?.closest?.('input,select,textarea'); this.use('kb');
       const b = KEYS[e.code]; if (!typing) this.keys.add(e.code);
       if (b && !e.repeat && !(typing && b !== 'back')) { this.src.kb[b] = true; this.pressed.add(b); emit('btn', b, e); }
-      if (e.code === 'KeyF' && !typing && !e.repeat) emit('fullscreen');
+      if (e.code === 'KeyF' && !typing && !e.repeat) emit('fullscreen'); if (/^(Digit|Numpad)[1-9]$/.test(e.code) && !typing && !e.repeat) emit('digit', +e.code.slice(-1));
       if ((e.target === el || e.target === document.body) && /^(Space|Arrow|Tab)/.test(e.code) && e.code !== 'Tab') e.preventDefault();
     });
     addEventListener('keyup', (e) => { this.keys.delete(e.code); const b = KEYS[e.code]; if (b) this.src.kb[b] = false; });

@@ -91,7 +91,7 @@ export abstract class Giant {
   /** The light it brings along, and lamps of its own. */ readonly air: Air | null = null; lights: { x: number; y: number; z: number; k: number }[] = [];
   /** How wide the gap is through which the player stays in sight. */ private veil = 0;
   /** Never stands between the camera and the player, on its back or in front of it. */
-  see(dt: number) { const p = G.player.pos, on = this.st !== 'wake' && !G.giants.film && !G.eye && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 45; this.veil = damp(this.veil, on ? (G.mounts?.giant === this ? 2.3 : 1.3) : 0, on ? 5 : 14, dt); this.u.uVeil.value.set(p.x, p.y + (G.player.state === 'ride' ? 0.5 : 0.85), p.z, this.veil < 0.05 ? 0 : this.veil); }
+  see(dt: number) { const p = G.player.pos, on = this.st !== 'wake' && !G.giants.film && !G.eye && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 45; this.veil = damp(this.veil, on ? (G.mounts?.high === this ? 2.3 : 1.3) : 0, on ? 5 : 14, dt); this.u.uVeil.value.set(p.x, p.y + (G.player.state === 'ride' ? 0.5 : 0.85), p.z, this.veil < 0.05 ? 0 : this.veil); }
   /** Where it is solid: bone, radius, half height, and how far along or above the bone. */ protected lumps: [string, number, number, number?, number?][] = [];
   protected script: Act | null = null; protected last = ''; protected cool = 1.5; protected rnd: Rng; protected still = 0; lastHit = 9; private zones: Zone[] = []; readonly beams: [Beam, Beam]; private topple = 0; private hush = 0;
   constructor(era: number, hp: number, r: number) { this.era = era; this.home = ARENAS[era]; this.base = this.max = this.hp = hp; this.r = r; this.rnd = rng(era * 77 + 5); this.beams = G.giants.beams; this.u.uNear.value = 2.6; this.u.uCharge.value = 0.4; }
@@ -158,8 +158,9 @@ export abstract class Giant {
   feel() { this.solid(); }
   /** Those with wings are ridden by the rules of flying. */
   get wings(): { d: FlyDef; b: Winged } | null { return null; }
+  /** At full tilt, with somebody up. */ protected fast = false;
   /** Going about with somebody on top; the rider sees to the rest. */
-  carried(dt: number) { this.t += dt; this.flash = 0; this.u.uFlash.value.w = 0; this.charge = damp(this.charge, 0, 2.5, dt); this.u.uCharge.value = damp(this.u.uCharge.value, 0.9 + this.charge * 1.6, 6, dt); }
+  carried(dt: number, _by: Mounts) { this.t += dt; this.flash = 0; this.u.uFlash.value.w = 0; this.charge = damp(this.charge, 0, 2.5, dt); this.u.uCharge.value = damp(this.u.uCharge.value, 0.9 + this.charge * 1.6, 6, dt); }
 
   // ---- the fight
   set(st: GiantState, script: Act | null = null) { this.st = st; this.t = 0; this.script = script; }
@@ -279,7 +280,7 @@ export class Giants {
   init() {
     const P = () => G.player, free = () => !this.film && !G.mounts?.on && !G.ride?.on && !G.foes?.busy, home = (g: Giant) => Math.hypot(g.pos.x - g.home.x, g.pos.z - g.home.z) < 5, at = (o: V3) => { const g = this.here; return g ? g.nose(o).setY(Math.min(o.y + 0.5, P().pos.y + 2.4)) : o.set(0, -99, 0); }, off = () => this.two.mild === 2;
     act({ id: 'wake-giant', era: null, r: 6.5, up: 9, rank: 0.1, label: () => L(off() ? GIANT.meet : GIANT.wake[G.era]), at, when: () => this.here?.st === 'sleep' && free(), run: () => { const g = this.here!; if (off()) { this.film = this.finale.meet(g); this.film.next(0); } else g.wake(); } });
-    act({ id: 'spar-giant', era: null, r: 3.2, up: 9, rank: 0.3, label: GIANT.again, at, when: () => { const g = this.here; return !!g && g.st === 'friend' && g.t > 3 && !off() && free() && home(g); }, run: () => this.here!.wake() });
+    act({ id: 'spar-giant', era: null, r: 3.2, up: 9, rank: 0.3, label: GIANT.again, at, when: () => { const g = this.here; return !!g && g.st === 'friend' && g.t > 3 && !off() && free() && home(g) && !G.both?.steed.holds(g); }, run: () => this.here!.wake() });
     on('sitdown', () => { const g = this.here; if (g?.fighting && !this.two.on) g.pause(); });
   }
   muster(e = G.era) { this.finale.stop(); for (const g of this.list) if (g.era === e) g.reset(); this.clear(); this.film = null; hold('giant', false); }
@@ -314,9 +315,9 @@ export class Giants {
   strike(x: number, z: number, hex = '#8fe6ff', w = 0.55) { const y = surface(x, z); this.bolts.add(V(x + (this.r() - 0.5) * 7, y + 26, z + (this.r() - 0.5) * 7), V(x, y, z), hex, w); G.fx.burst(10, { x, y: y + 0.2, z, size: 0.26, life: 0.35, kind: 8, hex, vy: 4, g: 10, drag: 1.4 }, 0.3, 7); G.fx.add({ x, y: y + 0.14, z, size: 0.5, grow: 9, life: 0.24, kind: 7, hex, a: 1, wind: 0, drag: 0 }); G.fx.add({ x, y: y + 0.6, z, size: 1.6, grow: 2, life: 0.2, kind: 2, hex, a: 0.9, wind: 0, drag: 0 }); emit('giant', this.here, 'bolt', V(x, y, z)); }
 
   update(dt: number, real: number) {
-    if (G.travel.moving) { this.clear(); G.world.tinge(null, 0, real * 3); return; } const P = G.player, o = G.both?.other as Prey | null, g = this.here, up = !!g && (g.fighting || g.st === 'wake' || g.st === 'last' || g.st === 'wait') && this.two.near(g); const sky = up ? g!.air : G.flight?.sky ?? null; G.world.tinge(sky, up ? [0.8, 0.92, 1][g!.phase] : sky ? 0.85 : 0, real); this.bolts.update(real); if (this.film) { if (this.film.next(real).done) this.film = null; }
+    if (G.travel.moving) { this.clear(); G.world.tinge(null, 0, real * 3); return; } const P = G.player, o = G.both?.other as Prey | null, g = this.here, up = !!g && (g.fighting || g.st === 'wake' || g.st === 'last' || g.st === 'wait') && this.two.near(g); const sky = up ? g!.air : G.flight?.sky ?? G.both?.steed.sky ?? null; G.world.tinge(sky, up ? [0.8, 0.92, 1][g!.phase] : sky ? 0.85 : 0, real); this.bolts.update(real); if (this.film) { if (this.film.next(real).done) this.film = null; }
     if (!this.lit) this.lit = !owed(G.era) && G.r.primed;
-    for (const q of this.list) if (q.era === G.era) { const out = (p: Prey) => Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) > 95, off = !this.lit || (out(P) && G.mode === 'play'), far = off && !(this.lit && o && !out(o)); q.body.root.visible = !off; const held = G.mounts?.giant === q || G.flight?.holds(q); if (held) q.carried(dt); else if (!far) q.update(dt); if (!far) q.see(real); if (q.st === 'friend' && q.t > 6 && !held && !this.two.led) this.stray(q); }
+    for (const q of this.list) if (q.era === G.era) { const out = (p: Prey) => Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) > 95, off = !this.lit || (out(P) && G.mode === 'play'), far = off && !(this.lit && o && !out(o)); q.body.root.visible = !off; const by = G.both?.steed.holds(q) ? G.both.steed.feet : G.mounts?.giant === q || G.flight?.holds(q) ? G.mounts : null, held = !!by; if (by) q.carried(dt, by); else if (!far) q.update(dt); if (!far) q.see(real); if (q.st === 'friend' && q.t > 6 && !held && !this.two.led) this.stray(q); }
     for (let i = this.spikes.length - 1; i >= 0; i--) { const s = this.spikes[i], t = (s.t += dt), k = t < 0.09 ? t / 0.09 : 1 - smooth(1.5, 2.1, t); s.m.position.y = s.y - s.h * 0.9 + s.h * 1.55 * k; if (t > 2.1) { s.m.visible = false; this.spikes.splice(i, 1); } }
     // any of these may reach the player, who may then sit down for tea, which clears the table: so look twice
     for (let i = this.patches.length - 1; i >= 0; i--) { const p = this.patches[i]; if (p && !this.smoulder(p, dt)) this.patches.splice(i, 1); }

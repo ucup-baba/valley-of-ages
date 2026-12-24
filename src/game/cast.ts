@@ -190,8 +190,11 @@ export class Cast {
   private shore(dt: number) {
     for (const k of this.crabs) {
       if (this.busy.has(k as any)) continue; if (k.led) { crawl(k, k.led, dt); continue; } const p = who(k.pos).pos, d = Math.hypot(p.x - k.pos.x, p.z - k.pos.z), near = d < 3.2 + k.s * 1.3; k.t -= dt; for (const c of k.cols) { c.x = k.pos.x; c.z = k.pos.z; c.y0 = k.pos.y - 0.5; c.y1 = k.pos.y + k.s * 0.9; } /* the big one has nothing to prove */ k.c.guard = damp(k.c.guard, near && k.s < 2 ? 1 : 0, 4, dt); if (near) { k.v = damp(k.v, 0, 5, dt); k.yaw += clamp(wrapPi(Math.atan2(p.x - k.pos.x, p.z - k.pos.z) - k.yaw), -0.7, 0.7) * dt; if (k.t < 0) { k.t = 3; emit('animal', 'crab', k.pos, k.s); } }
-      else { if (k.t < 0) { k.t = this.r.range(4, 10); k.dir = this.r() < 0.3 ? 0 : this.r.sign(); k.yaw += this.r.range(-0.4, 0.4); } k.v = damp(k.v, k.dir * 0.32 * Math.sqrt(k.s), 2, dt); }
-      const vx = Math.cos(k.yaw) * k.v, vz = -Math.sin(k.yaw) * k.v, x = k.pos.x + vx * dt, z = k.pos.z + vz * dt, y = G.terrain.h(x, z), q = { x, z }; pushOut(q, k.s * 0.6, y + 0.4, y + 1, 0.5, k.cols); if (Math.hypot(q.x - x, q.z - z) < 0.01 && y > ERAS[5].water + 0.1 && Math.hypot(x, z) < 70 && Math.hypot(x, z) > 7) { k.pos.set(x, y, z); } else { k.dir = -k.dir; k.v = 0; k.yaw += 0.5; } k.c.update(dt, k.pos, vx, vz, k.yaw);
+      else if (k.to != null) { const o = wrapPi(k.to - k.yaw); k.v = damp(k.v, 0, 5, dt); k.yaw += clamp(o * 3, -1.3, 1.3) * dt; if (Math.abs(o) < 0.05) { k.to = null; k.t = Math.max(k.t, 3); } }
+      else { if (k.t < 0) { k.t = this.r.range(4, 10); k.dir = this.r() < 0.3 ? 0 : this.r.sign(); if (k.dir) k.to = k.yaw + this.r.range(-0.4, 0.4); } k.v = damp(k.v, k.dir * 0.32 * Math.sqrt(k.s), 2, dt); }
+      const vx = Math.cos(k.yaw) * k.v, vz = -Math.sin(k.yaw) * k.v, x = k.pos.x + vx * dt, z = k.pos.z + vz * dt, y = G.terrain.h(x, z), q = { x, z }, dry = ERAS[5].water + 0.1, r0 = Math.hypot(k.pos.x, k.pos.z), r1 = Math.hypot(x, z); pushOut(q, k.s * 0.6, y + 0.4, y + 1, 0.5, k.cols);
+      /* the way out of the water, or home from too far away, is always open */ if (Math.hypot(q.x - x, q.z - z) < 0.01 && (y > dry || y >= k.pos.y) && (r1 < 70 || r1 <= r0) && (r1 > 7 || r1 >= r0)) k.pos.set(x, y, z);
+      else if (k.to == null && k.v) { k.v = 0; if (y > dry) { k.dir = -k.dir; k.to = k.yaw + this.r.sign() * this.r.range(0.4, 0.9); } else { const n = G.terrain.normal(k.pos.x, k.pos.z, V()), h = Math.atan2(-n.x, -n.z), a = h - Math.PI / 2, b = h + Math.PI / 2; k.dir = Math.abs(wrapPi(a - k.yaw)) < Math.abs(wrapPi(b - k.yaw)) ? 1 : -1; k.to = k.dir > 0 ? a : b; k.t = 9; } } k.c.update(dt, k.pos, vx, vz, k.yaw);
     }
   }
 }

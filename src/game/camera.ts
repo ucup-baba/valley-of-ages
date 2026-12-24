@@ -35,7 +35,7 @@ export class Cam {
       if (row && settings.camFollow && this.idle > 0.8) { const a = Math.atan2(p.pos.x - row.x, p.pos.z - row.z), off = wrapPi(a - this.yaw), far = Math.hypot(p.pos.x - row.x, p.pos.z - row.z); const side = Math.sign(off) || 1, want = Math.abs(off) > 0.52 ? off - side * 0.52 : Math.abs(off) < 0.3 ? off - side * 0.3 : 0; if (want && far > 1) this.yaw += clamp(want, -1.5, 1.5) * (1 - Math.exp(-(Math.abs(off) > 0.5 ? 1.5 : 2.2) * dt)); this.pitch = damp(this.pitch, big ? 0.13 : 0.3, 0.8, dt); }
       else if (settings.camFollow && this.idle > 1.1 && sp > 1 && p.state !== 'swing' && p.state !== 'hurt') {
         const behind = p.yaw + Math.PI, off = wrapPi(behind - this.yaw), k = clamp(sp / 7) * (Math.abs(off) > 2.5 ? 0.15 : 1) * (p.airborne ? 1.7 : 0.9);
-        this.yaw = dampAngle(this.yaw, behind, k, dt); this.pitch = damp(this.pitch, p.state === 'dive' ? 0.42 : p.state === 'glide' ? 0.26 : G.mounts?.giant ? 0.38 : 0.2, 0.5, dt);
+        this.yaw = dampAngle(this.yaw, behind, k, dt); this.pitch = damp(this.pitch, p.state === 'dive' ? 0.42 : p.state === 'glide' ? 0.26 : G.mounts?.high ? 0.38 : 0.2, 0.5, dt);
       }
     }
     const eye = p.eye ?? 1.45, f = V3(p.pos.x, p.pos.y + eye, p.pos.z);
@@ -43,7 +43,7 @@ export class Cam {
     if (this.focus.distanceTo(f) > 6) this.focus.copy(f);
     const sp = Math.hypot(p.vel.x, p.vel.y * 0.7, p.vel.z), fast = clamp((sp - 4) / 10), want = this.dist * lerp(1, 1.28, fast) * (p.camScale ?? 1) * (this.wide = damp(this.wide, big ? 1.55 : G.foes?.busy ? 1.16 : 1, 2, dt));
     const d = V3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
-    let ok = want; for (let s = 0.35; s < want + 0.2; s += 0.22) if (blocked(this.focus.x + d.x * s, this.focus.y + d.y * s, this.focus.z + d.z * s, 0.24, G.mounts?.giant || G.giants?.on ? 1.1 : 0)) { ok = Math.max(0.55, s - 0.34); break; }
+    let ok = want; for (let s = 0.35; s < want + 0.2; s += 0.22) if (blocked(this.focus.x + d.x * s, this.focus.y + d.y * s, this.focus.z + d.z * s, 0.24, G.mounts?.high || G.giants?.on ? 1.1 : 0)) { ok = Math.max(0.55, s - 0.34); break; }
     this.cur = ok < this.cur ? damp(this.cur, ok, 26, dt) : damp(this.cur, ok, 3.2, dt);
     const pos = this.focus.clone().addScaledVector(d, this.cur); pos.y = Math.max(pos.y, G.terrain.h(pos.x, pos.z) + 0.26); if (G.iceY != null) pos.y = Math.max(pos.y, G.iceY + 0.25);
     pos.y += this.bump.step(0, dt) * 0.12;
@@ -52,7 +52,7 @@ export class Cam {
     if (this.shot) { const a = this.from; pos.copy(a.pos).lerp(this.shot.pos, k); look.copy(a.look).lerp(this.shot.look, k); fov = lerp(a.fov, (this.shot.fov ?? 40) * (tall ? 1.35 : 1), k); }
     else if (this.blend < 1 && this.from) { pos.lerpVectors(this.from.pos, pos, k); look.lerpVectors(this.from.look, look, k); fov = lerp(this.from.fov, fov, k); }
     if (this.shakeAmt > 0.001 && !settings.reduceMotion) { const t = G.real * 31; pos.add(V3(Math.sin(t * 1.3), Math.sin(t * 1.7 + 1), Math.sin(t * 1.1 + 2)).multiplyScalar(this.shakeAmt * 0.12)); this.shakeAmt = damp(this.shakeAmt, 0, 2.5, dt); }
-    this.fov = this.shot || this.blend < 1 ? fov : damp(this.fov, fov, 4, dt); c.fov = this.fov; c.position.copy(pos); this.look.copy(look); this.peep = damp(this.peep, free && this.blend >= 1 && !G.eye ? (G.mounts?.giant ? 3 : big || G.flight?.on ? 1.9 : p.camScale > 1.1 ? 1.7 : 1.15) : 0, 5, dt); U.uPeep.value.set(p.pos.x, p.pos.y + eye * 0.6, p.pos.z, this.peep < 0.02 ? 0 : this.peep); c.up.set(0, 1, 0); c.lookAt(look);
+    this.fov = this.shot || this.blend < 1 ? fov : damp(this.fov, fov, 4, dt); c.fov = this.fov; c.position.copy(pos); this.look.copy(look); this.peep = damp(this.peep, free && this.blend >= 1 && !G.eye ? (G.mounts?.high ? 3 : big || G.flight?.on || G.both?.steed.winged ? 1.9 : p.camScale > 1.1 ? 1.7 : 1.15) : 0, 5, dt); U.uPeep.value.set(p.pos.x, p.pos.y + eye * 0.6, p.pos.z, this.peep < 0.02 ? 0 : this.peep); c.up.set(0, 1, 0); c.lookAt(look);
   }
   /** A two-shot of the player and whoever is talking, from the side with the clearer view. */
   frameTalk(a: V, b: V, height = 1.5) {

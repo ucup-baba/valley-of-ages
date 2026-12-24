@@ -76,8 +76,8 @@ export class LastTide extends Giant {
   private flew = false; private spray = 0; private busy = 0;
   kneel() { this.busy = 0.8; this.pose({ stand: 0, loops: 0, lift: 0, fan: 0.35, wing: 1, ear: 0.4, crest: 0.5, crab: 0.5 }, 6); }
   mounted() { this.busy = 0; }
-  carried(dt: number) {
-    super.carried(dt); this.ashore = true; this.away = false; const m = G.mounts, F = G.fx, p = this.pos, v = m.v, w = wet(p.x, p.z), s = Math.sin(this.yaw), c = Math.cos(this.yaw), W = U.uWater.value, q = clamp(v / 14);
+  carried(dt: number, m: Mounts) {
+    super.carried(dt, m); this.ashore = true; this.away = false; const F = G.fx, p = this.pos, v = m.v, w = wet(p.x, p.z), s = Math.sin(this.yaw), c = Math.cos(this.yaw), W = U.uWater.value, q = clamp(v / 14);
     if (m.air !== this.flew) { this.flew = m.air; if (w) { this.splash(p.x, p.z, m.air ? 1.5 : 2.6); emit('giant', this, m.air ? 'breach' : 'slam', p, 0.7); this.quake(m.air ? 0.3 : 0.7); } }
     if ((this.busy -= dt) < 0) this.pose({ stand: 0, loops: 0, lift: m.air ? 0.15 : lerp(0.95, 0.45, q), fan: m.air ? 1 : lerp(0.75, 0.45, q), wing: 1, ear: 0.6, crest: 0.85, jaw: 0.05 + 0.03 * Math.sin(this.t * 2), lid: 0, flap: m.air ? 0.45 : 0.1, crab: m.air ? 1 : 0.3 }, 5);
     if (w && !m.air && v > 2.5 && (this.spray -= dt * v) < 0) { this.spray = 0.7; if (F.rand() < 0.5) G.r.water.ripple(p.x + s * 3, p.z + c * 3, 0.5 + q); for (const k of [1, -1]) { const x = p.x + s * 5 + c * k * 0.7, z = p.z + c * 5 - s * k * 0.7; for (let i = 0; i < 3; i++) F.add({ x, y: W + 0.1, z, vx: s * v * 0.45 + c * k * (1.5 + 3 * F.rand()), vy: (1.4 + 3 * F.rand()) * (0.4 + q), vz: c * v * 0.45 - s * k * (1.5 + 3 * F.rand()), g: 11, size: 0.12 + 0.2 * F.rand(), life: 0.75, kind: 13, hex: i ? SPRAY : FOAM, a: 0.95, drag: 0.4, wind: 0.1 }); if (q > 0.5) F.add({ x: x + c * k * 0.6, y: W + 0.9, z: z - s * k * 0.6, vx: s * v * 0.3 + c * k * 2.2, vy: 1.2, vz: c * v * 0.3 - s * k * 2.2, size: 0.3, grow: 0.7, life: 0.5, kind: 0, hex: FOAM, a: 0.35, drag: 1.5, wind: 0 }); } }

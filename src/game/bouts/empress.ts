@@ -43,7 +43,7 @@ export class LanternEmpress extends Giant {
   }
   // ---- a light of her own, wherever she goes
   update(dt: number) { super.update(dt); this.shine(dt); }
-  carried(dt: number) { super.carried(dt); this.slack(0.9); this.shine(dt); }
+  carried(dt: number, by: Mounts) { super.carried(dt, by); this.slack(0.9); this.shine(dt); }
   private shine(dt: number) {
     const [a, b] = this.q.lamps, up = this.st !== 'sleep', k = up ? 1.15 : 0.7, F = G.fx; this.lights = [{ x: a.x, y: a.y, z: a.z, k }, { x: b.x, y: b.y, z: b.z, k }]; const { d } = this.toward(); if (d > 55 || (this.glint -= dt) > 0) return; this.glint = this.st === 'sleep' ? 0.22 : this.st === 'friend' ? 0.14 : 0.035;
     if (F.rand() < 0.35) for (const p of [a, b]) F.add({ x: p.x, y: p.y, z: p.z, size: 0.9, life: 0.14, kind: 2, hex: '#ffd98a', a: 0.22, wind: 0, drag: 0 }); if (this.q.cur.wrap > 0.8) { const q = F.rand() * TAU; this.ahead(2.2 + 2.4 * Math.cos(q), 2.4 * Math.sin(q), Q); F.add({ x: Q.x, y: Q.y + 0.3 + 5 * F.rand(), z: Q.z, vy: 0.35, size: 0.10, life: 2.4, kind: 2, hex: SPARK[(F.rand() * 4) | 0], a: 0.8, wind: 0.3, drag: 0.4 }); return; }

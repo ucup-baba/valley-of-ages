@@ -48,8 +48,8 @@ export class Halcyon extends Giant {
   offer(at: V3, dt: number) { const q = this.q, { yaw, d } = this.toward(), l = clamp(d - 0.5, 2.9, 3.9), x = this.pos.x + Math.sin(yaw) * l - Math.cos(yaw) * 0.25, z = this.pos.z + Math.cos(yaw) * l + Math.sin(yaw) * 0.25; void at; q.claw[1].set(x, floor(x, z) + 0.32, z); q.clawW[1] = Math.min(1, q.clawW[1] + dt * 1.5); q.flat[1] = Math.min(1, q.flat[1] + dt * 2.4); q.goal.gr = 0.04; return q.clawW[1]; }
   mounted() { this.gaze(false); this.home2(); this.q.follow[1] = 0.03; this.pose({ crouch: 0.06, lx: 2.35, ly: 2.05, rx: -2.45, ry: 2.1, rz: 0.5 }, 4, 'H'); }
   /** With somebody up: walks like a building, and beyond that goes on its jets. */
-  carried(dt: number) {
-    super.carried(dt); const v = Math.abs(G.mounts.v), g = this.q.goal, fast = v > 6 && !G.mounts.air; if (G.mounts.on && !this.q.clawW[1] && g.knee < 0.5) { if (g.skate > 0.5 !== fast && !this.q.air) emit('giant', this, fast ? 'jet' : 'tread', this.pos, 3); g.skate = fast ? 1 : 0; if (g.gl < 0.9) { g.lean = fast ? 0.42 : 0.05; g.crouch = fast ? 0.3 : 0.06; g.lx = fast ? 2.5 : 2.35; g.ly = fast ? 2.5 : 2.05; g.lz = fast ? -1.1 : 0.35; g.rx = fast ? -2.5 : -2.45; g.ry = fast ? 2.4 : 2.1; g.rz = fast ? -0.7 : 0.5; } } if (fast || this.q.air) this.burners(dt, 0.8 + v * 0.03);
+  carried(dt: number, by: Mounts) {
+    super.carried(dt, by); const v = Math.abs(by.v), g = this.q.goal, fast = v > 6 && !by.air; if (by.busy && !this.q.clawW[1] && g.knee < 0.5) { if (this.fast !== fast && !this.q.air) { this.fast = fast; emit('giant', this, fast ? 'jet' : 'tread', this.pos, 3); } g.skate = fast ? 1 : 0; if (g.gl < 0.9) { g.lean = fast ? 0.42 : 0.05; g.crouch = fast ? 0.3 : 0.06; g.lx = fast ? 2.5 : 2.35; g.ly = fast ? 2.5 : 2.05; g.lz = fast ? -1.1 : 0.35; g.rx = fast ? -2.5 : -2.45; g.ry = fast ? 2.4 : 2.1; g.rz = fast ? -0.7 : 0.5; } } if (fast || this.q.air) this.burners(dt, 0.8 + v * 0.03);
   }
   /** Fire out of its calves. */
   private burners(dt: number, k = 1) {

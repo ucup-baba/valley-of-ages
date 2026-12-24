@@ -21,7 +21,7 @@ export class Moonback implements Winged {
     if (aloft) { const e = o.eff, w = o.tuck, f = o.flare; Object.assign(m, { alt: 1.75 + 0.25 * f, pitch: o.pitch + 0.10 + 0.95 * f, roll: o.roll, twist: 0, beat: lerp(0.62, 1.75, e) + 0.3 * f, amp: lerp(0.13, 0.62, e) * (1 - 0.9 * w), dih: lerp(0.18, 0.05, w) + 0.10 * f, sweep: 0.72 * w, wrap: 0, bend: 0, curl: 0.04, nod: 0, turn: 0, tilt: 0, lid: 0.18 * w, ear: 0.2 - 0.9 * w, land: 0, x: 0, z: 0 }); }
     // she does not walk. She has never seen the need
     else if (v > 0.25) Object.assign(m, { alt: 2.05, pitch: 0.16, roll: 0, twist: 0, beat: 1.5, amp: 0.46, dih: 0.24, sweep: 0, curl: 0.12, land: 0, lid: 0, ear: 0.3, tilt: 0, nod: 0 });
-    else Object.assign(m, { alt: lerp(1.28, 0.92, o.crouch), pitch: 0.04 - 0.10 * o.crouch, roll: 0, twist: 0, beat: 0.2, amp: 0.11, dih: lerp(G.flight?.riding ? 0.62 : 1.02, 0.30, o.crouch), sweep: 0, wrap: 0, bend: 0, curl: 0.05, nod: 0.12 * o.crouch, turn: 0, land: 1, lid: 0, ear: 0.3, tilt: 0.08 * Math.sin(t * 0.9), x: 0, z: 0 });
+    else Object.assign(m, { alt: lerp(1.28, 0.92, o.crouch), pitch: 0.04 - 0.10 * o.crouch, roll: 0, twist: 0, beat: 0.2, amp: 0.11, dih: lerp(G.flight?.riding || G.both?.steed.holds(this.g) ? 0.62 : 1.02, 0.30, o.crouch), sweep: 0, wrap: 0, bend: 0, curl: 0.05, nod: 0.12 * o.crouch, turn: 0, land: 1, lid: 0, ear: 0.3, tilt: 0.08 * Math.sin(t * 0.9), x: 0, z: 0 });
     if (o.show > 0.01) { const k = clamp(o.show); m.dih = lerp(m.dih, 0.95, k); m.amp *= 1 - 0.8 * k; m.sweep *= 1 - k; m.pitch = lerp(m.pitch, m.pitch + 0.35, k); m.bend = -0.08 * k; m.ear = lerp(m.ear, 1, k); m.lid = 0; q.rate = 9; }
     q.update(dt, pos, vx, vz, yaw); this.g.feel();
   }
