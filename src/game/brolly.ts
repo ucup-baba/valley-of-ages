@@ -3,7 +3,7 @@ import { emit, G, on } from '../core/g';
 import { clamp, col, damp, deg, lerp, smooth, TAU, turnTo, wrapPi } from '../core/math';
 import { inp } from '../core/input';
 import { settings } from '../core/settings';
-import { save, touch } from '../core/state';
+import { save, touch, visiting } from '../core/state';
 import { MACHINE } from '../actors/machine';
 import type { Feeling, Human, Pose } from '../actors/human';
 import { Swoosh } from '../render/swoosh';
@@ -32,7 +32,7 @@ export class Brolly {
   /** Nobody should be hit again while still reeling. */
   get shaken() { return this.iframe > 0.25 || this.out; }
   /** How much of a moment passes for Merryn and for everybody else: blows land with a jolt, parries stop the clock. */
-  pace(dt: number): [number, number] { this.beat = dt; this.stop -= dt; this.slow -= dt; this.last -= dt; if (this.stop > 0) return [dt * 0.04, dt * 0.04]; if (this.slow > 0) return [dt * 0.62, dt * 0.16]; if (this.last > 0) return [dt * 0.4, dt * 0.4]; return [dt, dt]; }
+  pace(dt: number): [number, number] { this.beat = dt; this.stop -= dt; this.slow -= dt; this.last -= dt; if (G.both?.other) return [this.stop > 0 ? dt * 0.04 : this.slow > 0 ? dt * 0.72 : dt, dt]; /* nobody can stop somebody else's clock */ if (this.stop > 0) return [dt * 0.04, dt * 0.04]; if (this.slow > 0) return [dt * 0.62, dt * 0.16]; if (this.last > 0) return [dt * 0.4, dt * 0.4]; return [dt, dt]; }
   /** Stops the clock for a moment, and lets it start again slowly. */
   freeze(sec: number, slow = 0) { this.stop = Math.max(this.stop, sec); this.slow = Math.max(this.slow, sec + slow); }
   private get able() { const P = G.player; return G.mode === 'play' && !P.frozen && !P.goal && !blockedBy.size && !G.talk.active && !G.scene.on && !G.ending.on && !G.travel.open && !G.travel.moving && !G.mounts?.on && P.state !== 'fish' && !this.out; }
@@ -133,7 +133,7 @@ export class Brolly {
   private quake(P: Player, R: number) { const p = P.pos; emit('quake', p); if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, 0.85); this.burstDown(p, R); this.puff(p, 14, 3.4); for (const f of (G.foes?.here ?? []) as Foe[]) if (f.solid && f.dist() - f.r < R && Math.abs(f.pos.y - p.y) < 1.5) this.connect(P, f, { from: 0, to: 0, reach: R, arc: 4, dmg: 2, push: 5.5, lift: 5.6, kind: 'plunge', stop: 0.09 }); }
   /** Somebody else's turn: does it land, is it turned aside, or was it seen coming? */
   meet(h: Threat): 'hit' | 'block' | 'parry' | 'miss' {
-    const P = G.player as Player, st = P.state; if (!G.foes.fair || this.iframe > 0 || st === 'mantle' || (st === 'roll' && P.t < 0.46) || this.out) return 'miss'; const m = this.move; if (m && (m.id === 'riposte' || m.id === 'whirl' || (m.id === 'rise' && P.t > 0.06))) return 'miss';
+    const P = G.player as Player, st = P.state; if (!G.foes.mine || this.iframe > 0 || st === 'mantle' || (st === 'roll' && P.t < 0.46) || this.out) return 'miss'; const m = this.move; if (m && (m.id === 'riposte' || m.id === 'whirl' || (m.id === 'rise' && P.t > 0.06))) return 'miss';
     const dx = P.pos.x - h.x, dz = P.pos.z - h.z, l = Math.hypot(dx, dz) || 1, off = Math.abs(wrapPi(Math.atan2(-dx, -dz) - P.yaw)), shut = this.guarding && (off < 1.75 || !!h.ring), pop = !!m && m.id === 'pop' && P.t > 0.17 && P.t < 0.56 && off < 1.3; this.calm = Math.min(this.calm, 2);
     if (shut && this.guardT < PARRY) { this.slow = 0.36; this.bright = 1; this.riposte = 1.3; this.iframe = 0.5; this.lit = 1; save.stats.parries++; touch(); this.target = h.foe; P.yaw = Math.atan2(-dx, -dz); this.gleam(P); if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, 0.4); this.count(); inp.buzz(0.65, 90); P.human.feel('smug', 0.9); emit('parry', P.pos, h.foe); return 'parry'; }
     if (shut || pop) { this.jolt = 1; const k = h.push * 0.34; P.vel.x += (dx / l) * k; P.vel.z += (dz / l) * k; this.iframe = 0.16; W.set(P.pos.x - (dx / l) * 0.8, P.pos.y + 1.1, P.pos.z - (dz / l) * 0.8); this.stopped(W); emit('block', W, h.foe); if (h.heavy) { this.jolt = 1.6; this.cups = Math.max(0, this.cups - (settings.foes === 'gentle' ? 0.25 : 0.5)); emit('cups', this.cups, -1); if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, 0.6); if (this.cups <= 0) this.sitdown(P); } return 'block'; }
@@ -148,9 +148,9 @@ export class Brolly {
     const P = G.player as Player, was = this.teaT, t = (this.teaT += dt), at = (s: number) => was < s && t >= s, f = G.r.fx.fade;
     if (at(0.45)) { P.airborne = false; P.pos.y = groundAt(P.pos.x, P.pos.z, P.pos.y).y; P.sit({ pos: P.pos.clone(), yaw: P.yaw, h: 0.24 }); P.human.feel('tired', 3); this.puff(P.pos, 8, 1.2); emit('flop', P.pos); }
     f.value = t < 1.5 ? 0 : t < 2.3 ? smooth(1.5, 2.3, t) : 1 - smooth(2.7, 3.7, t);
-    if (at(2.4)) { const R = G.giants?.refuge(), a = R ? R.yaw - 0.5 : MACHINE.yaw + 1.2, m = MACHINE.yaw, x = R ? R.x : MACHINE.x + Math.cos(m) * 2.0 + Math.sin(m) * 0.7, z = R ? R.z : MACHINE.z - Math.sin(m) * 2.0 + Math.cos(m) * 0.7, y = groundAt(x, z, G.terrain.h(x, z) + 0.6).y; P.place(x, z, a); P.sit({ pos: V(x, y, z), yaw: a, h: 0.24 }); if (R) { G.cam.yaw = R.yaw + Math.PI + 0.5; G.cam.pitch = 0.16; } P.t = 1; G.foes.muster(); G.cam.snap(); this.cups = CUPS; P.human.feel('tired', 1.2); emit('cups', this.cups, 1); }
+    if (at(2.4)) { const R = G.giants?.refuge(), a = R ? R.yaw - 0.5 : MACHINE.yaw + 1.2, m = MACHINE.yaw, x = R ? R.x : MACHINE.x + Math.cos(m) * 2.0 + Math.sin(m) * 0.7, z = R ? R.z : MACHINE.z - Math.sin(m) * 2.0 + Math.cos(m) * 0.7, y = groundAt(x, z, G.terrain.h(x, z) + 0.6).y; P.place(x, z, a); P.sit({ pos: V(x, y, z), yaw: a, h: 0.24 }); if (R) { G.cam.yaw = R.yaw + Math.PI + 0.5; G.cam.pitch = 0.16; } P.t = 1; if (!G.both?.other) G.foes.muster(); G.cam.snap(); this.cups = CUPS; P.human.feel('tired', 1.2); emit('cups', this.cups, 1); }
     if (at(3.3)) { emit('deed', 'drink'); G.story.think('tiredtea', { again: true }); } if (at(4.6)) P.human.feel('happy', 2);
-    if (t > 6.4) { P.stand(); P.frozen = false; f.value = 0; hold('tea', false); this.out = false; this.iframe = 2; const g = G.giants?.on; if (g?.st === 'wait') g.resume(); }
+    if (t > 6.4) { P.stand(); P.frozen = false; f.value = 0; hold('tea', false); this.out = false; this.iframe = 2; const g = G.giants?.on; if (g?.st === 'wait' && !visiting()) g.resume(); }
   }
   /** A fresh pot, before anything serious. */
   refill() { if (this.cups < CUPS) { this.cups = CUPS; emit('cups', CUPS, 1); } }

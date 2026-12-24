@@ -10,10 +10,10 @@ const CAMERA = () => { const c = document.createElement('canvas'); c.width = 128
 export const PHONE = { w: 844, h: 390, mobile: true, dpr: 2 };
 
 /** Two valleys, already together. */
-export async function meet({ host = {}, guest = {}, begin = '' } = {}) {
+export async function meet({ host = {}, guest = {}, begin = '', lag = 0 } = {}) {
   const url = 'http://localhost:5199/?dev', [A, B] = await Promise.all([open({ url, ...host }), open({ url, ...guest })]); await Promise.all([A.ready(60000), B.ready(60000)]); if (begin) await A.page.evaluate(begin);
   const one = await A.page.evaluate(() => VOA.dev.party.invite()), two = await B.page.evaluate((l) => VOA.dev.party.join(l.split('#m=')[1]), one); await A.page.evaluate((l) => VOA.dev.party.accept(l.split('#m=')[1]), two);
-  for (let i = 0; i < 80; i++) { if (await B.page.evaluate(() => VOA.dev.party.on)) break; await nap(100); } await B.page.evaluate(() => VOA.both.enter()); return { A, B, host: A.page, guest: B.page, done: async () => { const e = [...A.errors.map((x) => 'host ' + x), ...B.errors.map((x) => 'guest ' + x)]; console.log(e.length ? e.slice(0, 12).join('\n') : 'both consoles clean'); await Promise.all([A.browser.close(), B.browser.close()]); } };
+  for (let i = 0; i < 80; i++) { if (await B.page.evaluate(() => VOA.dev.party.on)) break; await nap(100); } /* a slow, uneven network */ if (lag) await Promise.all([A.page, B.page].map((p) => p.evaluate((lag) => { const l = VOA.dev.party.link, was = l.send.bind(l); let last = 0; l.send = (b, sure) => { if (!sure && Math.random() < 0.06) return; const c = b.slice(), now = performance.now(); let at = now + lag * (0.6 + 0.9 * Math.random()); if (sure) at = last = Math.max(last, at); setTimeout(() => was(c, sure), at - now); }; }, lag))); await B.page.evaluate(() => VOA.both.enter()); return { A, B, host: A.page, guest: B.page, done: async () => { const e = [...A.errors.map((x) => 'host ' + x), ...B.errors.map((x) => 'guest ' + x)]; console.log(e.length ? e.slice(0, 12).join('\n') : 'both consoles clean'); await Promise.all([A.browser.close(), B.browser.close()]); } };
 }
 
 if (process.argv[1].endsWith('pair.mjs') && process.argv[2] === 'codes') {

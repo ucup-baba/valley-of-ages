@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { FEEL, Human, Pose, type Feeling } from '../actors/human';
 import { Umbrella, type Dress } from '../actors/umbrella';
 import { emit, G } from '../core/g';
-import { clamp, col, damp, lerp, smooth, wrapPi } from '../core/math';
+import { clamp, col, damp, lerp, smooth } from '../core/math';
+import { page, Tape } from '../net/tape';
 import { Swoosh } from '../render/swoosh';
 import { U } from '../render/uniforms';
 import { TINTS } from './brolly';
@@ -22,31 +23,11 @@ const dye = (c: THREE.Color) => { const k = c.getHexString(); let q = vat.get(k)
 export const OTHER: Look = { ...MERRYN, hair: '#2f64a8', tip: '#74c8ee', root: '#1d3f78', scarf: '#f0b23c', dye, face: { ...MERRYN.face, iris: ['#ffbe58', '#7a3a10'], lash: '#1b1c3a', brow: '#23427c', lip: '#6f2a38' } };
 const WINE: Dress = ['#9c3245', '#872a3b', '#5fb7d3', '#4aa0c0', '#fff4d8', '#f3e6c6', '#e2b04a', '#d19d3c', '#3f86a3', '#5f3a2c', '#2f7fae'];
 
-// ------------------------------------------------------------------------------------------------ frames of numbers
-const clock = () => (performance.now() / 1000) % 4096;
-/** Numbers from the other side, a frame at a time. They are played back a moment late, so that there is nearly always a frame on either side of now. */
-export class Tape {
-  private q: Float32Array[] = []; private off = 1e9; private out: Float32Array; /** How long ago the newest one was sent, more or less, in seconds. */ get age() { const l = this.q[this.q.length - 1]; return l ? clock() - this.off - l[0] : 99; }
-  /** `turns` are angles, `quats` begin a quaternion, everything from `hard` on is taken as it is; the three numbers at `at` are a place, and a leap of `far` metres is a leap. */
-  constructor(size: number, private o: { turns?: number[]; quats?: number[]; hard: number; at?: number; far?: number; snap?: [number, number] }) { this.out = new Float32Array(size); }
-  put(v: DataView) { const f = new Float32Array(v.buffer, 4), l = this.q[this.q.length - 1]; if (l && l[0] - f[0] > 2000) this.clear(); else if (l && f[0] <= l[0]) return; const d = clock() - f[0]; this.off = Math.min(d, this.off + 0.002); if (d - this.off > 3) this.off = d; this.q.push(f); if (this.q.length > 16) this.q.shift(); }
-  clear() { this.q.length = 0; this.off = 1e9; }
-  /** How things stood `late` seconds ago. The frame returned is used again next time. */
-  read(late = 0.085): Float32Array | null {
-    const q = this.q, { o, out } = this; if (!q.length) return null; const t = clock() - this.off - late; while (q.length > 2 && q[1][0] <= t) q.shift(); const a = q[0], b = q[1] ?? a; let k = a === b ? 0 : clamp((t - a[0]) / (b[0] - a[0])); const i0 = o.at; if (i0 != null && Math.hypot(b[i0] - a[i0], b[i0 + 1] - a[i0 + 1], b[i0 + 2] - a[i0 + 2]) > (o.far ?? 6)) k = k < 1 ? 0 : 1;
-    const n = Math.min(out.length, a.length, b.length); for (let i = 0; i < o.hard; i++) out[i] = a[i] + (b[i] - a[i]) * k; for (let i = o.hard; i < n; i++) out[i] = k < 0.5 ? a[i] : b[i]; for (const i of o.turns ?? []) out[i] = a[i] + wrapPi(b[i] - a[i]) * k;
-    if (o.snap) for (let i = o.snap[0]; i < o.snap[1]; i++) if (Math.abs(b[i] - a[i]) > 3) out[i] = k < 0.5 ? a[i] : b[i];
-    for (const i of o.quats ?? []) { let d = 0, l = 0; for (let j = i; j < i + 4; j++) d += a[j] * b[j]; for (let j = i; j < i + 4; j++) { out[j] = a[j] + ((d < 0 ? -b[j] : b[j]) - a[j]) * k; l += out[j] ** 2; } l = Math.sqrt(l) || 1; for (let j = i; j < i + 4; j++) out[j] /= l; } return out;
-  }
-}
-/** A sheet for such a frame: `kind` says what it is about. */
-export function page(kind: number, size: number) { const bytes = new Uint8Array(4 + size * 4); bytes[0] = kind; return { bytes, f: new Float32Array(bytes.buffer, 4), stamp() { this.f[0] = clock(); return bytes; } }; }
-
 /** What a frame about a body says, in this order. What comes after `hard` cannot be anything in between. */
 const SAYS = { t: 1, at: 3, yaw: 1, num: Pose.nums.length, vec: 18, feet: 10, vel: 3, soft: 9, look: 3, umb: 3, turn: 4, can: 3, sweep: 2, when: 3, down: 2, looks: 1, state: 1, mood: 1, item: 1, tint: 1, is: 1 };
 const I = {} as Record<keyof typeof SAYS, number>; let size = 0; for (const k in SAYS) { I[k as keyof typeof SAYS] = size; size += SAYS[k as keyof typeof SAYS]; }
 const VECS = ['hl', 'hr', 'el', 'er', 'fl', 'fr'] as const, STATES: State[] = ['ground', 'air', 'glide', 'dive', 'slide', 'mantle', 'roll', 'zip', 'swim', 'under', 'boat', 'sit', 'ride', 'act', 'swing', 'plunge', 'hurt', 'fish', 'finale'], MOODS = Object.keys(FEEL) as Feeling[], ITEMS: Item[] = ['torch', 'carrot', 'fern', 'lantern', 'tin', 'stick', 'seed'];
-export const IS = { seen: 1, fair: 2, tea: 4, lever: 8, going: 16, held: 32, busy: 64 };
+export const IS = { seen: 1, fair: 2, tea: 4, lever: 8, going: 16, held: 32, busy: 64, reel: 128 };
 const mine = page(2, size);
 
 /** The other person in the valley: somebody else's elbows, on this side of the wire. Coat and hair are blown about by the wind here. */
@@ -54,6 +35,7 @@ export class Friend {
   human = new Human(OTHER, 2); umb = new Umbrella(WINE).warm(); hand = new InHand(true); skiff = new Skiff(); readonly swoosh = new Swoosh(); pos = V(); vel = V(); yaw = 0; t = 0; spd = 0; state: State = 'ground'; /** Bits of `IS`. */ is = 0; /** Where they are in time, how fast they are going, and their hand on the lever. */ when = { s: 2, speed: 0, lever: 0 }; here = false; readonly eye = 1.45; readonly wick = new Wick(); /** How far the floor under them is out, compared with the one over there. */ private dy = 0; private gasp = 0;
   private tape = new Tape(size, { turns: [I.yaw, I.feet + 4, I.feet + 9], quats: [I.turn], hard: I.down, at: I.at, snap: [I.num, I.num + SAYS.num] }); private feet = [0, 1].map(() => ({ p: V(), pitch: 0, yaw: 0, down: false })); private sees = V(); private ring = 0; private side = 0; private swapped = false; private wears: Feeling = 'calm';
   constructor() { this.human.goal = this.human.pose; for (const o of [this.human.root, this.umb.group]) { o.visible = false; G.r.show(o, { shadow: 'dynamic', reflect: true }); G.r.scene.add(o); } G.r.show(this.swoosh.mesh, { late: true }); G.r.scene.add(this.swoosh.mesh); G.lights.push(this.wick.lamp); }
+  /** May be set upon; has just been. */ get fair() { return !!(this.is & IS.fair) && !(this.is & IS.tea); } get shaken() { return !!(this.is & IS.reel); } /** How well their torch burns. */ flame = 0; /** How far off smaller creatures keep from whatever they are riding. */ dread = 0;
   get speed() { return this.spd; } get airborne() { return this.state === 'air' || this.state === 'glide' || this.state === 'dive'; } /** Not standing in anything wet. */ get dry() { return G.iceY != null || this.pos.y > U.uWater.value - 0.03; }
   /** The visitor is the one in the wine-red coat, on both sides: over there, this one is worn by whoever is playing. */
   swap(on: boolean) { if (on === this.swapped) return; this.swapped = on; const P = G.player as Player, h = P.human, u = P.umb; P.dress(this.human, this.umb); this.human = h; this.umb = u; h.goal = h.pose; h.look = null; this.hide(); }
@@ -76,7 +58,7 @@ export class Friend {
     for (const k of Pose.nums) p[k] = f[n++]; for (const k of VECS) { v(p[k], n); n += 3; } for (const [i, q] of this.feet.entries()) { const o = I.feet + i * 5; v(q.p, o).y += this.dy; q.pitch = f[o + 3]; q.yaw = f[o + 4]; const down = f[I.down + i] > 0.5; if (down && !q.down) this.step(q.p); q.down = down; }
     h.feet = this.feet; h.footW = f[S]; h.stress = f[S + 1]; h.gather = f[S + 2]; h.flow = f[S + 3]; h.talk = f[S + 4]; h.gaze.set(f[S + 5], f[S + 6], 0); h.look = f[I.looks] > 0.5 ? v(this.sees, I.look).setY(this.sees.y + this.dy) : null; h.yaw = this.yaw; const mood = MOODS[f[I.mood]] ?? 'calm'; if (mood !== this.wears) h.feel((this.wears = mood));
     const water = U.uWater.value, ice = G.iceY != null, boat = st === 'boat', g = this.umb.group; h.level = ice || boat || G.s % 1 ? -999 : water; v(g.position, I.umb).y += this.dy; g.quaternion.set(f[I.turn], f[I.turn + 1], f[I.turn + 2], f[I.turn + 3]); g.scale.setScalar(f[I.can]); this.umb.set(clamp(f[I.can + 1])); this.umb.slide(f[I.can + 2]); if (boat) this.skiff.read(g.quaternion); h.room = boat && this.t > 0.2 ? this.skiff.room(this) : null;
-    const W = U.uWind.value, ws = G.windNow ?? W.z; h.wind.set(W.x * ws * 2.6, 0, W.y * ws * 2.6); h.update(dt, this.pos); this.hand.set(ITEMS[f[I.item]] ?? null); this.hand.place(h.handL, h.root, h.yaw, !!(is & IS.held), clamp(this.spd * 0.05, 0, 0.3)); if (this.hand.kind === 'torch' && G.era === 1) this.wick.burn(dt, this.hand.tip, this.vel, f[S + 8], G.gustOn(this)); else this.wick.dark(dt);
+    const W = U.uWind.value, ws = G.windNow ?? W.z; h.wind.set(W.x * ws * 2.6, 0, W.y * ws * 2.6); h.update(dt, this.pos); this.hand.set(ITEMS[f[I.item]] ?? null); this.hand.place(h.handL, h.root, h.yaw, !!(is & IS.held), clamp(this.spd * 0.05, 0, 0.3)); this.flame = f[S + 8]; if (this.hand.kind === 'torch' && G.era === 1) this.wick.burn(dt, this.hand.tip, this.vel, this.flame, G.gustOn(this)); else this.wick.dark(dt);
     this.skiff.after(this, dt, boat); const k = f[I.sweep + 1]; this.swoosh.follow(g, dt, f[I.sweep], k, k > 0.02 && st === 'swing' ? col(TINTS[f[I.tint]] ?? '#ffb338') : null); this.swim(dt, st, water, ice);
   }
   /** What goes up and down over there does so here as well, but not to the centimetre. */

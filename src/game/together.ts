@@ -7,7 +7,8 @@ import { U } from '../render/uniforms';
 import { pushOut, type Col } from '../world/colliders';
 import { FINDS } from '../text/lines';
 import { Echo } from './echo';
-import { Friend, IS, page, Tape } from './friend';
+import { Friend, IS } from './friend';
+import { page, Tape } from '../net/tape';
 import { act, type Act } from './interact';
 import { tx } from '../core/i18n';
 import type { Npc } from '../actors/npc';
@@ -81,10 +82,11 @@ export class Together {
   /** After everybody has moved: where that leaves us, and where it leaves the other one. */
   after(dt: number) {
     if (!this.live) return; const f = this.friend!; f.update(dt); if ((this.acc -= dt) < 0) { this.acc = Math.max(this.acc + 0.04, 0); party.send(Friend.tell(this.mood())); }
+    const o = this.other, p = G.player; if (o && p.grounded && !o.airborne && !p.frozen && p.state === 'ground' && Math.abs(o.pos.y - p.pos.y) < 1.2) { /* nobody stands inside anybody */ const dx = p.pos.x - o.pos.x, dz = p.pos.z - o.pos.z, d = Math.hypot(dx, dz), m = 0.46; if (d < m) { const a = d > 0.02 ? Math.atan2(dx, dz) : p.yaw + (party.host ? 1.5 : -1.5), k = (m - d) * Math.min(1, dt * 7); p.pos.x += Math.sin(a) * k; p.pos.z += Math.cos(a) * k; } }
     if (party.host) { if ((this.walk -= dt) < 0) { this.walk = 0.1; this.drove(); } } else this.follow();
   }
   /** What one is up to, in bits. */
-  private mood() { const T = G.travel; let b = 0; if (T.open) b |= IS.lever; if (T.moving) b |= IS.going; if (G.brolly.out) b |= IS.tea; if (G.talk.active || G.scene.on || G.ending.on || G.giants.filming || G.mode === 'cutscene') b |= IS.busy; return b; }
+  private mood() { const T = G.travel; let b = 0; if (T.open) b |= IS.lever; if (T.moving) b |= IS.going; if (G.brolly.out) b |= IS.tea; if (G.foes.mine) b |= IS.fair; if (G.brolly.shaken) b |= IS.reel; if (G.talk.active || G.scene.on || G.ending.on || G.giants.filming || G.mode === 'cutscene') b |= IS.busy; return b; }
   /** The host's books, for whatever has been written in them lately. */
   private tidings() {
     const d: any = {}; let any = false; for (const k of LISTS) if (save[k].length > this.n[k]) { d[k] = (save[k] as any[]).slice(this.n[k]); this.n[k] = save[k].length; any = true; }
