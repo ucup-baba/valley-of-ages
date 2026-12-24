@@ -9,6 +9,7 @@ import { settings } from '../core/settings';
 import { save, touch } from '../core/state';
 import { U } from '../render/uniforms';
 import { roofOf, type Roof } from '../world/roof';
+import type { Giant } from './giants';
 import { act } from './interact';
 import type { Seat } from './player';
 
@@ -28,7 +29,7 @@ export interface FlyDef {
 export const PTERO: FlyDef = { id: 'ptero', era: 0, label: tx('Ride the wind lizard', 'Naiki pterosaurus'), voice: 'ptero', s: 1.12, walk: 2.6, cruise: 13, fast: 23, climb: 6.4, turn: [1.75, 0.95], clear: 2.6, ceil: 66, r: 0.95, reach: 3.6, cam: 2.35, eye: 1.0, h: 0.13, legs: [0.27, -0.3, -0.36, 0.7], grip: [0.13, -0.34, 0.42], hop: [0.75, 0.55], back: [0.36, 0.4], lean: 0.62, room: 2.4, gust: { dur: 1.0, at: 0.34, R: 6.5, rest: 1.1 } };
 type Mode = 'perch' | 'launch' | 'fly' | 'land';
 /** One of them, with somewhere to go home to. */
-export interface Flyer { d: FlyDef; b: Winged; pos: V3; yaw: number; home: { x: number; z: number; yaw: number }; mode: Mode; t: number; v: number; vy: number; yawV: number; vel: V3; /** Seconds since anybody sat on it. */ alone: number; spot: { x: number; y: number; z: number; yaw: number } | null; from: V3; fromV: V3; T: number; mood: number; act: 'look' | 'preen' | 'stretch' | 'call' | 'rest'; pushed: boolean; greeted: boolean }
+export interface Flyer { d: FlyDef; b: Winged; pos: V3; yaw: number; home: { x: number; z: number; yaw: number }; mode: Mode; t: number; v: number; vy: number; yawV: number; vel: V3; /** Seconds since anybody sat on it. */ alone: number; spot: { x: number; y: number; z: number; yaw: number } | null; from: V3; fromV: V3; T: number; mood: number; act: 'look' | 'preen' | 'stretch' | 'call' | 'rest'; pushed: boolean; greeted: boolean; /** One of the six very large ones, which looks after itself at home. */ giant?: Giant }
 interface Wish { /** Where to, as a heading, and how much. */ yaw: number; m: number; up: boolean; fast: boolean }
 type St = 'free' | 'greet' | 'ride';
 
@@ -52,9 +53,16 @@ export class Flight {
   }
   /** Puts everybody back on their roosts. */
   settle() { for (const f of this.list) this.roost(f); }
-  private roost(f: Flyer) { f.pos.set(f.home.x, 0, f.home.z); f.pos.y = G.era === f.d.era ? groundAt(f.home.x, f.home.z, 90, 0).y : G.terrain.h(f.home.x, f.home.z); f.yaw = f.home.yaw; f.mode = 'perch'; f.t = 0; f.v = f.vy = f.yawV = 0; f.vel.set(0, 0, 0); f.spot = null; f.alone = 99; f.b.settle(f.pos, f.yaw); }
-  private get here() { return this.list.filter((f) => f.d.era === G.era); }
-  nearest(): Flyer | null { const p = G.player.pos; let q = 1e9, best: Flyer | null = null; for (const f of this.list) if (f.d.era === G.era) { const l = f.pos.distanceToSquared(p); if (l < q) { q = l; best = f; } } return best; }
+  private roost(f: Flyer) {
+    const away = !!f.giant && this.holds(f.giant); f.pos.set(f.home.x, 0, f.home.z); f.pos.y = G.era === f.d.era ? groundAt(f.home.x, f.home.z, f.giant ? 0 : 90, 0).y : G.terrain.h(f.home.x, f.home.z); f.yaw = f.home.yaw; f.mode = 'perch'; f.t = 0; f.v = f.vy = f.yawV = 0; f.vel.set(0, 0, 0); f.spot = null; f.alone = 99; f.b.settle(f.pos, f.yaw); if (away) f.giant!.reset();
+  }
+  private get here() { return this.list.filter((f) => f.d.era === G.era && this.tame(f)); }
+  /** A giant has to have made its mind up first. */ private tame(f: Flyer) { return !f.giant || (f.giant.st === 'friend' && !G.giants.film); }
+  /** Whether it is me who is moving this giant just now, and not its own affairs. */
+  holds(g: Giant) { const f = this.list.find((q) => q.giant === g); return !!f && (this.who === f || this.astray(f)); }
+  private astray(f: Flyer) { return f.mode !== 'perch' || Math.hypot(f.pos.x - f.home.x, f.pos.z - f.home.z) > 3; }
+  /** The evening somebody is flying about with. */ get sky() { return this.aloft ? this.who!.giant?.air ?? null : null; }
+  nearest(): Flyer | null { const p = G.player.pos; let q = 1e9, best: Flyer | null = null; for (const f of this.list) if (f.d.era === G.era && this.tame(f)) { const l = f.pos.distanceToSquared(p); if (l < q) { q = l; best = f; } } return best; }
   private get roof(): Roof { return roofOf(G.era); }
 
   // ------------------------------------------------------------------------------------------------ on and off
@@ -77,7 +85,7 @@ export class Flight {
   // ------------------------------------------------------------------------------------------------ every frame, before the player
   update(dt: number) {
     if (this.st !== 'free' && (this.who!.d.era !== G.era || G.travel?.moving)) { this.reset(); return; } if (G.travel?.moving) return;
-    const p = G.player; this.t += dt; this.rest -= dt; for (const f of this.here) if (f !== this.who) this.wild(f, dt); const f = this.who; if (!f) return;
+    const p = G.player; this.t += dt; this.rest -= dt; for (const f of this.here) if (f !== this.who) { if (f.giant && !this.astray(f)) { f.pos.copy(f.giant.pos); f.yaw = f.giant.yaw; f.alone = 99; } else this.wild(f, dt); } const f = this.who; if (!f) return;
     p.camScale = damp(p.camScale, f.mode === 'perch' ? 1.5 : f.d.cam, 1.6, dt); if (this.st === 'greet') { const to = Math.atan2(f.pos.x - p.pos.x, f.pos.z - p.pos.z); p.yaw = dampAngle(p.yaw, to, 9, dt); f.b.look?.copy(p.pos).setY(p.pos.y + 1); this.pose(f, dt); if (this.t > 0.62) this.astride(); return; }
     if (p.state !== 'ride') { this.release(); return; } this.drive(f, dt); if (!this.who) return; f.b.root.updateMatrixWorld(); f.b.saddle.updateWorldMatrix(true, false); this.mat.copy(f.b.saddle.matrixWorld); this.inv.copy(this.mat).invert();
   }
@@ -86,7 +94,7 @@ export class Flight {
     const cy = G.cam.yaw, wx = -Math.sin(cy) * iy + Math.cos(cy) * ix, wz = -Math.cos(cy) * iy - Math.sin(cy) * ix, fast = play && (settings.sprintToggle ? p.running : !!inp.held.sprint), o = f.pos.clone(); if (settings.sprintToggle && play && inp.take('sprint')) p.running = !p.running;
     const wish: Wish = { yaw: m ? Math.atan2(wx, wz) : f.yaw, m, up: play && !!inp.held.jump, fast };
     if (f.mode === 'perch') { if (play && inp.take('jump')) this.launch(f); else this.stroll(f, wish, dt); } else { this.up += dt; if (f.mode === 'land' && play && inp.take('jump')) { f.mode = 'fly'; f.spot = null; f.b.goal.flare = 0; f.v = Math.max(f.v, 6); } if (f.mode === 'launch') this.lift(f, wish, dt); else if (f.mode === 'fly') this.soar(f, wish, dt); else this.settleDown(f, dt); if (play && this.aloft && inp.take('guard') && f.pos.y - groundAt(f.pos.x, f.pos.z, f.pos.y).y > 3) { this.jump(); return; } }
-    if (play && this.blow < 0 && this.rest <= 0 && f.mode !== 'launch' && inp.take('attack')) { this.blow = 0; emit('swing', 'mount', 2); emit('animal', d.voice, f.pos, 1.2); emit('trick', d.id); } if (this.blow >= 0) this.gale(f, dt); this.pose(f, dt); this.passenger(f, dt);
+    if (play && this.blow < 0 && this.rest <= 0 && f.mode !== 'launch' && inp.take('attack')) { this.blow = 0; emit('swing', 'mount', 2); emit('animal', d.voice, f.pos, 1.2); emit('trick', d.id); } if (this.blow >= 0) { if (f.giant) this.wonder(f, f.giant, dt); else this.gale(f, dt); } this.pose(f, dt); this.passenger(f, dt);
     const went = Math.hypot(f.pos.x - o.x, f.pos.z - o.z); if (went < 3) { save.stats.rode += went; if (f.mode !== 'perch') save.stats.flown = (save.stats.flown ?? 0) + went; } if (this.aloft) this.trails(f, dt);
     if ((this.safeT -= dt) < 0) { this.safeT = 0.4; if (f.mode === 'perch' && G.terrain.h(f.pos.x, f.pos.z) > U.uWater.value + 0.2 && Math.hypot(f.pos.x, f.pos.z) < 108) { const w = d.r + 0.9; p.safe.set(f.pos.x + Math.cos(f.yaw) * w, f.pos.y, f.pos.z - Math.sin(f.yaw) * w); p.safe.y = groundAt(p.safe.x, p.safe.z, f.pos.y + 0.5).y; touch(); } }
   }
@@ -149,7 +157,7 @@ export class Flight {
     if ((f.mood -= dt) < 0) { const r = Math.random(); f.act = r < 0.3 ? 'preen' : r < 0.45 ? 'stretch' : r < 0.6 ? 'call' : r < 0.8 ? 'rest' : 'look'; f.mood = f.act === 'stretch' ? 3.4 : f.act === 'call' ? 1.3 : 3 + Math.random() * 4; g.ny = (Math.random() - 0.5) * 1.6; if (f.act === 'call') emit('animal', f.d.voice, f.pos, 1); }
     const a = f.act; g.show = a === 'stretch' ? smooth(0, 0.7, Math.min(f.mood, 3.4 - f.mood)) : 0; g.eff = a === 'stretch' ? 0.12 : 0; g.jaw = a === 'call' ? 0.8 : 0; if (f.b.look) { g.np = 1.0; g.nc = 0.2; g.hp = -0.1; } else if (a === 'preen') { g.np = 0.55; g.nc = -0.9; g.hp = -1.2 + 0.18 * Math.sin(G.time * 7); g.ny = g.ny! > 0 ? 2.3 : -2.3; } else if (a === 'rest') { g.np = 0.85; g.nc = 0.5; g.hp = -0.25; } else { g.np = 1.15; g.nc = 0.22; g.hp = 0.02; } g.crouch = a === 'rest' && !f.b.look ? 0.35 : 0; this.pose(f, dt);
   }
-  private pose(f: Flyer, dt: number) { const aloft = f.mode === 'fly' || f.mode === 'land' || (f.mode === 'launch' && f.pushed); (f.b as any).rate = f.mode === 'launch' ? 7 : f.mode === 'perch' ? 4.4 : 5; f.b.update(dt, f.pos, f.yaw, aloft ? 0 : f.vel.x, aloft ? 0 : f.vel.z, aloft); }
+  private pose(f: Flyer, dt: number) { const aloft = f.mode === 'fly' || f.mode === 'land' || (f.mode === 'launch' && f.pushed); (f.b as any).rate = f.mode === 'launch' ? 7 : f.mode === 'perch' ? 4.4 : 5; if (f.giant) { f.giant.pos.copy(f.pos); f.giant.yaw = f.yaw; } const own = !aloft || !!f.giant; f.b.update(dt, f.pos, f.yaw, own ? f.vel.x : 0, own ? f.vel.z : 0, aloft); }
 
   // ------------------------------------------------------------------------------------------------ whoever sits on it, and what the air does
   private passenger(f: Flyer, dt: number) { const s = this.seat!, on = this.aloft; s.lean = damp(s.lean ?? 0, on ? f.d.lean * (0.75 + 0.45 * this.rush) : 0.1, 4, dt); s.cheer = damp(s.cheer ?? 0, this.blow >= 0 && this.blow < 0.7 ? 1 : 0, 8, dt); s.bob = 0; s.eye = damp(s.eye ?? 1, on ? f.d.eye : 1.2, 3, dt); }
@@ -158,6 +166,8 @@ export class Flight {
     const F = G.fx, p = f.pos, water = U.uWater.value, wet = G.iceY == null && G.terrain.h(p.x, p.z) < water; if (f.v > f.d.cruise + 1.5) { this.hiT += dt * smooth(f.d.cruise, f.d.fast, f.v) * 44; while (this.hiT > 1) { this.hiT--; for (const t of f.b.tips) F.add({ x: t.x, y: t.y, z: t.z, vx: f.vel.x * 0.12, vy: f.vel.y * 0.12, vz: f.vel.z * 0.12, size: 0.2, life: 0.4, kind: 8, hex: '#ffffff', a: 0.42, drag: 0.5, wind: 0 }); } }
     if (wet && p.y < water + 5) { this.puff += dt * f.v; if (this.puff > 1.5) { this.puff = 0; const k = 1 - (p.y - water) / 5; G.r.water.ripple(p.x, p.z, 0.4 * k); if (p.y < water + 3) { emit('skim', p); for (const s of [1, -1]) F.add({ x: p.x + Math.cos(f.yaw) * s * 1.6, y: water + 0.05, z: p.z - Math.sin(f.yaw) * s * 1.6, vx: f.vel.x * 0.3 + Math.cos(f.yaw) * s * 1.4, vy: 1.7 * k + F.rand(), vz: f.vel.z * 0.3 - Math.sin(f.yaw) * s * 1.4, g: 7, size: 0.07 + 0.07 * F.rand(), life: 0.6, kind: 3, hex: '#ffffff', a: 0.8, drag: 0.5 }); } } }
   }
+  /** Whatever it is that this one does. */
+  private wonder(f: Flyer, g: Giant, dt: number) { const q = f.d.gust, t0 = this.blow, t = (this.blow += dt); g.feat(t, (k) => t0 < k && t >= k, dt, G.mounts); if (t >= q.dur) { this.blow = -1; this.rest = q.rest; f.b.goal.show = 0; } }
   /** One great clap of the wings: whoever is in front, or underneath, goes for a tumble. */
   private gale(f: Flyer, dt: number) {
     const d = f.d, q = d.gust, t0 = this.blow, t = (this.blow += dt), g = f.b.goal, F = G.fx, fx = Math.sin(f.yaw), fz = Math.cos(f.yaw); g.jaw = t < 0.7 ? 1 : 0; if (f.mode === 'perch') { g.show = t < 0.75 ? 1 : 0; g.eff = t < 0.7 ? 1 : 0; (f.b as any).phase = t < q.at ? 0.25 : 0.25 + smooth(q.at, q.at + 0.22, t) * 0.5; } else g.eff = 1;

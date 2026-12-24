@@ -194,17 +194,27 @@ vec3 scaly(vec3 alb, vec3 p, int tag, vec2 uv, out float lum){
   return alb;
 }
 `;
+/** Whoever sits on it, or stands behind it, can be seen through it. */
+const VEIL = /* glsl */ `
+uniform vec4 uVeil;
+float veil(vec3 w){
+  if (uVeil.w <= 0. || uClip > -900.) return 1.; vec3 a = uVeil.xyz - cameraPosition, q = w - cameraPosition; float L = length(a); a /= max(L, .01); float s = dot(q, a), r = s / max(L, .01) * uVeil.w + .1;
+  return s > L - 1.3 || s < 0. ? 1. : smoothstep(.62, 1., length(q - a * s) / r);
+}
+`;
 const FRAG = /* glsl */ `
 varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying vec4 vCol; varying vec3 vRest; flat varying vec4 vMat;
 #ifdef GHOST
 uniform float uAlpha;
 #endif
 #ifdef FOE
-uniform vec4 uFlash; uniform float uGone;
-#endif
+uniform vec4 uFlash; uniform float uGone, uCharge, uNear;
+${VEIL}#endif
 void main(){
   if (vW.y < uClip) discard;
   #ifdef FOE
+  if (uNear > 0.) { float nr = distance(cameraPosition, vW) / uNear; if (nr < 1. && hash12(floor(gl_FragCoord.xy)) > smoothstep(.35, 1., nr)) discard; }
+  if (uVeil.w > 0. && hash12(floor(gl_FragCoord.xy) + .5) > veil(vW)) discard;
   float gone = 0.; if (uGone > 0.) { gone = hash12(floor(vRest.xy * 46.) + floor(vRest.z * 46.) * 17.) * .72 + .28 * texture2D(uPaint, vRest.xy * .7 + vRest.z).r; if (gone < uGone * 1.05) discard; }
   #endif
   vec3 V = normalize(cameraPosition - vW), N = normalize(vN), alb = vCol.rgb * vCol.rgb; if (!gl_FrontFacing) N = -N; float cut = 0., gloss = 0.;
@@ -250,6 +260,10 @@ void main(){
   #endif
   c = mix(c, alb * uDay * mix(uShade * 1.22, uSunCol * 1.10, .30 + .62 * lit), own);
   float emit = vMat.z / 255.;
+  #ifdef FOE
+  if (B.w > .2) { float bk = smoothstep(-.05, .55, -dot(N, uSunDir)); if (bk > 0.) c += alb * B.w * 2. * bk * (.50 + .75 * pow(sat(dot(-V, uSunDir)), 3.)) * sunShadow(vW + uSunDir * .35, uSunDir, .5) * uSunCol * uDay + alb * B.w * .55 * bk * uGlow * uDay; } // thin things, with the light behind them
+  emit *= uCharge;
+  #endif
   #ifdef SCALY
   emit = max(emit, lum);
   #endif
@@ -273,11 +287,12 @@ void main(){
 const INK = /* glsl */ `
 varying vec3 vW; varying vec3 vN; varying vec4 vCol; flat varying vec4 vMat;
 #ifdef FOE
-varying vec3 vRest; uniform vec4 uWarn; uniform float uGone;
-#endif
+varying vec3 vRest; uniform vec4 uWarn; uniform float uGone, uNear;
+${VEIL}#endif
 void main(){
   if (vW.y < uClip || vMat.y > 250.) discard;
   #ifdef FOE
+  if ((uNear > 0. && distance(cameraPosition, vW) < uNear) || veil(vW) < .6) discard;
   if (uGone > 0. && hash12(floor(vRest.xy * 46.) + floor(vRest.z * 46.) * 17.) * .72 + .28 * texture2D(uPaint, vRest.xy * .7 + vRest.z).r < uGone * 1.05) discard;
   if (uWarn.a > .02) { gl_FragColor = vec4(bubbled(fogged(mix(vec3(.05, .02, .03), uWarn.rgb, sat(uWarn.a * 1.6)), vW), vW), 1.); return; }
   #endif
@@ -309,7 +324,7 @@ export const heroPlain = () => (plain ??= heroMaterial());
 export const inkWidth = { value: 1.15 };
 export const inkMaterial = () => (ink ??= new THREE.ShaderMaterial({ defines: { INK: 1 }, uniforms: { ...U, uInkW: inkWidth }, vertexShader: COMMON + WIND + VERT, fragmentShader: COMMON + FOG + INK, side: THREE.BackSide }));
 /** What an opponent's skin can do besides being painted: light up when struck, show a warning line when about to strike, and come apart. */
-export const foeUniforms = () => ({ /** colour and amount */ uFlash: v4(1, 1, 1, 0), /** colour and amount of the warning line */ uWarn: v4(1.9, 0.42, 0.10, 0), /** 0 all there, 1 gone */ uGone: { value: 0 } });
+export const foeUniforms = () => ({ /** colour and amount */ uFlash: v4(1, 1, 1, 0), /** colour and amount of the warning line */ uWarn: v4(1.9, 0.42, 0.10, 0), /** 0 all there, 1 gone */ uGone: { value: 0 }, /** How brightly whatever glows on it glows. */ uCharge: { value: 1 }, /** Closer to the camera than this it lets the view through: for giants. */ uNear: { value: 0 }, /** Who must stay in sight, and how wide the gap is. */ uVeil: v4(0, 0, 0, 0) });
 export type FoeU = ReturnType<typeof foeUniforms>;
 /** Paint and outline for one opponent. */
 export function foeSkin(u: FoeU, face?: ScreenU) { return { mat: heroMaterial(face, { foe: u }), ink: new THREE.ShaderMaterial({ defines: { INK: 1, HERO: 1, FOE: 1 }, uniforms: { ...U, uInkW: inkWidth, ...u }, vertexShader: COMMON + WIND + VERT, fragmentShader: COMMON + FOG + INK, side: THREE.BackSide }) }; }

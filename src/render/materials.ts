@@ -25,7 +25,12 @@ export const TABLES = `const vec4 MA[${rows.length}] = vec4[${rows.length}](${ve
 const FRAG = /* glsl */ `
 varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying vec4 vCol; flat varying vec4 vMat;
 #ifdef LEAF
-uniform sampler2D uAtlas;
+uniform sampler2D uAtlas; uniform vec4 uPeep;
+/** Leaves between the camera and whoever it is following: 0 gone, 1 there. */
+float peep(){
+  if (uPeep.w <= 0. || uClip > -900.) return 1.; vec3 a = uPeep.xyz - cameraPosition, q = vW - cameraPosition; float L = max(length(a), .01), s = dot(q, a) / L;
+  return s > L - .9 ? 1. : smoothstep(.55, 1.05, length(q - a * (s / L)) / (max(s, 0.) / L * uPeep.w + .12));
+}
 #endif
 #ifdef GHOST
 uniform float uAlpha;
@@ -36,10 +41,10 @@ void main(){
   #ifdef LEAF
     vec4 tex = texture2D(uAtlas, vUv);
     #ifdef A2C
-      float al = (tex.a - .42) / max(fwidth(tex.a), .0001) + .5;
+      float al = sat((tex.a - .42) / max(fwidth(tex.a), .0001) + .5) * peep();
       if (al < .02) discard;
     #else
-      float al = 1.; if (tex.a < .42) discard;
+      float al = 1.; if (tex.a < .42 || hash12(floor(gl_FragCoord.xy)) > peep() + .001) discard;
     #endif
     vec4 pt = texture2D(uPaint, vW.xz * .09 + vW.y * .07);
     alb *= tex.rgb; alb *= .86 + .3 * pt.r;

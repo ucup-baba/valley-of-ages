@@ -27,7 +27,7 @@ export class Renderer {
   staticDirty = true;
   w = 2; h = 2;
   /** 0..1 fade to a flat colour, and small screen effects driven by the game. */
-  fx = { fade: t(0), fadeCol: t(new THREE.Color('#0a2a45')), flash: t(0), blue: t(0), speed: t(0), cold: t(0), under: t(0) };
+  fx = { fade: t(0), fadeCol: t(new THREE.Color('#0a2a45')), flash: t(0), blue: t(0), speed: t(0), cold: t(0), under: t(0), /** A moment drawn in ink: how much, white on black instead, which drawing it is, and whether the colour comes back into it. */ manga: t(new THREE.Vector4()), mangaP: t(new THREE.Vector2(0.5, 0.5)), mangaC: t(new THREE.Color('#ff5a2a')) };
   casters: THREE.Mesh[] = [];
   private main: THREE.WebGLRenderTarget; private copy: THREE.WebGLRenderTarget; private refl: THREE.WebGLRenderTarget;
   private lin: THREE.WebGLRenderTarget; private ao: THREE.WebGLRenderTarget; private ao2: THREE.WebGLRenderTarget; private rays: THREE.WebGLRenderTarget; private bloom: THREE.WebGLRenderTarget[] = [];
@@ -92,7 +92,7 @@ export class Renderer {
     this.m.up = pass(`uniform sampler2D uTex, uAdd; uniform vec2 uPx; uniform float uK;
       void main(){ vec3 c = vec3(0.); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) c += texture2D(uTex, vUv + vec2(float(i), float(j)) * uPx).rgb * (i == 0 ? 2. : 1.) * (j == 0 ? 2. : 1.); gl_FragColor = vec4(c / 16. * uK + texture2D(uAdd, vUv).rgb, 1.); }`, { uTex: t(), uAdd: t(), uPx: t(new THREE.Vector2()), uK: t(1) });
     this.m.final = pass(COMMON + DEPTHFN + `
-      uniform sampler2D uScene, uAo, uBloom, uRays; uniform vec2 uPx, uCanvas; uniform vec3 uFadeCol; uniform float uFade, uFlash, uBlue, uSpeed, uCold, uUnder, uFxaa, uInk;
+      uniform sampler2D uScene, uAo, uBloom, uRays; uniform vec2 uPx, uCanvas; uniform vec3 uFadeCol, uMangaC; uniform vec4 uManga; uniform vec2 uMangaP; uniform float uFade, uFlash, uBlue, uSpeed, uCold, uUnder, uFxaa, uInk;
       vec3 tc(vec2 uv){ return texture2D(uScene, uv).rgb; }
       float lu(vec3 c){ c = c / (1. + c); return dot(c, vec3(.3, .59, .11)); }
       vec3 fxaa(vec2 uv){
@@ -122,11 +122,17 @@ export class Renderer {
         c = max(c, 0.); c = c / (1. + max(c - .8, 0.) * .55); // only the brightest values are compressed
         c *= 1. - .30 * smoothstep(.38, .85, r); c = mix(c, vec3(.80, .89, 1.) * (.75 + .35 * ph.a), uCold * smoothstep(.34, .8, r + (pg.r - .5) * .3));
         c = mix(c, mix(vec3(.003, .022, .062), vec3(.66, .83, .93), pow(sat(l0 * 1.12), 1.55)), uBlue);
+        if (uManga.x > .001) { // brush strokes flying out from one point, and nothing in between black and white
+          vec2 d = (uv - uMangaP) * vec2(uCanvas.x / uCanvas.y, 1.); float rd = length(d), s = (atan(d.y, d.x) / 6.28319 + .5) * 84., id = floor(s), f = abs(fract(s) - .5) * 2., q = hash12(vec2(id, uManga.z + 3.)), v = l0 + (pg.r - .5) * .16 + (ph.a - .5) * .10;
+          float ray = step(f, (.25 + q) * smoothstep(.10 + .42 * q, .95, rd)) * step(.22, q), dark = 1. - step(.17, v), mid = step(.17, v) * (1. - step(.33, v)), edge = smoothstep(.55, 1.05, rd + (pg.r - .5) * .3);
+          vec3 m = mix(vec3(1.), vec3(0.), dark); m = mix(m, uMangaC, mid * .95); m = mix(m, vec3(0.), max(ray, 0.) * (1. - uManga.w * .4)); if (uManga.y > .5) { m = vec3(1. - max(dark, mid)); m = mix(1. - m, vec3(1.), ray); m *= 1. - .6 * edge; }
+          c = mix(c, m, uManga.x);
+        }
         c = mix(c, vec3(.86, .97, 1.) * 1.2, uFlash); c = mix(c, uFadeCol * (.9 + .2 * ph.a), uFade);
         c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, c));
         gl_FragColor = vec4(c + (hash12(gl_FragCoord.xy + fract(uTime) * 61.) - .5) / 255., 1.);
       }`, { ...U, uScene: t(), uAo: t(), uBloom: t(), uRays: t(), uDepth: t(), uPx: t(new THREE.Vector2()), uCanvas: t(new THREE.Vector2()), uFxaa: t(0), uInk: t(0.75), ...view,
-      uFade: this.fx.fade, uFadeCol: this.fx.fadeCol, uFlash: this.fx.flash, uBlue: this.fx.blue, uSpeed: this.fx.speed, uCold: this.fx.cold, uUnder: this.fx.under });
+      uFade: this.fx.fade, uFadeCol: this.fx.fadeCol, uFlash: this.fx.flash, uBlue: this.fx.blue, uSpeed: this.fx.speed, uCold: this.fx.cold, uUnder: this.fx.under, uManga: this.fx.manga, uMangaP: this.fx.mangaP, uMangaC: this.fx.mangaC });
   }
   /** (Re)creates the targets for a canvas of cssW x cssH at the current quality. */
   resize(cssW: number, cssH: number, dpr: number) {
@@ -150,9 +156,9 @@ export class Renderer {
    * Sends the shaders of everything under `o` that is new, and of their twins for the shadows, off to be compiled.
    * The driver does that on its own time while the rest of the valley is being put together; asked for only at the first picture, it would all have to be waited for.
    */
-  prime(o: THREE.Object3D) {
+  prime(o: THREE.Object3D, /** Also what is marked `later`: nothing the first picture needs. */ all = false) {
     const list: any[] = [], add = (c: any, m: THREE.Material) => { const k = m.uuid + m.version + (c.isSkinnedMesh ? 's' : '') + (c.isInstancedMesh ? 'i' : ''); if (this.sent.has(k)) return; this.sent.add(k); list.push(Object.create(c, { material: { value: m } })); };
-    o.traverse((c: any) => { if (!c.isMesh && !c.isPoints && !c.isLine) return; add(c, c.material); if (c.material.userData.depth) add(c, c.material.userData.depth); });
+    o.traverse((c: any) => { if ((!c.isMesh && !c.isPoints && !c.isLine) || (c.userData.later && !all)) return; add(c, c.material); if (c.material.userData.depth) add(c, c.material.userData.depth); });
     for (const m of Object.values(this.m)) add(this.quad, m);
     if (list.length) this.gl.compile({ traverse: (f: any) => list.forEach(f), traverseVisible: () => { /* no lamps of three's own in here */ } } as any, this.camera, this.scene);
   }
@@ -261,11 +267,11 @@ export class Renderer {
   }
   /** Turns what `expose` caught into a picture `cw` wide, taken from the middle. */
   private develop(hdr: THREE.WebGLRenderTarget, cw: number, raw: boolean, later?: Promise<void>[]): HTMLCanvasElement {
-    const w = hdr.width, h = hdr.height, gl = this.gl, ldr = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }), f = this.m.final.uniforms, keep = [f.uFade.value, f.uFlash.value, f.uBlue.value];
-    f.uFade.value = f.uFlash.value = 0; f.uBlue.value = raw ? 0 : 1; f.uAo.value = this.white; f.uRays.value = f.uBloom.value = this.black; f.uScene.value = hdr.texture; f.uDepth.value = hdr.depthTexture;
+    const w = hdr.width, h = hdr.height, gl = this.gl, ldr = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }), f = this.m.final.uniforms, keep = [f.uFade.value, f.uFlash.value, f.uBlue.value, f.uManga.value.x];
+    f.uFade.value = f.uFlash.value = f.uManga.value.x = 0; f.uBlue.value = raw ? 0 : 1; f.uAo.value = this.white; f.uRays.value = f.uBloom.value = this.black; f.uScene.value = hdr.texture; f.uDepth.value = hdr.depthTexture;
     f.uPx.value.set(1 / w, 1 / h); f.uFxaa.value = 1; f.uCanvas.value.set(w, h);
     this.blit(this.m.final, ldr);
-    [f.uFade.value, f.uFlash.value, f.uBlue.value] = keep;
+    [f.uFade.value, f.uFlash.value, f.uBlue.value, f.uManga.value.x] = keep;
     const buf = new Uint8Array(cw * h * 4), x0 = (w - cw) >> 1, c = document.createElement('canvas'); c.width = cw; c.height = h;
     const print = () => { const x = c.getContext('2d'), img = x.createImageData(cw, h); for (let j = 0; j < h; j++) img.data.set(buf.subarray((h - 1 - j) * cw * 4, (h - j) * cw * 4), j * cw * 4); x.putImageData(img, 0, 0); };
     if (later) later.push(gl.readRenderTargetPixelsAsync(ldr, x0, 0, cw, h, buf).then(print)); else { gl.readRenderTargetPixels(ldr, x0, 0, cw, h, buf); print(); }

@@ -3,7 +3,7 @@ import { Bank, fileOf } from './bank';
 import { score, type Part, type Score, type Track } from './score';
 
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
-const HELD = new Set(['strings', 'cello', 'flute', 'reed', 'bamboo', 'horn', 'choir', 'pad']), DRY = new Set(['drum']);
+const HELD = new Set(['strings', 'cello', 'flute', 'reed', 'bamboo', 'horn', 'choir', 'pad', 'brass', 'chorus']), DRY = new Set(['drum']);
 /** Instruments are recorded every few semitones and stretched in between. */
 const base = (i: string, m: number) => (i === 'drum' ? m : HELD.has(i) ? Math.round(m / 3) * 3 : Math.round((m - 2) / 4) * 4 + 2);
 /** How long a struck string goes on once its note is over. */
@@ -11,7 +11,7 @@ const RING: Record<string, number> = { piano: 0.16, harp: 0.5, vibes: 0.3, glass
 interface Deck { t: Track; s: Score; tr: number; out: GainNode; wet: GainNode; parts: { p: Part; g: GainNode; lay: GainNode | null; k: number }[]; t0: number; pass: number; over: boolean; el?: HTMLAudioElement; stopAt?: number }
 /** Plays scores: one deck at a time, two while one gives way to the other, and short pieces over the top. */
 export class Music {
-  deck: Deck = null; private old: Deck[] = []; private asked: Track = null; private gen = 0; private keep = new Map<Track, Set<string>>(); lift = 0; warm = 0; fray = 0; /** Somebody else has the floor until then. */ hushTill = 0;
+  deck: Deck = null; private old: Deck[] = []; private asked: Track = null; private gen = 0; private keep = new Map<Track, Set<string>>(); lift = 0; warm = 0; fray = 0; /** The second and third act of a very large argument. */ two = 0; three = 0; /** Somebody else has the floor until then. */ hushTill = 0; /** A piece that may be wanted any moment: its notes are not let go of. */ soon: Track | null = null;
   private under: GainNode; private underWet: GainNode; private low = 1;
   constructor(private ctx: BaseAudioContext, private bank: Bank, private dry: AudioNode, private hall: AudioNode) { this.under = ctx.createGain(); this.underWet = ctx.createGain(); this.under.connect(dry); this.underWet.connect(hall); }
   get now(): Track { return this.asked; }
@@ -23,7 +23,7 @@ export class Music {
   /** Changes to another piece, or to none. Asking again for what is already playing does nothing. */
   want(t: Track | null, o: { out?: number; in?: number; wait?: number; g?: number } = {}) {
     if (t === this.asked) return; this.asked = t; const id = ++this.gen; if (this.deck) this.drop(this.deck, o.out ?? 2.2); this.deck = null; if (!t) return;
-    const soon = this.ctx.currentTime + (o.wait ?? 0), url = fileOf('music', t); void (url ? Promise.resolve() : this.prepare(t)).then(() => { if (id !== this.gen) return; this.deck = this.make(t, 0, Math.max(soon, this.ctx.currentTime + 0.08), o.in ?? 1.6, o.g ?? 1, url); const keep = new Set<string>(); for (const k of [t, 'discovery', ...this.old.map((d) => d.t)] as Track[]) for (const x of this.keep.get(k) ?? []) keep.add(x); this.bank.forget(keep); });
+    const soon = this.ctx.currentTime + (o.wait ?? 0), url = fileOf('music', t); void (url ? Promise.resolve() : this.prepare(t)).then(() => { if (id !== this.gen) return; this.deck = this.make(t, 0, Math.max(soon, this.ctx.currentTime + 0.08), o.in ?? 1.6, o.g ?? 1, url); const keep = new Set<string>(); for (const k of [t, 'discovery', this.soon, ...this.old.map((d) => d.t)] as Track[]) for (const x of this.keep.get(k) ?? []) keep.add(x); this.bank.forget(keep); });
   }
   make(t: Track, tr: number, t0: number, fade: number, g: number, url: string | null, over = false): Deck {
     const c = this.ctx, s = score(t), out = c.createGain(), wet = c.createGain(); for (const [n, to] of [[out, over ? this.dry : this.under], [wet, over ? this.hall : this.underWet]] as const) { n.gain.setValueAtTime(0.0001, t0 - 0.02 > 0 ? t0 - 0.02 : 0); n.gain.linearRampToValueAtTime(g * s.g, t0 + fade); n.connect(to); }
@@ -46,7 +46,7 @@ export class Music {
   /** Writes the next moments into the audio clock. */
   pump(ahead = 0.6) {
     const c = this.ctx, t = c.currentTime, low = t < this.hushTill ? 0.3 : 1; if (low !== this.low) { this.low = low; for (const n of [this.under, this.underWet]) n.gain.setTargetAtTime(low, t, low < 1 ? 0.12 : 0.7); } for (const d of [this.deck, ...this.old]) { if (!d || d.el) continue; const q = 60 / d.s.bpm, dying = d.stopAt != null && !d.over;
-      for (const x of d.parts) { if (x.lay && Math.abs(x.lay.gain.value - this[x.p.layer]) > 0.004) x.lay.gain.setTargetAtTime(this[x.p.layer], t, x.p.layer === 'fray' ? 0.18 : 0.6); const N = x.p.n; for (;;) { const pass = Math.floor(x.k / N.length), e = N[x.k % N.length]; if (pass && !d.s.loop) break; const w = d.t0 + (pass * d.s.beats + e[0]) * q; if (w > t + ahead || (dying && w > d.stopAt)) break; x.k++; if (w < t - 0.05 || (x.p.layer && this[x.p.layer] < 0.02)) continue; const h = hash1(x.k * 1.7 + e[2]); this.note(x.p.i, x.g, Math.max(t, w + (h - 0.5) * 0.014), e[1] * q, e[2] + (x.p.i === 'drum' ? 0 : d.tr), Math.min(1, e[3] * (0.94 + 0.12 * h)), x.p.a ?? 0, x.p.r ?? 0.2); } } }
+      for (const x of d.parts) { if (x.lay && Math.abs(x.lay.gain.value - this[x.p.layer]) > 0.004) x.lay.gain.setTargetAtTime(this[x.p.layer], t, x.p.layer === 'lift' || x.p.layer === 'warm' ? 0.6 : 0.18); const N = x.p.n; for (;;) { const pass = Math.floor(x.k / N.length), e = N[x.k % N.length]; if (pass && !d.s.loop) break; const w = d.t0 + (pass * d.s.beats + e[0]) * q; if (w > t + ahead || (dying && w > d.stopAt)) break; x.k++; if (w < t - 0.05 || (x.p.layer && this[x.p.layer] < 0.02)) continue; const h = hash1(x.k * 1.7 + e[2]); this.note(x.p.i, x.g, Math.max(t, w + (h - 0.5) * 0.014), e[1] * q, e[2] + (x.p.i === 'drum' ? 0 : d.tr), Math.min(1, e[3] * (0.94 + 0.12 * h)), x.p.a ?? 0, x.p.r ?? 0.2); } } }
     this.old = this.old.filter((d) => { if (d.stopAt > t) return true; d.el?.pause(); d.out.disconnect(); d.wet.disconnect(); return false; });
   }
   get stats() { return { now: this.asked, on: this.deck?.t ?? null, beat: this.deck ? +(((this.ctx.currentTime - this.deck.t0) * this.deck.s.bpm) / 60).toFixed(1) : 0, old: this.old.map((d) => d.t) }; }

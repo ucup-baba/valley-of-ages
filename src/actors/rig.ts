@@ -17,11 +17,13 @@ let forAge: number | null = null; const waiting: { age: number; draw: () => void
 /** The age on stage while things are being made, or null to make everything at once. */
 export const stage: { age: number | null } = { age: null };
 /** Whoever is made inside `f` has bones at once, but gets a shape only when somebody asks for that age (see `drawUp`): nobody can see them yet. */
-export function ofAge<T>(age: number, f: () => T): T { const was = forAge; forAge = stage.age == null || age === stage.age ? null : age; try { return f(); } finally { forAge = was; } }
+export function ofAge<T>(age: number, f: () => T, /** Not even for the age on stage: it is a long way off, and large. */ later = false): T { const was = forAge; forAge = stage.age == null || (age === stage.age && !later) ? null : age; try { return f(); } finally { forAge = was; } }
 /** Draws the next shape of an age that is still waiting. False when there is none. */
 export function drawUp(age: number): boolean { const i = waiting.findIndex((w) => w.age === age); if (i < 0) return false; waiting.splice(i, 1)[0].draw(); return true; }
 /** How many are waiting. */
 export const undrawn = () => waiting.length;
+/** Whether somebody of this age is still without a shape. */
+export const owed = (age: number) => waiting.some((w) => w.age === age);
 /** A shape, or an empty one that fills in later: whoever holds it need not know which. */
 export function shape(make: () => THREE.BufferGeometry): THREE.BufferGeometry {
   if (forAge == null) return make(); const g = new THREE.BufferGeometry(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);

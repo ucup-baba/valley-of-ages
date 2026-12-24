@@ -9,6 +9,7 @@ import type { Music } from './music';
 const SAY: Record<string, [string, number, number, (s: number) => number]> = {
   sheep: ['sheep', 0.75, 7, () => 1], dog: ['dog', 0.8, 9, () => 1], cat: ['cat', 0.5, 4, () => 1], calf: ['calf', 0.8, 9, () => 1], deer: ['deer', 0.7, 10, () => 1], crab: ['crab', 0.7, 5, (s) => 1.25 - s * 0.3],
   ptero: ['ptero', 0.8, 14, () => 0.82], horse: ['horse', 0.8, 12, () => 1], elephant: ['elephant', 0.95, 18, () => 1],
+  rex: ['g.cry.rex', 0.8, 20, () => 0.88], frost: ['g.cry.cat', 0.7, 18, () => 0.9], wyrm: ['g.cry.wyrm', 0.7, 20, () => 0.95], halcyon: ['g.cry.halcyon', 0.7, 22, () => 1.1], empress: ['g.cry.empress', 0.6, 18, () => 1], tide: ['g.cry.tide', 0.85, 24, () => 0.8],
   longneck: ['longneck', 1, 22, (s) => 1.3 - s * 0.3], trike: ['trike', 1, 14, () => 1], mammoth: ['mammoth', 0.95, 18, () => 1], huff: ['huff', 0.6, 5, () => 1], munch: ['munch', 0.7, 6, () => 1], dolphin: ['dolphin', 0.5, 9, () => 1], seal: ['seal', 0.62, 9, () => 1], purr: ['purr', 0.7, 3, () => 1],
 };
 const FEET: Record<string, string> = { thatch: 'grass', cloth: 'cloth', dirt: 'dirt', water: 'water', ice: 'ice', snow: 'snow', sand: 'sand', stone: 'stone', wood: 'wood', grass: 'grass' };

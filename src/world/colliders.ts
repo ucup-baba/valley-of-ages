@@ -95,8 +95,8 @@ export function ceilingAt(x: number, z: number, y: number): number {
   return m;
 }
 /** Is this point inside something the camera should not enter? */
-export function blocked(x: number, y: number, z: number, pad = 0.2): boolean {
+export function blocked(x: number, y: number, z: number, pad = 0.2, /** Does not mind anything thinner than this standing in between. */ slim = 0): boolean {
   if (y < G.terrain.h(x, z) + pad) return true;
-  for (const c of all(x, z, 1)) if (!c.thin && !c.noCam && y > c.y0 - pad && inside(c, x, z, pad) && y < topAt(c, x, z) + pad) return true;
+  for (const c of all(x, z, 1)) if (!c.thin && !c.noCam && !(c.t === 'c' && c.r! < slim) && y > c.y0 - pad && inside(c, x, z, pad) && y < topAt(c, x, z) + pad) return true;
   return false;
 }

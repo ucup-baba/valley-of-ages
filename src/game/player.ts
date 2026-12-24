@@ -17,7 +17,7 @@ import { Skiff } from './skiff';
 
 type V = THREE.Vector3; const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V3(0, 1, 0);
 export const MERRYN: Look = { style: 'merryn', head: 1.14, skin: '#fbcfb8', hair: '#c4551f', tip: '#ee8a3c', root: '#9a3716', coat: 0.67, scarf: '#d8432d', bag: true, face: { iris: ['#4fd0a0', '#0d4a48'], lash: '#3a1a18', brow: '#74301a', eye: [0.29, 0.262, 0.188, 0.530], lid: -0.1, lashes: 1.02, blush: 0.5, mouth: 0.115, lip: '#7a2c28' }, swing: [{ at: [0.114, -0.028, 0.062], n: 3, seg: 0.048 }, { at: [-0.114, -0.028, 0.062], n: 3, seg: 0.048 }] };
-export type State = 'ground' | 'air' | 'glide' | 'dive' | 'slide' | 'mantle' | 'roll' | 'zip' | 'swim' | 'under' | 'boat' | 'sit' | 'ride' | 'act' | 'swing' | 'plunge' | 'hurt' | 'fish';
+export type State = 'ground' | 'air' | 'glide' | 'dive' | 'slide' | 'mantle' | 'roll' | 'zip' | 'swim' | 'under' | 'boat' | 'sit' | 'ride' | 'act' | 'swing' | 'plunge' | 'hurt' | 'fish' | 'finale';
 export interface Zip { a: V; b: V; name?: string }
 export interface Lift { x: number; z: number; r: number; y0: number; y1: number; v: number; pulse?: () => number }
 const R = 0.3, H = 1.7, FLAT: [number, number] = [0, 0];
@@ -165,7 +165,7 @@ export class Player {
         this.skiff.step(dt, this, I); save.stats.swum += this.spd * dt; if (this.state === 'boat' && press && this.t > 0.3) { if (depth > 1.32) { this.set('swim'); this.t = 0; pos.y = water - 1.1; emit('splash', pos.x, pos.z, 0.9); } else this.leapTo(V3(pos.x, Math.max(water - 1.2, groundAt(pos.x, pos.z, water + 0.6).y), pos.z), this.yaw); } break;
       }
       case 'sit': case 'ride': { const s = this.seat; if (!s) { this.set('ground'); break; } if (s.obj) { s.obj.updateWorldMatrix(true, false); pos.copy(s.pos).applyMatrix4(s.obj.matrixWorld); const f = V3(Math.sin(s.yaw), 0, Math.cos(s.yaw)).transformDirection(s.obj.matrixWorld); this.yaw = Math.atan2(f.x, f.z); } else { pos.copy(s.pos); this.yaw = dampAngle(this.yaw, s.yaw, 10, dt); } const [D, up] = s.hop ?? [0.55, 0.12]; if (this.t < D) { const k = ease(this.t / D), y = pos.y; pos.lerpVectors(this.sitFrom, pos, k); pos.y = lerp(this.sitFrom.y, y, ease(clamp(this.t / (D * 0.73)))) + Math.sin(k * Math.PI) * up; } if (s.vel) { vel.copy(s.vel); this.spd = this.speed; } else { vel.set(0, 0, 0); this.spd = 0; } break; }
-      case 'fish': vel.set(0, 0, 0); this.spd = 0; this.airborne = false; break;
+      case 'fish': case 'finale': vel.set(0, 0, 0); this.spd = 0; this.airborne = false; break;
       case 'swing': case 'plunge': case 'hurt': if (press) this.buffer = 0; if (!B) { this.set('ground'); break; } B.step(dt, this, I, press); break;
       case 'act': { const a = this.action, k = this.t / a.dur; if (a.cb && k >= a.at) { const f = a.cb; a.cb = undefined; f(); } if (k >= 1 && this.state === 'act') { this.action = null; this.set('ground'); } break; }
     }
@@ -182,7 +182,7 @@ export class Player {
   /** Walls, steps and moving floors for somebody who is busy swinging an umbrella. */
   settle() { this.collide(); if (!this.footing()) return; const d = U.uWater.value - G.terrain.h(this.pos.x, this.pos.z); if (G.iceY == null && d > 1.32 && this.pos.y < U.uWater.value - 1.25) { this.set('swim'); emit('splash', this.pos.x, this.pos.z, 0.6); } }
   /** Out at sea the water quietly brings you home. */
-  current(dt: number) { const r = Math.hypot(this.pos.x, this.pos.z); if (r > 104) { const k = (r - 104) * 1.1; this.vel.x -= (this.pos.x / r) * k; this.vel.z -= (this.pos.z / r) * k; } }
+  current(dt: number) { const r = Math.hypot(this.pos.x, this.pos.z); if (r > 104) { const k = (r - 104) * 1.1; this.vel.x -= (this.pos.x / r) * k; this.vel.z -= (this.pos.z / r) * k; } const s = G.giants?.here?.surge(this.pos); if (s) { const k = this.state === 'boat' ? dt * 2.4 : 1; this.vel.x += s.x * k; this.vel.z += s.z * k; } }
   private collide(r = R) { const c = pushOut(this.pos, r, this.pos.y, this.pos.y + H); const e = Math.hypot(this.pos.x, this.pos.z); if (e > 119) { this.pos.x *= 119 / e; this.pos.z *= 119 / e; } return c; }
   fly(dt: number) {
     const { pos, vel } = this, water = U.uWater.value, ice = G.iceY != null; pos.x += vel.x * dt; pos.z += vel.z * dt; this.collide(); const y0 = pos.y; pos.y += vel.y * dt; this.airborne = true;
@@ -207,7 +207,7 @@ export class Player {
   }
   /** Nobody gets stuck: if the player is wedged or under the world, go back to the last good footing. */
   private rescue(dt: number) {
-    if (this.state === 'sit' || this.state === 'ride' || this.state === 'zip' || this.state === 'mantle') { this.stuck = 0; return; }
+    if (this.state === 'sit' || this.state === 'ride' || this.state === 'zip' || this.state === 'mantle' || this.state === 'finale') { this.stuck = 0; return; }
     const p = this.pos, low = p.y < G.terrain.h(p.x, p.z) - (this.state === 'under' || this.state === 'swim' || this.state === 'boat' ? 1.6 : 1.2), q = { x: p.x, z: p.z }; pushOut(q, R * 0.8, p.y, p.y + H); const wedged = Math.hypot(q.x - p.x, q.z - p.z) > 0.12;
     this.stuck = low || wedged || !Number.isFinite(p.x + p.y + p.z) ? this.stuck + dt : 0; if (this.stuck > 0.9 || !Number.isFinite(p.x + p.y + p.z)) { this.stuck = 0; if (!Number.isFinite(p.x + p.y + p.z)) p.copy(this.safe); this.place(this.safe.x, this.safe.z, this.yaw, this.safe.y); }
   }
@@ -263,7 +263,7 @@ export class Player {
         P.y += b; P.fl.set(L[0], L[1], L[2]).applyQuaternion(q); P.fr.set(-L[0], L[1], L[2]).applyQuaternion(q); P.kl = P.kr = L[3]; P.pitch = -Math.asin(clamp(fw.y, -1, 1)) * 0.32 + le * 0.4; P.roll = -Math.asin(clamp(up.x, -1, 1)) * 0.6 + clamp(-rate * 0.05, -0.16, 0.16); P.spine = 0.05 + le * 0.55 + sin(c * 1.6) * 0.012; P.headP = -le * 0.75 + b * 0.6; P.headY = clamp(rate * 0.12, -0.45, 0.45) + sin(c * 0.3) * 0.12; hands(g[0], g[1] - b * 0.7, g[2]);
         if (s.cheer) P.hr.lerp(V3(-0.27, 0.5 + 0.04 * sin(t * 9), 0.12), s.cheer); if (on < 1) { P.fl.lerp(V3(0.12, P.y + 0.22, 0.1), 1 - on); P.fr.lerp(V3(-0.12, P.y + 0.3, -0.12), 1 - on); hands(0.2, -0.18, 0.34); } k = 16;
       } else if (st === 'ride') { P.fl.set(0.27, P.y + 0.45, 0.16); P.fr.set(-0.27, P.y + 0.45, 0.16); P.kl = P.kr = 0.9; hands(0.12, -0.34, 0.3, 0.12, -0.34, 0.3); } else { P.fl.set(0.1, 0.02, 0.4); P.fr.set(-0.1, 0.02, 0.38); hands(0.13, -0.4, 0.24); } if (G.leverBall && t > 0.3) { hands(0.16, -0.36, 0.26); P.hr.copy(G.leverBall).applyMatrix4(h.root.matrixWorld.clone().invert()).sub(h.back.position).applyQuaternion(h.back.quaternion.clone().invert()); P.hr.y -= 0.11; P.er.set(-0.8, -0.5, -0.5); } }
-    else if (st === 'fish') { k = G.angler.pose(P, h, dt); um = G.angler.mode; }
+    else if (st === 'fish') { k = G.angler.pose(P, h, dt); um = G.angler.mode; } else if (st === 'finale') { const F = G.giants.finale; k = F.pose(P, h, dt); um = F.um; open = F.open; }
     else if (st === 'act') {
       const a = this.action, q = clamp(t / (a?.dur ?? 1)), w = sin(Math.PI * clamp(q)) ** 0.6; h.footW = damp(h.footW, 0, 10, dt); P.fl.set(0.11, 0, 0.02); P.fr.set(-0.11, 0, -0.02);
       switch (a?.name) {
@@ -278,13 +278,13 @@ export class Player {
     // what the fingers are doing
     if (st === 'swim' || st === 'under' || st === 'slide') P.gl = P.gr = 0.06; else if (st === 'air' || st === 'dive') P.gl = P.gr = 0.14; else if (st === 'mantle') P.gl = P.gr = 0.6; else if (st === 'glide' || st === 'zip') P.gl = P.gr = 1; else if (st === 'ride' || st === 'sit') P.gl = P.gr = st === 'ride' ? 0.8 : 0.35; else if (st === 'boat') P.gl = P.gr = 0.96; else if (st === 'act') { const n = this.action?.name; P.gr = n === 'wave' ? 0.02 : n === 'drink' ? 0.85 : n === 'throw' ? 0.6 : n === 'stamp' ? 1 : 0.35; }
     if (um !== 'back' && um !== 'boat' && um !== 'idle') P.gr = 1; if (this.hand.kind) P.gl = this.hand.kind === 'tin' || this.hand.kind === 'seed' ? 0.5 : 0.95;
-    h.stress = clamp((v - 4) / 4); h.yaw = this.yaw + (B?.spin ?? 0) + I.turn + I.S.spin; const W = U.uWind.value, ws = G.windNow ?? W.z; h.wind.set(W.x * ws * 2.6 - Math.sin(h.yaw) * 8 * I.S.gust, 5 * I.S.gust, W.y * ws * 2.6 - Math.cos(h.yaw) * 8 * I.S.gust); if (this.lift > 1 && this.airborne) h.wind.y = 6; h.update(dt, vis, k); this.eye = damp(this.eye, st === 'swim' || st === 'under' ? 1.3 : st === 'boat' ? 1.0 : st === 'sit' ? 1.15 : st === 'ride' ? this.seat?.eye ?? 1.45 : 1.45, 4, dt);
+    h.stress = clamp((v - 4) / 4); h.yaw = this.yaw + (B?.spin ?? 0) + I.turn + I.S.spin; const W = U.uWind.value, ws = G.windNow ?? W.z; h.wind.set(W.x * ws * 2.6 - Math.sin(h.yaw) * 8 * I.S.gust, 5 * I.S.gust, W.y * ws * 2.6 - Math.cos(h.yaw) * 8 * I.S.gust); if (this.lift > 1 && this.airborne) h.wind.y = 6; if (st === 'finale') h.wind.copy(G.giants.finale.rush); h.update(dt, vis, k); this.eye = damp(this.eye, st === 'swim' || st === 'under' ? 1.3 : st === 'boat' ? 1.0 : st === 'sit' ? 1.15 : st === 'ride' ? this.seat?.eye ?? 1.45 : 1.45, 4, dt);
     this.mood(st, v, um); this.placeUmbrella(dt, um, open); this.skiff.after(this, dt, st === 'boat'); B?.trail(this.umb.group, dt); B?.serve(h, dt); this.hand.place(h.handL, h.root, this.yaw + I.turn, (st === 'ground' || st === 'act' || st === 'sit' || st === 'swing' || st === 'hurt' || (st === 'air' && (this.torch || (B?.drawn ?? 0) > 0))) && h.root.visible, clamp(v * 0.05, 0, 0.3));
   }
   private wears: Feeling = 'calm';
   /** What the face does by itself while walking, flying, falling and being blown about. */
   private mood(st: State, v: number, um: string) {
-    if (G.talk?.active) { this.wears = 'calm'; return; } const deed = this.action?.name, f: Feeling = st === 'fish' ? G.angler.mood : G.brolly?.out ? 'tired' : st === 'hurt' || this.brace > 0.35 ? 'wince' : st === 'swing' || st === 'plunge' || (st === 'ground' && G.brolly?.drawn > 0) ? 'firm' : this.shield ? 'firm' : st === 'glide' || st === 'zip' || st === 'slide' || st === 'ride' || st === 'boat' ? 'happy' : st === 'dive' || st === 'under' || st === 'mantle' ? 'firm' : st === 'air' && this.vel.y < -8.5 ? 'surprise' : st === 'act' && (deed === 'drink' || deed === 'wave') ? 'happy' : st === 'act' && deed === 'read' ? 'curious' : st === 'ground' && v > 6.2 ? 'firm' : 'calm';
+    if (G.talk?.active) { this.wears = 'calm'; return; } const deed = this.action?.name, f: Feeling = st === 'fish' ? G.angler.mood : st === 'finale' ? G.giants.finale.mood : G.brolly?.out ? 'tired' : st === 'hurt' || this.brace > 0.35 ? 'wince' : st === 'swing' || st === 'plunge' || (st === 'ground' && G.brolly?.drawn > 0) ? 'firm' : this.shield ? 'firm' : st === 'glide' || st === 'zip' || st === 'slide' || st === 'ride' || st === 'boat' ? 'happy' : st === 'dive' || st === 'under' || st === 'mantle' ? 'firm' : st === 'air' && this.vel.y < -8.5 ? 'surprise' : st === 'act' && (deed === 'drink' || deed === 'wave') ? 'happy' : st === 'act' && deed === 'read' ? 'curious' : st === 'ground' && v > 6.2 ? 'firm' : 'calm';
     if (f !== this.wears) { this.wears = f; this.human.feel(f); }
   }
   private umbQ = new THREE.Quaternion(); private umbP = V3(); private umbLive = false; private umbMode = ''; private umbT = 0; private tele = 0; /** What is left of the way back over the shoulder. */ private umbOff = V3();

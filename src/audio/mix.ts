@@ -6,7 +6,7 @@ export interface XYZ { x: number; y: number; z: number }
 export interface PlayOpts { at?: XYZ; g?: number; rate?: number; /** How much pitch wanders from one time to the next. */ jit?: number; /** Metres at which it is as loud as it gets. */ ref?: number; wet?: number; v?: number; a?: number; ui?: boolean; delay?: number; lp?: number; /** Where to send it instead. */ to?: AudioNode }
 interface Loop { s: AudioBufferSourceNode; g: GainNode; p: PannerNode; want: number; rate: number; seen: number; idle: number }
 /** How many different takes there are of the things one hears often. */
-const TAKES: [RegExp, number][] = [[/^step\./, 6], [/^(paw|heavy|clop)$/, 4], [/^bird\./, 7], [/^(sheep|dog|goose|crow|croak)$/, 5], [/^(splash|stroke|land|calf|crab|gull|owl|ptero|rustle|whoosh|swish|hit|hup|raptor|wolf|yelp|bleep|hoo|chimes|rocks|creak|bubbles|plop|seal|dolphin)$/, 3], [/^(longneck|howl|mammoth|horse|elephant|cuckoo|page|jot|dig)$/, 2]];
+const TAKES: [RegExp, number][] = [[/^step\./, 6], [/^(paw|heavy|clop)$/, 4], [/^bird\./, 7], [/^(sheep|dog|goose|crow|croak)$/, 5], [/^(splash|stroke|land|calf|crab|gull|owl|ptero|rustle|whoosh|swish|hit|hup|raptor|wolf|yelp|bleep|hoo|chimes|rocks|creak|bubbles|plop|seal|dolphin)$/, 3], [/^(longneck|howl|mammoth|horse|elephant|cuckoo|page|jot|dig)$/, 2], [/^g\.(stomp|sweep|servo|cry\..+)$/, 3], [/^g\.(slam|chomp|thunder|firework)$/, 2]];
 const takes = (n: string) => TAKES.find(([r]) => r.test(n))?.[1] ?? 1;
 const curve = (v: number) => v ** 1.6;
 
@@ -37,6 +37,8 @@ export class Mix {
   panner(at: XYZ, ref: number) { const p = this.ctx.createPanner(); p.panningModel = this.hrtf ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = 1.1; p.maxDistance = 400; Mix.move(p, at); return p; }
   static move(p: PannerNode, at: XYZ) { if (p.positionX) { p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; } else (p as any).setPosition(at.x, at.y, at.z); }
   far(at: XYZ) { return Math.hypot(at.x - this.ear.x, at.y - this.ear.y, at.z - this.ear.z); }
+  /** Has every take of these made, before anyone wants them. */
+  ready(names: string[]) { for (const n of names) for (let v = 0; v < takes(n); v++) void this.bank.load(n, 0, v); }
   /** One sound, once. */
   play(name: string, o: PlayOpts = {}): AudioBufferSourceNode | null {
     const c = this.ctx; if (c.state !== 'running') return null; const g = o.g ?? 1, ref = o.ref ?? 4, d = o.at ? this.far(o.at) : 0, att = o.at ? ref / (ref + 1.1 * Math.max(0, d - ref)) : 1; if (g * att < 0.01 || (this.live > 34 && g * att < 0.25)) return null;

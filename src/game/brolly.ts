@@ -19,7 +19,7 @@ import type { Player } from './player';
 
 type V3 = THREE.Vector3; const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), W = V(), UP = V(0, 1, 0);
 /** Something is about to land on the player. */
-export interface Threat { foe: Foe; x: number; z: number; hurt: number; push: number; soap?: boolean; ring?: boolean }
+export interface Threat { foe: Foe; x: number; z: number; hurt: number; push: number; soap?: boolean; ring?: boolean; /** An open umbrella does not stop all of it. */ heavy?: boolean }
 interface Intent { x: number; z: number; m: number; sprint: boolean }
 export const CUPS = 5, PARRY = 0.24;
 /** Merryn's umbrella, when it is not raining: swings, guards, parries, and the composure of the person holding it. */
@@ -93,7 +93,7 @@ export class Brolly {
   private reach(P: Player, w: Win, id: number) {
     const near = (x: number, z: number, r: number) => { const dx = x - P.pos.x, dz = z - P.pos.z, d = Math.hypot(dx, dz); return d - r < w.reach && Math.abs(wrapPi(Math.atan2(dx, dz) - P.yaw)) < w.arc + Math.atan2(r, Math.max(d, 0.3)) * 0.8; };
     for (const f of (G.foes?.here ?? []) as Foe[]) { if (!f.solid || f.mark === id || !near(f.pos.x, f.pos.z, f.r) || f.pos.y > P.pos.y + (w.up ?? 2.1) || f.pos.y + f.h < P.pos.y - (w.down ?? 0.5)) continue; f.mark = id; this.connect(P, f, w); }
-    if (G.foes?.bat((p: V3, r: number) => near(p.x, p.z, r) && Math.abs(p.y - P.pos.y - 1) < 1.5)) { this.stop = Math.max(this.stop, 0.05); this.count(); }
+    const hit = (p: V3, r: number) => near(p.x, p.z, r) && Math.abs(p.y - P.pos.y - 1) < 1.5; if ((G.foes?.bat(hit) ?? 0) + (G.giants?.bat(hit) ?? 0)) { this.stop = Math.max(this.stop, 0.05); this.count(); }
   }
   private count() { this.combo++; this.comboT = 2.8; save.stats.hits++; if (this.combo > save.stats.best) save.stats.best = this.combo; touch(); emit('combo', this.combo); }
   connect(P: Player, f: Foe, w: Win) {
@@ -121,7 +121,7 @@ export class Brolly {
     const P = G.player as Player, st = P.state; if (!G.foes.fair || this.iframe > 0 || st === 'mantle' || (st === 'roll' && P.t < 0.46) || this.out) return 'miss'; const m = this.move; if (m && (m.id === 'riposte' || m.id === 'whirl' || (m.id === 'rise' && P.t > 0.06))) return 'miss';
     const dx = P.pos.x - h.x, dz = P.pos.z - h.z, l = Math.hypot(dx, dz) || 1, off = Math.abs(wrapPi(Math.atan2(-dx, -dz) - P.yaw)), shut = this.guarding && (off < 1.75 || !!h.ring), pop = !!m && m.id === 'pop' && P.t > 0.17 && P.t < 0.56 && off < 1.3; this.calm = Math.min(this.calm, 2);
     if (shut && this.guardT < PARRY) { this.slow = 0.36; this.bright = 1; this.riposte = 1.3; this.iframe = 0.5; this.lit = 1; save.stats.parries++; touch(); this.target = h.foe; P.yaw = Math.atan2(-dx, -dz); const s = Math.sin(P.yaw), c = Math.cos(P.yaw), x = P.pos.x + s * 0.95, y = P.pos.y + 1.2, z = P.pos.z + c * 0.95, fx = G.fx; fx.add({ x, y, z, size: 0.95, grow: 1.6, life: 0.24, kind: 5, hex: '#bff4ff', a: 1, wind: 0, drag: 0, spin: 2 }); fx.add({ x, y, z, size: 0.4, grow: 6.5, life: 0.28, kind: 6, hex: '#8fe6ff', a: 0.85, wind: 0, drag: 0 }); fx.burst(18, { x, y, z, vx: s * 3, vz: c * 3, size: 0.4, life: 0.3, kind: 8, hex: '#dffaff', drag: 2.5 }, 0.15, 11); if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, 0.4); this.count(); inp.buzz(0.65, 90); P.human.feel('smug', 0.9); emit('parry', P.pos, h.foe); return 'parry'; }
-    if (shut || pop) { this.jolt = 1; const k = h.push * 0.34; P.vel.x += (dx / l) * k; P.vel.z += (dz / l) * k; this.iframe = 0.16; W.set(P.pos.x - (dx / l) * 0.8, P.pos.y + 1.1, P.pos.z - (dz / l) * 0.8); G.fx.burst(7, { x: W.x, y: W.y, z: W.z, size: 0.22, life: 0.24, kind: 8, hex: '#fff0c0', drag: 2 }, 0.2, 5); G.fx.add({ x: W.x, y: W.y, z: W.z, size: 0.3, grow: 3.5, life: 0.18, kind: 6, hex: '#fff0c0', a: 0.7, wind: 0 }); emit('block', W, h.foe); return 'block'; }
+    if (shut || pop) { this.jolt = 1; const k = h.push * 0.34; P.vel.x += (dx / l) * k; P.vel.z += (dz / l) * k; this.iframe = 0.16; W.set(P.pos.x - (dx / l) * 0.8, P.pos.y + 1.1, P.pos.z - (dz / l) * 0.8); G.fx.burst(7, { x: W.x, y: W.y, z: W.z, size: 0.22, life: 0.24, kind: 8, hex: '#fff0c0', drag: 2 }, 0.2, 5); G.fx.add({ x: W.x, y: W.y, z: W.z, size: 0.3, grow: 3.5, life: 0.18, kind: 6, hex: '#fff0c0', a: 0.7, wind: 0 }); emit('block', W, h.foe); if (h.heavy) { this.jolt = 1.6; this.cups = Math.max(0, this.cups - (settings.foes === 'gentle' ? 0.25 : 0.5)); emit('cups', this.cups, -1); if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, 0.6); if (this.cups <= 0) this.sitdown(P); } return 'block'; }
     // ow
     this.drop(); this.want = 0; this.move = null; this.target = h.foe; this.iframe = 1.05; this.calm = 0; this.stop = 0.07; this.cups = Math.max(0, this.cups - h.hurt * (settings.foes === 'gentle' ? 0.5 : 1)); const fly = P.airborne; P.vel.set((dx / l) * h.push, fly ? 2.2 : 0, (dz / l) * h.push); this.knock = off < 1.57 ? 1 : -1; P.wantUmb = false; P.running = false; P.set('hurt'); P.t = 0; P.human.feel('wince', 0.6); if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, 0.55); W.set(P.pos.x, P.pos.y + 1.15, P.pos.z); G.fx.add({ x: W.x - (dx / l) * 0.3, y: W.y, z: W.z - (dz / l) * 0.3, size: 0.8, grow: 1, life: 0.18, kind: 5, hex: h.soap ? '#bff4ff' : '#ff8a5a', a: 1, wind: 0 }); inp.buzz(0.9, 160); emit('ouch', W, h.foe, this.cups); emit('cups', this.cups, -1); if (this.cups <= 0) this.sitdown(P); return 'hit';
   }
@@ -133,10 +133,12 @@ export class Brolly {
     const P = G.player as Player, was = this.teaT, t = (this.teaT += dt), at = (s: number) => was < s && t >= s, f = G.r.fx.fade;
     if (at(0.45)) { P.airborne = false; P.pos.y = groundAt(P.pos.x, P.pos.z, P.pos.y).y; P.sit({ pos: P.pos.clone(), yaw: P.yaw, h: 0.24 }); P.human.feel('tired', 3); this.puff(P.pos, 8, 1.2); emit('flop', P.pos); }
     f.value = t < 1.5 ? 0 : t < 2.3 ? smooth(1.5, 2.3, t) : 1 - smooth(2.7, 3.7, t);
-    if (at(2.4)) { const a = MACHINE.yaw, x = MACHINE.x + Math.cos(a) * 2.0 + Math.sin(a) * 0.7, z = MACHINE.z - Math.sin(a) * 2.0 + Math.cos(a) * 0.7, y = groundAt(x, z, G.terrain.h(x, z) + 0.6).y; P.place(x, z, a + 1.2); P.sit({ pos: V(x, y, z), yaw: a + 1.2, h: 0.24 }); P.t = 1; G.foes.muster(); G.cam.snap(); this.cups = CUPS; P.human.feel('tired', 1.2); emit('cups', this.cups, 1); }
+    if (at(2.4)) { const R = G.giants?.refuge(), a = R ? R.yaw - 0.5 : MACHINE.yaw + 1.2, m = MACHINE.yaw, x = R ? R.x : MACHINE.x + Math.cos(m) * 2.0 + Math.sin(m) * 0.7, z = R ? R.z : MACHINE.z - Math.sin(m) * 2.0 + Math.cos(m) * 0.7, y = groundAt(x, z, G.terrain.h(x, z) + 0.6).y; P.place(x, z, a); P.sit({ pos: V(x, y, z), yaw: a, h: 0.24 }); if (R) { G.cam.yaw = R.yaw + Math.PI + 0.5; G.cam.pitch = 0.16; } P.t = 1; G.foes.muster(); G.cam.snap(); this.cups = CUPS; P.human.feel('tired', 1.2); emit('cups', this.cups, 1); }
     if (at(3.3)) { emit('deed', 'drink'); G.story.think('tiredtea', { again: true }); } if (at(4.6)) P.human.feel('happy', 2);
-    if (t > 6.4) { P.stand(); P.frozen = false; f.value = 0; hold('tea', false); this.out = false; this.iframe = 2; }
+    if (t > 6.4) { P.stand(); P.frozen = false; f.value = 0; hold('tea', false); this.out = false; this.iframe = 2; const g = G.giants?.on; if (g?.st === 'wait') g.resume(); }
   }
+  /** A fresh pot, before anything serious. */
+  refill() { if (this.cups < CUPS) { this.cups = CUPS; emit('cups', CUPS, 1); } }
   /** 0..1: how far the teacup is raised while recovering. */
   get sip() { const t = this.teaT; return this.out && t > 2.4 ? smooth(3.4, 3.9, t) * (1 - smooth(5.1, 5.7, t)) : 0; }
 

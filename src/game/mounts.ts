@@ -10,8 +10,11 @@ import type { Crab } from '../actors/crab';
 import { Rig } from '../actors/rig';
 import { heroPlain } from '../render/hero';
 import { U } from '../render/uniforms';
-import { groundAt, pushOut, type Col } from '../world/colliders';
+import { groundAt, pushOut, type Col, type Colliders } from '../world/colliders';
+import type { Colossus } from './colossus';
 import type { Foe } from './foes';
+import type { Giant } from './giants';
+import { HIGH } from './colossus';
 import { act } from './interact';
 import type { Win } from './moves';
 import type { Seat } from './player';
@@ -22,10 +25,11 @@ export interface CrabRec { c: Crab; pos: V3; yaw: number; dir: number; t: number
 type Back = Beast | CrabRec; const isCrab = (b: Back): b is CrabRec => 'c' in b;
 
 export interface MountDef {
+  /** One of the six very large ones, which know their own tricks. */ giant?: boolean; /** Goes on the water as others go on the ground. */ swims?: boolean;
   id: string; era: number; label: Tx; who: () => Back[]; /** How near one has to be, and how wide it is. */ reach: number; r: number; /** From the middle to the chest, for walls. */ nose: number;
   walk: number; run: number; /** Quickness off the mark. */ acc: number; /** Turning, radians a second, standing and at a run. */ turn: [number, number]; /** Leap, and how fast it comes down again. */ vy: number; g: number; /** Wades this deep. */ wade: number; /** Will jump down this far. */ drop: number; /** Steepest bank it will go up. */ climb: number;
   cam: number; eye: number; h: number; /** Sits this much further forward, or back. */ z?: number; legs: [number, number, number, number]; grip: [number, number, number]; hop: [number, number]; /** Half width and depth of the back under the coat. */ back: [number, number]; /** Leaning at a run, and how lively it is to sit on. */ lean: number; bob: number;
-  /** How it lets somebody up. */ up: 'step' | 'bow' | 'low' | 'trunk'; /** Shakes the ground. */ big?: boolean; reins?: boolean; /** What it says when pleased. */ voice: string;
+  /** How it lets somebody up. */ up: 'step' | 'bow' | 'low' | 'trunk' | 'kneel' | 'hand'; /** Shakes the ground. */ big?: boolean; reins?: boolean; /** What it says when pleased. */ voice: string;
   /** Its own argument: how long it takes, when it lands, how soon again. */ blow: { dur: number; at: number; rest: number };
 }
 const steedy = (k: 'horse' | 'elephant' | 'stag') => () => (G.cast[k] ? [G.cast[k] as Beast] : []);
@@ -56,25 +60,31 @@ export class Mounts {
 
   init() {
     const P = () => G.player, inp0 = () => Math.hypot(inp.x, inp.y) < 0.1; let near: Back | null = null;
-    for (const d of MOUNTS) act({ id: `up-${d.id}`, era: d.era, r: d.reach, rank: -0.4, label: d.label, at: (o) => { near = this.nearest(d); return near ? o.copy(near.pos).setY(near.pos.y + Math.min(1.7, this.height(near) * 0.62)) : o.set(0, -99, 0); }, when: () => !this.on && !G.ride.on && !G.foes?.busy && !G.cast.busy.has(this.nearest(d)), run: () => this.mount(d, near ?? this.nearest(d)!) });
-    act({ id: 'down', era: null, r: 9, up: 9, in: ['ride'], label: tx('Get down', 'Turun'), at: (o) => o.copy(P().pos).setY(P().pos.y + 1.15), when: () => this.st === 'ride' && this.t > 1.4 && !this.air && this.blow < 0 && Math.abs(this.v) < 0.7 && inp0(), run: () => this.dismount() });
+    for (const d of [...MOUNTS, ...HIGH]) act({ id: `up-${d.id}`, era: d.era, r: d.reach, rank: -0.4, label: d.label, at: (o) => { near = this.nearest(d); return near ? o.copy(near.pos).setY(near.pos.y + Math.min(1.7, this.height(near) * 0.62)) : o.set(0, -99, 0); }, when: () => !this.on && !G.ride.on && !G.foes?.busy && !G.cast.busy.has(this.nearest(d)), run: () => this.mount(d, near ?? this.nearest(d)!) });
+    act({ id: 'down', era: null, r: 9, up: 9, in: ['ride'], label: tx('Get down', 'Turun'), at: (o) => o.copy(P().pos).setY(P().pos.y + 1.15), when: () => this.st === 'ride' && this.t > 1.4 && this.bye <= 0 && !this.air && this.blow < 0 && Math.abs(this.v) < 0.7 && inp0(), run: () => this.dismount() });
     on('arrive', () => this.reset());
   }
+  /** The giant being ridden, if that is what it is. */
+  get giant(): Giant | null { return this.def?.giant ? (this.who as unknown as Colossus).g : null; }
   private height(b: Back) { return isCrab(b) ? b.s * 0.96 : b.d.saddle![1] * b.s; }
   private nearest(d: MountDef): Back | null { const p = G.player.pos; let best: Back | null = null, q = 1e9; for (const b of d.who()) { const l = Math.hypot(b.pos.x - p.x, b.pos.z - p.z); if (l < q) { q = l; best = b; } } return best; }
+  /** What there is to go on: ground, or water for those who can. */
+  private under(d: MountDef, x: number, z: number, y: number, up: number) { const h = groundAt(x, z, y, up).y; return d.swims && G.iceY == null ? Math.max(h, U.uWater.value) : h; }
   private saddle(b: Back) { return isCrab(b) ? b.c.saddle : b.q.saddle; }
   // ------------------------------------------------------------------------------------------------ getting on and off
   private mount(d: MountDef, b: Back) {
     const p = G.player; this.def = d; this.who = b; this.st = 'greet'; this.t = 0; this.v = 0; this.vy = 0; this.air = false; this.blow = -1; this.rest = 0.6; this.yaw = b.yaw; this.lead = 0; this.jolt = this.jv = 0; G.cast.busy.add(b); this.was = b.cols.map((c) => !!c.noCam); for (const c of b.cols) c.noCam = true;
-    if (!isCrab(b)) { b.halt(); b.face = null; b.pose('stand'); b.v = 0; Object.assign(b.q.goal, { trunk: 0, sit: 0, lie: 0, rear: 0, crouch: 0, hop: 0, bow: d.up === 'bow' ? 1 : 0, wag: 0.35, ear: 0 }); b.q.look = p.pos.clone().setY(p.pos.y + 1.4); this.ground = b.q.ground; b.q.ground = (x, z) => groundAt(x, z, b.pos.y, 0.55).y; } else { b.c.low = 1; b.c.guard = 0; }
+    if (!isCrab(b)) { b.halt(); b.face = null; b.pose('stand'); b.v = 0; Object.assign(b.q.goal, { trunk: 0, sit: 0, lie: 0, rear: 0, crouch: 0, hop: 0, bow: d.up === 'bow' ? 1 : 0, wag: 0.35, ear: 0 }); if (d.giant) this.giant?.kneel(); b.q.look = p.pos.clone().setY(p.pos.y + 1.4); this.ground = b.q.ground; b.q.ground = (x, z) => this.under(d, x, z, b.pos.y, 0.55); } else { b.c.low = 1; b.c.guard = 0; }
     p.frozen = true; p.vel.set(0, 0, 0); emit('animal', d.voice, b.pos, isCrab(b) ? 1.4 : b.s); emit('greeted', d.id);
   }
   private sit(seat: Seat) { this.seat = seat; G.player.frozen = false; G.player.sit(seat); emit('mounting', this.def!.id); }
   private astride() {
     const d = this.def!, b = this.who!; this.st = 'ride'; this.t = 0; this.sit({ obj: this.saddle(b), pos: V(0, 0, d.z ?? 0), yaw: 0, h: d.h, pose: 'ride', legs: [...d.legs], grip: [...d.grip], hop: d.hop, vel: this.vel, eye: d.eye, room: d.back[0] ? (p, gap) => this.outside(p, gap) : undefined });
-    if (!isCrab(b)) { b.q.look = null; b.q.goal.bow = 0; b.q.goal.trunk = 0; } else b.c.low = 0; if (d.reins && !this.lines) this.lines = new Reins(); emit('mounted', true, d.id);
+    if (!isCrab(b)) { b.q.look = null; b.q.goal.bow = 0; b.q.goal.trunk = 0; b.q.goal.crouch = 0; if (d.giant) this.giant?.mounted(); } else b.c.low = 0; if (d.reins && !this.lines) this.lines = new Reins(); emit('mounted', true, d.id);
   }
-  dismount() {
+  /** Seconds until a giant is low enough to be got off. */ private bye = 0;
+  dismount(now = false) {
+    if (this.def?.giant && !now && !this.air) { if (this.bye <= 0) { this.bye = 0.75; this.giant!.kneel(); } return; } this.bye = 0;
     const d = this.def!, b = this.who!, p = G.player, w = d.r + 0.75, y = b.pos.y, from = p.pos.clone(); let best: [number, number, number] | null = null;
     for (const flat of [0.85, 0.7, 0]) for (const a of isCrab(b) ? [Math.PI, 2.6, -2.6, 2.1, -2.1, 1.2, -1.2, 0] /* away from the claws */ : [Math.PI / 2, -Math.PI / 2, 2.2, -2.2, Math.PI, 0.8, -0.8, 0]) { if (best) break; const q = this.yaw + a, l = w + (Math.abs(Math.cos(a)) > 0.5 ? d.nose + 0.4 : 0), x = b.pos.x + Math.sin(q) * l, z = b.pos.z + Math.cos(q) * l, g = groundAt(x, z, y + 1.2, 0.3), t = { x, z }; pushOut(t, 0.32, g.y + 0.1, g.y + 1.6, 0.4); if (Math.hypot(t.x - x, t.z - z) > 0.12) continue; if (G.iceY == null && G.terrain.h(x, z) < U.uWater.value - 1.1) continue; if (Math.abs(g.y - y) > 3 || (!g.col && G.terrain.normal(x, z, N).y < flat)) continue; best = [x, z, g.y]; }
     const [x, z, g] = best ?? [b.pos.x + Math.cos(this.yaw) * w, b.pos.z - Math.sin(this.yaw) * w, groundAt(b.pos.x + Math.cos(this.yaw) * w, b.pos.z - Math.sin(this.yaw) * w, y + 1).y], dx = x - from.x, dz = z - from.z, vy = 3.1, G0 = 15, rise = Math.max(0.05, from.y - g), T = (vy + Math.sqrt(vy * vy + 2 * G0 * rise)) / G0;
@@ -84,7 +94,7 @@ export class Mounts {
   private release() {
     const b = this.who, d = this.def; if (!b || !d) return; b.cols.forEach((c, i) => (c.noCam = this.was[i])); G.cast.busy.delete(b); if (this.lines) this.lines.root.visible = false;
     if (isCrab(b)) { b.c.low = 0; b.c.slam = 0; b.c.tip = 0; b.c.air = false; b.c.hop = 0; b.v = 0; b.t = 4; b.dir = 0; } else { if (this.ground) b.q.ground = this.ground; this.ground = null; b.q.air = false; b.q.reach = null; b.q.reachW = 0; Object.assign(b.q.goal, { rear: 0, bow: 0, trunk: 0, crouch: 0, hop: 0, ear: 0, np: 0 }); b.q.rate = 3.2; b.pose('stand'); b.v = 0; b.to = null; b.face = null; b.set('idle', 5); if (d.id === 'horse' || d.id === 'elephant' || d.id === 'stag') b.home = { x: b.pos.x, z: b.pos.z }; }
-    this.st = 'free'; this.who = null; this.def = null; this.seat = null; this.t = 0; this.v = 0; this.vel.set(0, 0, 0);
+    this.st = 'free'; this.bye = 0; this.who = null; this.def = null; this.seat = null; this.t = 0; this.v = 0; this.vel.set(0, 0, 0);
   }
   reset() { if (this.st === 'free') return; const p = G.player; this.release(); p.frozen = false; if (p.state === 'ride') { const y = groundAt(p.pos.x, p.pos.z, p.pos.y).y; p.stand(p.pos.x, p.pos.z, y); } }
 
@@ -107,22 +117,29 @@ export class Mounts {
       if ((off < 0.14 && this.t > 0.55) || this.t > 2.6) { this.st = 'lift'; this.t = 0; this.sit({ obj: b.q.mouth, pos: V(0, 0.03, 0.05), yaw: Math.PI, h: 0.9, pose: 'ride', legs: [0.09, 0, 0.02, 0.05], grip: [0.05, 0.02, 0.24], hop: [0.45, 0.25], eye: 1.35 }); }
       return;
     }
+    if (d.up === 'hand' && !isCrab(b)) { // goes down on one knee and puts a hand where the feet are
+      const want = to + Math.PI, off = Math.abs(wrapPi(want - this.yaw)); this.yaw = turnTo(this.yaw, want, dt * 2.2 * clamp(off * 2, 0.2, 1)); b.q.look = p.pos.clone().setY(p.pos.y + 1.2); const there = this.giant!.offer(p.pos, off < 0.5 && this.t > 0.5 ? dt : 0); this.stand(dt, b);
+      if ((there >= 1 && this.t > 1.7) || this.t > 3.6) { this.st = 'lift'; this.t = 0; this.sit({ obj: b.q.mouth, pos: V(0, 0, 0), yaw: Math.PI, h: 0.44, pose: 'ride', legs: [0.13, 0.02, 0.42, 0.10], grip: [0.30, -0.42, -0.06], hop: [0.6, 0.55], eye: 1.35 }); }
+      return;
+    }
     this.stand(dt, b); if (this.t > (d.up === 'step' ? 0.28 : 0.62)) this.astride();
   }
   /** On the end of the trunk, and up. */
   private lift(dt: number, d: MountDef, b: Back) {
-    if (isCrab(b)) return; const k = this.t; b.q.goal.trunk = k > 0.5 ? 1 : 0; b.q.rate = k > 0.5 ? 3.4 : 5; b.q.look = null; this.stand(dt, b); if (this.seat) this.seat.legs![2] = 0.02;
-    if (k > 1.55) { emit('swish', 1); this.astride(); G.cam.kick(-2); }
+    if (isCrab(b)) return; const k = this.t, hand = d.up === 'hand', go = hand ? 0.85 : 0.5; b.q.goal.trunk = k > go ? 1 : 0; b.q.rate = k > go ? (hand ? 2.6 : 3.4) : 5; if (!hand) b.q.look = null; this.stand(dt, b); if (this.seat && !hand) this.seat.legs![2] = 0.02;
+    if (k > (hand ? 2.5 : 1.55)) { emit('swish', 1); this.astride(); G.cam.kick(-2); }
   }
 
   // ------------------------------------------------------------------------------------------------ going places
   private ok(d: MountDef, b: Back, x: number, z: number) {
-    const y = b.pos.y; if (Math.hypot(x, z) > 111) return false; const h = groundAt(x, z, y, this.air ? 0.2 : 0.75).y; if (G.iceY == null && h < U.uWater.value - d.wade && G.terrain.h(x, z) < U.uWater.value - d.wade) return false;
+    const y = b.pos.y; if (Math.hypot(x, z) > (d.swims ? 116 : 111)) return false; const h = this.under(d, x, z, y, this.air ? 0.2 : 0.75); if (G.iceY == null && h < U.uWater.value - d.wade && G.terrain.h(x, z) < U.uWater.value - d.wade) return false;
     if (this.air) return h < y + 0.35; if (y - h > d.drop) return false; const l = Math.hypot(x - b.pos.x, z - b.pos.z); if (l < 1e-6) return true; const fx = (x - b.pos.x) / l, fz = (z - b.pos.z) / l, L = 0.55, to = groundAt(x + fx * L, z + fz * L, y, 0.75), rise = (to.y - h) / L; if (rise <= 0.02 || h < y - 0.05) return true; if (rise > (to.col ? 1.15 : d.climb)) return false; return !!to.col || G.iceY != null || rise < d.climb * 0.45 || G.terrain.normal(x, z, N).y > 1 / Math.hypot(1, d.climb * 1.06); // along a steep bank or down it, by all means, but not up
   }
   private drive(dt: number, d: MountDef, b: Back) {
-    const p = G.player, play = G.mode === 'play' && !p.frozen && this.t > d.hop[0] * 0.8, crab = isCrab(b), pos = b.pos, yaw0 = G.cam.yaw; let ix = play ? inp.x : 0, iy = play ? inp.y : 0, m = Math.min(1, Math.hypot(ix, iy)); if (m < 0.1) { m = 0; if (settings.sprintToggle) p.running = false; }
-    const wx = -Math.sin(yaw0) * iy + Math.cos(yaw0) * ix, wz = -Math.cos(yaw0) * iy - Math.sin(yaw0) * ix, run = m > 0.1 && (settings.sprintToggle ? p.running : !!inp.held.sprint), head = crab ? this.yaw + (this.dir * Math.PI) / 2 : this.yaw, want = m ? Math.atan2(wx, wz) : head;
+    if (this.bye > 0 && (this.bye -= dt) <= 0) { this.dismount(true); return; }
+    const p = G.player, play = G.mode === 'play' && !p.frozen && this.bye <= 0 && this.t > d.hop[0] * 0.8, crab = isCrab(b), pos = b.pos, yaw0 = G.cam.yaw; let ix = play ? inp.x : 0, iy = play ? inp.y : 0, m = Math.min(1, Math.hypot(ix, iy)); if (m < 0.1) { m = 0; if (settings.sprintToggle) p.running = false; }
+    const wx = -Math.sin(yaw0) * iy + Math.cos(yaw0) * ix, wz = -Math.cos(yaw0) * iy - Math.sin(yaw0) * ix, run = m > 0.1 && (settings.sprintToggle ? p.running : !!inp.held.sprint), head = crab ? this.yaw + (this.dir * Math.PI) / 2 : this.yaw; let want = m ? Math.atan2(wx, wz) : head;
+    if (d.swims && m) { const k = smooth(98, 112, Math.hypot(pos.x, pos.z)), out = Math.atan2(pos.x, pos.z), q = wrapPi(want - out), a = Math.PI / 2 + 0.35; if (k > 0 && Math.abs(q) < a) want = out + (q >= 0 ? 1 : -1) * lerp(Math.abs(q), a, k); } // the open sea goes on, but the story does not: round, not against a wall
     // ---- which way
     let off: number; const top = lerp(d.turn[0], d.turn[1], clamp(Math.abs(this.v) / d.run)), y0 = this.yaw;
     if (crab) { const a = want - Math.PI / 2, c = want + Math.PI / 2, oa = Math.abs(wrapPi(a - this.yaw)), oc = Math.abs(wrapPi(c - this.yaw)); if (m) { const best = oa <= oc ? 1 : -1; if (best !== this.dir && Math.min(oa, oc) + 0.5 < Math.max(oa, oc)) this.dir = best; } const w = this.dir > 0 ? a : c; off = m ? wrapPi(w - this.yaw) : 0; this.yaw = turnTo(this.yaw, w, m ? top * dt * clamp(Math.abs(off) * 2.6, 0.12, 1) : 0); }
@@ -131,17 +148,18 @@ export class Mounts {
     const h0 = crab ? this.yaw + (this.dir * Math.PI) / 2 : this.yaw, fx = Math.sin(h0), fz = Math.cos(h0), water = U.uWater.value, deep = G.iceY == null ? water - pos.y : -1;
     // ---- how fast
     let sp = m ? lerp(d.walk * 0.45, run ? d.run : d.walk, run ? 1 : clamp((m - 0.12) / 0.6)) : 0; sp *= clamp(1.55 - Math.abs(off) * 0.8, 0.1, 1); if (deep > 0.1) sp *= 1 - 0.5 * clamp(deep / d.wade);
-    if (!this.air) { const L = 0.9, rise = (groundAt(pos.x + fx * L, pos.z + fz * L, pos.y, 0.75).y - pos.y) / L; sp *= clamp(1 - Math.max(0, rise) * 0.55, 0.45, 1); }
+    if (!this.air) { const L = 0.9, rise = (this.under(d, pos.x + fx * L, pos.z + fz * L, pos.y, 0.75) - pos.y) / L; sp *= clamp(1 - Math.max(0, rise) * 0.55, 0.45, 1); }
     const cur = this.v; let nv = damp(cur, sp, this.air ? 0.25 : sp > cur ? d.acc : m ? 2.4 : 2.9, dt); if (!m && nv < 0.05) nv = 0; if (this.blow >= 0) nv = this.pace(d, nv, dt); this.v = nv;
     // ---- off the ground
     if (play && !this.air && inp.take('jump')) { this.vy = d.vy * (0.92 + 0.12 * clamp(nv / d.run)); this.air = true; this.airT = 0; this.top = pos.y; emit('leap', d.id, pos); this.dust(pos, d.big ? 9 : 5, 1.6); if (!d.big) emit('jump'); this.jv += 1.2; }
     if (play && this.blow < 0 && this.rest <= 0 && inp.take('attack')) this.start(d, b);
     // ---- and what is in the way
+    if (d.giant && nv > 0.6 && !this.air) this.weave(dt, d, b, fx, fz, nv);
     const step = nv * dt, x = pos.x + fx * step, z = pos.z + fz * step, ox = pos.x, oz = pos.z; if (step) { if (this.ok(d, b, x, z)) { pos.x = x; pos.z = z; } else if (Math.abs(fx) > 0.2 && this.ok(d, b, x, pos.z)) { pos.x = x; this.v *= Math.exp(-3 * dt); } else if (Math.abs(fz) > 0.2 && this.ok(d, b, pos.x, z)) { pos.z = z; this.v *= Math.exp(-3 * dt); } else { if (this.v > 2.5) this.jv += 1.4; this.v *= Math.exp(-14 * dt); } }
     const hi = pos.y + this.height(b) + 0.9, lo = pos.y + (this.air ? 0.1 : 0.3); pushOut(pos, d.r, lo, hi, 0.55, b.cols); if (d.nose) { const q = { x: pos.x + fx * d.nose, z: pos.z + fz * d.nose }, qx = q.x, qz = q.z; pushOut(q, d.r * 0.72, lo, hi, 0.55, b.cols); pos.x += q.x - qx; pos.z += q.z - qz; }
     if (step > 0.01) { const went = (pos.x - ox) * fx + (pos.z - oz) * fz; if (went < step * 0.35) { if (this.v > 4) this.jv += 1.6; this.v = Math.max(0, damp(this.v, went / dt, 14, dt)); } }
     // ---- up and down
-    const g = groundAt(pos.x, pos.z, pos.y, 0.75).y;
+    const g = this.under(d, pos.x, pos.z, pos.y, 0.75);
     if (this.air) { this.airT += dt; this.vy -= d.g * dt * (this.vy > 0 && !inp.held.jump && this.airT > 0.08 ? 1.5 : 1); pos.y += this.vy * dt; this.top = Math.max(this.top, pos.y); if (d.id === 'stag') this.sparkle(b, 0.7); if (pos.y <= g && this.vy <= 0) { pos.y = g; this.land(d, b, -this.vy); } }
     else if (pos.y - g > 0.55 && Math.abs(this.v) > 1.5) { this.air = true; this.airT = 0; this.vy = 0; this.top = pos.y; } else pos.y = damp(pos.y, g, 16, dt);
     // ---- the animal's own business
@@ -151,6 +169,14 @@ export class Mounts {
     if ((this.safeT -= dt) < 0) { this.safeT = 0.4; if (!this.air && deep < 0 && Math.hypot(pos.x, pos.z) < 108 && G.terrain.normal(pos.x, pos.z, N).y > 0.86) { const c = Math.cos(this.yaw), s = Math.sin(this.yaw), w = d.r + 0.9; p.safe.set(pos.x + c * w, pos.y, pos.z - s * w); p.safe.y = groundAt(p.safe.x, p.safe.z, pos.y + 0.5).y; touch(); } }
     if (!this.air && Math.abs(this.v) > d.walk * 1.15 && (this.puffT -= dt * Math.abs(this.v)) < 0) { this.puffT = d.big ? 1.5 : 1.9; if (deep < -0.05) this.dust({ x: pos.x - fx * d.nose, y: pos.y, z: pos.z - fz * d.nose } as V3, d.big ? 3 : 2, 0.7); }
     if ((this.quiet -= dt) < 0) { this.quiet = 9 + Math.random() * 12; if (Math.random() < 0.5) emit('animal', d.voice === 'horse' && this.rush < 0.4 ? 'huff' : d.voice, pos, isCrab(b) ? 1.4 : b.s); }
+  }
+  private lane = 1;
+  /** Something that size does not stop for a tree. It does not walk through one either: it steps round. */
+  private weave(dt: number, d: MountDef, b: Back, fx: number, fz: number, v: number) {
+    const L = d.nose + 1.5 + v * 0.7, pos = b.pos; let near = L, push = 0; for (const c of (G.cols as Colliders).near(pos.x + fx * L * 0.5, pos.z + fz * L * 0.5, L * 0.5 + 2)) {
+      if (c.t !== 'c' || c.thin || c.r! > 1.3 || c.y1 < pos.y + 1.2 || c.y0 > pos.y + 6) continue; const dx = c.x - pos.x, dz = c.z - pos.z, f = dx * fx + dz * fz, w = dx * fz - dz * fx, room = d.r + c.r! + 0.3 - Math.abs(w); if (f < -0.5 || f > near || room <= 0) continue; near = Math.max(f, 0.1); if (Math.abs(w) > 0.12) this.lane = w > 0 ? -1 : 1; push = this.lane * clamp(room / Math.max(0.1, (near - d.nose * 0.7) / v), 0, 5.5);
+    }
+    if (!push) return; const x = pos.x + fz * push * dt, z = pos.z - fx * push * dt; if (this.ok(d, b, x, z)) { pos.x = x; pos.z = z; }
   }
   /** Where the person on top is, and how much of the ride reaches them. */
   private passenger(dt: number, d: MountDef, b: Back, rate: number) {
@@ -170,11 +196,11 @@ export class Mounts {
   // ------------------------------------------------------------------------------------------------ and an opinion of its own
   private start(d: MountDef, b: Back) { this.blow = 0; this.hit.clear(); emit('swing', 'mount', 2); emit('animal', d.voice, b.pos, isCrab(b) ? 1.4 : b.s); emit('trick', d.id); if (d.id === 'trike') this.dust(b.pos, 8, 2); }
   /** What a blow does to the going. */
-  private pace(d: MountDef, v: number, dt: number) { const t = this.blow; if (d.id === 'trike') return t < 0.14 ? damp(v, 0.8, 8, dt) : t < 0.95 ? damp(v, 11.5, 9, dt) : damp(v, d.walk, 4, dt); if (d.id === 'stag') return t < 0.3 ? v : damp(v, Math.min(v, d.walk), 2, dt); if (d.id === 'elephant') return Math.min(v, damp(v, d.walk * 0.7, 3, dt)); return damp(v, 0, 5, dt); }
+  private pace(d: MountDef, v: number, dt: number) { const t = this.blow; if (d.id === 'trike') return t < 0.14 ? damp(v, 0.8, 8, dt) : t < 0.95 ? damp(v, 11.5, 9, dt) : damp(v, d.walk, 4, dt); if (d.id === 'stag') return t < 0.3 ? v : damp(v, Math.min(v, d.walk), 2, dt); if (d.id === 'elephant') return Math.min(v, damp(v, d.walk * 0.7, 3, dt)); if (d.giant) return Math.min(v, damp(v, d.walk * 0.6, 2.4, dt)); return damp(v, 0, 5, dt); }
   private strike(dt: number, d: MountDef, b: Back) {
     const t0 = this.blow, t = (this.blow += dt), { at, dur, rest } = d.blow, now = (k: number) => t0 < k && t >= k, pos = b.pos, h = isCrab(b) ? this.yaw : this.yaw, fx = Math.sin(h), fz = Math.cos(h), fx3 = G.fx;
     const g = isCrab(b) ? null : b.q.goal; if (!isCrab(b)) b.q.rate = 9;
-    switch (d.id) {
+    if (d.giant) this.giant!.feat(t, now, dt, this); else switch (d.id) {
       case 'trike': { if (!isCrab(b)) b.q.set(t < 0.95 ? 'graze' : 'alert'); if (t > at && t < 0.98) { if (fx3.rand() < dt * 40) this.dust(pos, 1, 1.4); this.cone(b, 2.7, 1.0, { dmg: 3, push: 9, lift: 6.2, kind: 'heavy', stop: 0.07 }); if (fx3.rand() < dt * 22) { const w = (fx3.rand() < 0.5 ? -1 : 1) * (1.5 + fx3.rand() * 1.2), l = fx3.rand() * 2.6 - 0.4; fx3.add({ x: pos.x + fx * l + fz * w, y: pos.y + 0.7 + fx3.rand() * 1.9, z: pos.z + fz * l - fx * w, vx: -fx * 7, vz: -fz * 7, size: 0.3, life: 0.22, kind: 8, hex: '#fff2cf', a: 0.34, drag: 1, wind: 0 }); } } if (now(0.96)) { this.dust(pos, 10, 2.4); this.shake(0.3); } break; }
       case 'mammoth': { g!.trunk = t < 0.85 ? 1 : 0.2; g!.rear = t > 0.2 && t < 0.78 ? 0.34 : 0; g!.ear = 0.8; if (now(at)) this.stamp(d, b, 7.5); break; }
       case 'horse': { g!.rear = t < 0.52 ? 0.92 : 0; if (!isCrab(b)) { b.q.set('alert'); b.q.rate = t < 0.52 ? 8 : 12; } if (now(0.3)) this.cone(b, 2.6, 1.1, { dmg: 1.5, push: 5, lift: 4.6, kind: 'heavy', stop: 0.06 }); if (now(at)) { this.hit.clear(); this.jv -= 1.6; emit('land', 'dirt', 9); this.dust({ x: pos.x + fx * 1.1, y: pos.y, z: pos.z + fz * 1.1 } as V3, 9, 2); this.ring({ x: pos.x + fx * 1.1, y: pos.y, z: pos.z + fz * 1.1 } as V3, 2.8, '#fff2d0'); this.cone(b, 3, 1.2, { dmg: 2, push: 7.5, lift: 3.5, kind: 'heavy', stop: 0.07 }); this.shake(0.28); } break; }
@@ -182,7 +208,7 @@ export class Mounts {
       case 'stag': { g!.np = t < 0.22 ? -0.15 : t < 0.5 ? 1.05 : 0.8; g!.hp = t < 0.22 ? -0.9 : t < 0.5 ? 0.35 : 0.1; if (!isCrab(b)) b.q.rate = 13; if (now(at)) { const q = { x: pos.x + fx * 1.7, y: pos.y, z: pos.z + fz * 1.7 } as V3; this.ring(q, 4.2, '#ffe28a'); this.ring(q, 2.4, '#ffffff'); this.sparkle(b, 26); fx3.add({ x: q.x, y: q.y + 1.9, z: q.z, size: 0.7, grow: 2.6, life: 0.3, kind: 2, hex: '#ffd98a', a: 0.4, wind: 0 }); emit('glint', q); this.cone(b, 3.8, 1.25, { dmg: 2, push: 5, lift: 7.4, kind: 'pop', stop: 0.07 }); } break; }
       case 'crab': { if (isCrab(b)) { b.c.rate = 15; b.c.slam = t < 0.34 ? 1 : t < 0.62 ? -1 : 0; b.c.tip = t < 0.34 ? -0.2 : t < 0.62 ? 0.18 : 0; } if (now(at)) { const q = { x: pos.x + fx * 2.7, y: G.terrain.h(pos.x + fx * 2.7, pos.z + fz * 2.7), z: pos.z + fz * 2.7 } as V3; this.stamp(d, b, 5.4, q); } break; }
     }
-    if (t >= dur) { this.blow = -1; this.rest = rest; if (g) { g.rear = 0; g.trunk = 0; g.ear = 0; } if (isCrab(b)) { b.c.slam = 0; b.c.tip = 0; b.c.rate = 12; } this.hit.clear(); }
+    if (t >= dur) { this.blow = -1; this.rest = rest; if (d.giant) this.giant!.mounted(); else if (g) { g.rear = 0; g.trunk = 0; g.ear = 0; } if (isCrab(b)) { b.c.slam = 0; b.c.tip = 0; b.c.rate = 12; } this.hit.clear(); }
   }
   private stamp(d: MountDef, b: Back, R: number, at: V3 = b.pos) { this.ring(at, R, '#fff2d0'); this.ring(at, R * 0.6, '#ffffff'); this.dust(at, 18, 4); emit('quake', at); this.shake(0.8); this.jv -= 2.4; this.shock(at, R, { dmg: 2, push: 6.5, lift: 6, kind: 'plunge', stop: 0.08 }); if (d.era === 1) for (let i = 0; i < 26; i++) { const f = G.fx, a = f.rand() * TAU, l = 2 + f.rand() * R; f.add({ x: at.x + Math.cos(a) * l, y: at.y + 0.15, z: at.z + Math.sin(a) * l, vx: Math.cos(a) * 1.5, vy: 2 + f.rand() * 2.4, vz: Math.sin(a) * 1.5, g: 5, size: 0.05 + 0.06 * f.rand(), life: 0.9, kind: 0, hex: '#ffffff', a: 0.95, drag: 0.8 }); } }
   /** A trunk full of the fountain. */
@@ -198,7 +224,7 @@ export class Mounts {
     this.cone(b, Math.min(7, 1.5 + (t - 0.5) * 7), 0.62, { dmg: 1.5, push: 5.5, kind: 'bash', daze: 2.4, stop: 0.02 });
   }
   /** Everybody ahead of it, once each. */
-  private cone(b: Back, reach: number, arc: number, w: Omit<Win, 'from' | 'to' | 'reach' | 'arc'>) { const h = this.yaw; for (const f of (G.foes?.here ?? []) as Foe[]) { if (!f.solid || f.hp <= 0 || this.hit.has(f)) continue; const dx = f.pos.x - b.pos.x, dz = f.pos.z - b.pos.z, l = Math.hypot(dx, dz); if (l - f.r > reach + this.def!.nose || Math.abs(f.pos.y - b.pos.y) > 2.4 || Math.abs(wrapPi(Math.atan2(dx, dz) - h)) > arc + Math.atan2(f.r, Math.max(l, 0.4))) continue; this.hit.add(f); this.land1(f, w, reach, arc); } }
+  cone(b: Back, reach: number, arc: number, w: Omit<Win, 'from' | 'to' | 'reach' | 'arc'>) { const h = this.yaw; for (const f of (G.foes?.here ?? []) as Foe[]) { if (!f.solid || f.hp <= 0 || this.hit.has(f)) continue; const dx = f.pos.x - b.pos.x, dz = f.pos.z - b.pos.z, l = Math.hypot(dx, dz); if (l - f.r > reach + this.def!.nose || Math.abs(f.pos.y - b.pos.y) > 2.4 || Math.abs(wrapPi(Math.atan2(dx, dz) - h)) > arc + Math.atan2(f.r, Math.max(l, 0.4))) continue; this.hit.add(f); this.land1(f, w, reach, arc); } }
   shock(at: V3, R: number, w: Omit<Win, 'from' | 'to' | 'reach' | 'arc'>) { for (const f of (G.foes?.here ?? []) as Foe[]) if (f.solid && f.hp > 0 && Math.hypot(f.pos.x - at.x, f.pos.z - at.z) - f.r < R && Math.abs(f.pos.y - at.y) < 2) this.land1(f, w, R, 4); }
   private land1(f: Foe, w: Omit<Win, 'from' | 'to' | 'reach' | 'arc'>, reach: number, arc: number) { G.brolly.connect(G.player, f, { from: 0, to: 0, reach, arc, ...w }); }
   /** At a run, people get out of the way. Those who do not are helped. */
@@ -208,7 +234,7 @@ export class Mounts {
   }
   ring(p: V3, R: number, hex: string) { G.fx.add({ x: p.x, y: p.y + 0.09, z: p.z, size: 0.5, grow: R * 2.6, life: 0.42, kind: 7, hex, a: 0.9, wind: 0, drag: 0 }); }
   shake(k: number) { if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, k); inp.buzz(k, 120); }
-  private dust(p: { x: number; y: number; z: number }, n: number, sp: number) { const y = groundAt(p.x, p.z, p.y + 0.6).y; if (G.iceY == null && y < U.uWater.value) return; G.fx.burst(n, { x: p.x, y: y + 0.12, z: p.z, size: 0.17, grow: 0.8, life: 0.5, hex: DUST[G.era], a: 0.5, vy: 0.45, drag: 2.8 }, this.def?.big ? 0.9 : 0.45, sp); }
+  dust(p: { x: number; y: number; z: number }, n: number, sp: number) { const y = groundAt(p.x, p.z, p.y + 0.6).y; if (G.iceY == null && y < U.uWater.value) return; G.fx.burst(n, { x: p.x, y: y + 0.12, z: p.z, size: 0.17, grow: 0.8, life: 0.5, hex: DUST[G.era], a: 0.5, vy: 0.45, drag: 2.8 }, this.def?.big ? 0.9 : 0.45, sp); }
   private sparkle(b: Back, n: number) { const F = G.fx, k = n < 1 ? (F.rand() < n ? 1 : 0) : n; for (let i = 0; i < k; i++) F.add({ x: b.pos.x + (F.rand() - 0.5) * 1.6, y: b.pos.y + 0.3 + F.rand() * 1.8, z: b.pos.z + (F.rand() - 0.5) * 1.6, vx: (F.rand() - 0.5) * 1.6, vy: 0.3 + F.rand(), vz: (F.rand() - 0.5) * 1.6, size: 0.07 + 0.08 * F.rand(), life: 0.8 + F.rand() * 0.7, kind: i % 3 ? 2 : 4, hex: i % 2 ? '#ffe79a' : '#ffd0a0', a: 0.95, g: -0.2, drag: 1.2 }); }
 }
 

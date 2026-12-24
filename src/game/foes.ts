@@ -149,7 +149,9 @@ export class Foes {
     for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(this.sphere, this.film); m.visible = false; m.frustumCulled = false; m.renderOrder = 82; G.r.show(m, { late: true }); G.r.scene.add(m); this.bubbles.push({ m, p: V(), v: V(), r: 0.3, t: 0, from: null, mine: false, live: false, wob: 0 }); }
     on('arrive', () => this.muster()); on('talk', () => (this.quietT = 1.5));
   }
-  get here(): Foe[] { return this.packs[G.era]?.flatMap((p) => p.foes) ?? []; }
+  /** Everybody of this age with a grievance, and whatever can be reached of the giant. */
+  get here(): Foe[] { const own = this.own, g = G.giants?.parts; return g?.length ? own.concat(g as unknown as Foe[]) : own; }
+  private get own(): Foe[] { return this.packs[G.era]?.flatMap((p) => p.foes) ?? []; }
   /** Everyone of this age back at home. */
   muster(e = G.era) { for (const p of this.packs[e]) { p.awake = p.beaten = false; p.calm = 0; p.far = 0; for (const f of p.foes) f.settle(); } for (const b of this.bubbles) this.drop(b); this.rings.length = 0; this.busy = 0; this.near = this.close = false; this.hunt = 0; this.beat = 1; this.unfair = 0; }
   /** Nobody makes trouble round the machine, or in front of people. */
@@ -161,7 +163,7 @@ export class Foes {
   /** Which way to edge round so as not to stand in somebody's lap: -1, 0 or 1. */
   elbow(f: Foe, from: number) { let s = 0, m = 0.95; const P = G.player.pos; for (const o of f.pack.foes) { if (o === f || !o.keen) continue; const b = wrapPi(Math.atan2(o.pos.x - P.x, o.pos.z - P.z) - from); if (Math.abs(b) < m) { m = Math.abs(b); s = b > 0 ? -1 : 1; if (!b) s = f.boss ? 1 : -1; } } return s; }
   /** The middle of the trouble. */
-  centre(): { x: number; z: number } | null { let x = 0, z = 0, n = 0; for (const f of this.here) if (f.keen || f.st === 'notice') { x += f.pos.x; z += f.pos.z; n++; } return n ? { x: x / n, z: z / n } : null; }
+  centre(): { x: number; z: number } | null { let x = 0, z = 0, n = 0; for (const f of this.own) if (f.keen || f.st === 'notice') { x += f.pos.x; z += f.pos.z; n++; } return n ? { x: x / n, z: z / n } : null; }
   inView(f: Foe) { const c = G.r.camera, x = f.pos.x - c.position.x, z = f.pos.z - c.position.z, e = c.matrixWorld.elements, l = Math.hypot(x, z) || 1; return (x * -e[8] + z * -e[10]) / l > 0.62; }
   ring(x: number, z: number, R: number, from: Foe) { const y = ground(x, z); this.rings.push({ x, z, y, r: 0.4, R, from, hit: false }); G.fx.add({ x, y: y + 0.16, z, size: 0.4, grow: 7.4, life: (R - 0.2) / 7.4, kind: 7, hex: from.k.id === 'crab' ? '#ffb37a' : '#b9a4ff', a: 1, wind: 0, drag: 0 }); G.fx.burst(14, { x, y: y + 0.15, z, size: 0.3, grow: 1, life: 0.7, hex: from.k.dust, a: 0.8, vy: 1.6, g: 3 }, 0.5, 3); if (!settings.reduceMotion) G.cam.shakeAmt = Math.max(G.cam.shakeAmt, 0.5); emit('foe', from.k.id, 'slam', from.pos, from.s, from); }
   bubble(o: V3, d: V3, from: Foe) { const b = this.bubbles.find((q) => !q.live); if (!b) return; b.live = true; b.p.copy(o); b.v.copy(d).multiplyScalar(4.2); b.r = 0.05; b.t = 0; b.from = from; b.mine = b.past = false; b.m.visible = true; }
@@ -172,16 +174,16 @@ export class Foes {
 
   update(dt: number) {
     const P = G.player, e = G.era; if (G.travel.moving) { this.near = this.close = false; this.busy = 0; for (const f of this.all) if (f.st === 'gone') f.body.root.visible = false; for (const b of this.bubbles) if (b.live) this.drop(b); this.rings.length = 0; return; }
-    this.folk = (Object.values(G.cast.people) as Npc[]).filter((n) => n.era === e).map((n) => n.pos); this.fair = this.judge(); this.unfair = this.fair ? 0 : this.unfair + dt; this.quietT = Math.max(0, this.quietT - dt); this.hunt -= dt; let busy = 0, near = false; const list = this.here;
+    this.folk = (Object.values(G.cast.people) as Npc[]).filter((n) => n.era === e).map((n) => n.pos); this.fair = this.judge(); this.unfair = this.fair ? 0 : this.unfair + dt; this.quietT = Math.max(0, this.quietT - dt); this.hunt -= dt; let busy = 0, near = false; const list = this.own, big = !!G.giants?.on;
     for (const p of this.packs[e]) {
       if (p.beaten) continue; p.calm -= dt; let m = 1e9; for (const f of p.foes) if (!f.out) m = Math.min(m, f.dist()); const home = Math.hypot(P.pos.x - p.x, P.pos.z - p.z);
-      if (!p.awake) { if (this.fair && m < 11 && p.calm < 0 && this.quietT <= 0) { const f = p.foes.filter((q) => !q.out).sort((a, b) => a.dist() - b.dist())[0]; if (f && Math.abs(P.pos.y - f.pos.y) < 4.5) this.rouse(p, f); } }
+      if (!p.awake) { if (this.fair && !big && m < 11 && p.calm < 0 && this.quietT <= 0) { const f = p.foes.filter((q) => !q.out).sort((a, b) => a.dist() - b.dist())[0]; if (f && Math.abs(P.pos.y - f.pos.y) < 4.5) this.rouse(p, f); } }
       else { p.far = m > 17 || home > 30 || this.unfair > 1.6 || Math.abs(P.pos.y - G.terrain.h(P.pos.x, P.pos.z)) > 2.6 && !P.airborne ? p.far + dt : 0; if (p.far > (this.unfair > 1.6 ? 0.1 : 2)) { p.awake = false; p.calm = 4; for (const f of p.foes) if (!f.out && f.st !== 'stun' && f.st !== 'air' && f.st !== 'down') f.set('home'); emit('scuffle', false, p, false); } }
     }
     for (const f of list) {
       if (f.st === 'gone') { f.body.root.visible = false; continue; } const d = f.dist(); if (!f.pack.awake && f.keen && f.t > 0.3 && f.st === 'circle') f.set('home'); if (d > 100) { f.body.root.visible = false; continue; } if (d > 52 && !f.keen && (++this.acc & 3)) { continue; } f.update(d > 52 && !f.keen ? dt * 4 : dt); if (!f.out && d < 14) near = true; if (f.keen || f.st === 'notice') busy++;
     }
-    this.elbows(list, dt); this.busy = busy; this.near = settings.foes !== 'off' && (near || busy > 0); this.close = this.near && (busy > 0 || list.some((f) => f.solid && f.dist() < 4)); this.direct(dt, list); this.float(dt); this.roll(dt);
+    if (big) { near = true; busy++; } this.elbows(list, dt); this.busy = busy; this.near = settings.foes !== 'off' && (near || busy > 0); this.close = this.near && (busy > 0 || list.some((f) => f.solid && f.dist() < 4)); this.direct(dt, list); this.float(dt); this.roll(dt);
   }
   /** Decides who may go next, so that it is never a mob. */
   private direct(dt: number, list: Foe[]) {

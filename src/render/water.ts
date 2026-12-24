@@ -20,7 +20,7 @@ export class Water {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { ...U, uScene: { value: null }, uSceneZ: { value: null }, uRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uRipple: { value: this.ripples }, /** Where the rings are, all together: middle and reach. */ uStir: { value: new THREE.Vector3(0, 0, -1) }, /** Something afloat: middle, radius at the waterline, 1 a boat with a dry inside, 0.5 somebody up to the neck. */ uHull: { value: new THREE.Vector4() }, uHullV: { value: new THREE.Vector2() }, uCrown: { value: new THREE.Vector3() }, uMast: { value: new THREE.Vector3(0, 1, 0) }, uSide: { value: new Float32Array(10) }, uWaves: { value: 1 } },
+      uniforms: { ...U, uScene: { value: null }, uSceneZ: { value: null }, uRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uRipple: { value: this.ripples }, /** Where the rings are, all together: middle and reach. */ uStir: { value: new THREE.Vector3(0, 0, -1) }, /** Something afloat: middle, radius at the waterline, 1 a boat with a dry inside, 0.5 somebody up to the neck, 0.75 something four times that size. */ uHull: { value: new THREE.Vector4() }, uHullV: { value: new THREE.Vector2() }, uCrown: { value: new THREE.Vector3() }, uMast: { value: new THREE.Vector3(0, 1, 0) }, uSide: { value: new Float32Array(10) }, uWaves: { value: 1 } },
       defines: { FANCY: 1 }, transparent: true, side: THREE.DoubleSide,
       vertexShader: COMMON + /* glsl */ `
       varying vec3 vW;
@@ -31,7 +31,7 @@ export class Water {
       float bump(vec2 p){ return texture2D(uPaint, p * .035 + uTime * vec2(.006, .004)).r * .6 + texture2D(uPaint, p * .11 - uTime * vec2(.011, -.008)).r * .28 + texture2D(uPaint, p * .31 + uTime * .018).r * .12; }
       void main(){
         if (uClip > -900.) discard;
-        vec2 p = vW.xz, hq = p - uHull.xy, hn = vec2(0.); float hl = length(hq), wash = 0., off = hl - uHull.z;
+        vec2 p = vW.xz, hq = (p - uHull.xy) / (uHull.w > .6 && uHull.w < .9 ? 4. : 1.), hn = vec2(0.); float hl = length(hq), wash = 0., off = hl - uHull.z;
         if (uHull.w > .9 && hl < uHull.z + .5) { // a boat keeps the water out, right up to its side however it leans
           vec3 v = vW - uCrown; float up = dot(v, uMast), k = clamp(up / .045, 0., 8.99); int i = int(k); off = length(v - uMast * up) - mix(uSide[i], uSide[i + 1], fract(k)); if (up > 0. && off < .006) discard;
         }
@@ -104,10 +104,10 @@ export class Water {
     this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 60;
   }
   ripple(x: number, z: number, strength = 1) { this.ripples[this.next].set(x, z, 0, strength); this.next = (this.next + 1) % RIPPLES; }
-  /** Says what is afloat: a boat (`dry`) or somebody swimming. A radius of 0 takes it away again. */
+  /** Says what is afloat: a boat, dry inside, somebody swimming, or something with a very long back. A radius of 0 takes it away again. */
   /** The boat itself: its lowest point, which way its mast points, and how wide it is every 4.5 cm up that mast. */
   keel(crown: THREE.Vector3, mast: THREE.Vector3, side: Float32Array) { const u = this.mat.uniforms; u.uCrown.value.copy(crown); u.uMast.value.copy(mast); u.uSide.value = side; }
-  float(x: number, z: number, r: number, vx = 0, vz = 0, dry = true) { const u = this.mat.uniforms; u.uHull.value.set(x, z, r, r > 0 ? (dry ? 1 : 0.5) : 0); u.uHullV.value.set(vx, vz); }
+  float(x: number, z: number, r: number, vx = 0, vz = 0, what: 'boat' | 'person' | 'giant' = 'boat') { const u = this.mat.uniforms, big = what === 'giant'; u.uHull.value.set(x, z, big ? r / 4 : r, r > 0 ? (what === 'boat' ? 1 : big ? 0.75 : 0.5) : 0); u.uHullV.value.set(vx, vz); }
   update(dt: number) {
     let x = 0, z = 0, n = 0, m = -1; for (const r of this.ripples) { r.z += dt; if (r.z < 2.6) { x += r.x; z += r.y; n++; } }
     if (n) { x /= n; z /= n; for (const r of this.ripples) if (r.z < 2.6) m = Math.max(m, Math.hypot(r.x - x, r.y - z) + r.z * 1.5 + 0.8); } this.mat.uniforms.uStir.value.set(x, z, m);

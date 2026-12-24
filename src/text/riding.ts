@@ -24,5 +24,12 @@ export const TRICKS: Record<string, Tx> = {
   stag: tx('toss the antlers, and mind the light', 'ayunkan tanduknya, awas silau'),
   crab: tx('bring the big claw down', 'hantamkan capit besarnya'),
   ptero: tx('one great clap of the wings', 'satu kepakan sayap sekuat badai'),
+  // the very large ones
+  rex: tx('one bite, with weather', 'satu gigitan, lengkap dengan petirnya'),
+  cat: tx('a pounce, and a good deal of ice', 'terkaman, dan es di mana-mana'),
+  wyrm: tx('fire, strictly ceremonial', 'api, khusus untuk upacara'),
+  halcyon: tx('one fist, with all due care', 'satu tinju, dengan hati-hati'),
+  empress: tx('a blessing, in lights', 'restu, berupa cahaya'),
+  tide: tx('all of the water at once', 'seluruh airnya sekaligus'),
 };
 export const BACKS = (n: number) => tx(`Broad backs, ${n} of 7`, `Punggung lebar, ${n} dari 7`);

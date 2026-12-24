@@ -6,6 +6,7 @@ import { flag } from '../core/state';
 import { TILE } from '../render/atlas';
 import { heroPlain, outline } from '../render/hero';
 import { toonMaterial } from '../render/materials';
+import { ARENAS } from './arenas';
 import { Colliders } from './colliders';
 import { ERAS } from './eras';
 import { Forest, SPECIES } from './flora';
@@ -30,6 +31,7 @@ export class EraWorld {
   constructor(public i: number, pathWidth: number) {
     this.mask = new Mask(pathWidth); this.r = rng(1000 + i * 77); this.g.cols = this.cols; this.group.visible = false;
     for (const [k, r] of [['machine', 8], ['stone', 6], ['jetty', 5], ['plot', 6], ['highrock', 9], ['pinnacle', 11]] as const) this.keep.push([AT[k][0], AT[k][1], r]);
+    { const { x, z, r } = ARENAS[i]; this.keep.push([x, z, r + 1.5]); if (i !== 1 && i !== 5) this.mask.disc(x, z, r * 0.98, 1, 0.72, 0.55).disc(x, z, r * 0.8, 0, 0.42, 0.9).disc(x, z, r * 1.02, 3, 0.5, 0.35); }
   }
   h(x: number, z: number) { return G.terrain.h(x, z); }
   get water() { return ERAS[this.i].water; }

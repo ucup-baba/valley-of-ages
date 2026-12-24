@@ -128,6 +128,17 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 - Tidak ada lawan yang mati. Mereka kabur, malu, atau merapikan diri.
 - Pertarungan tidak pernah wajib untuk menamatkan cerita, dan bisa dibuat pelan atau dimatikan.
 
+### Raksasa
+
+- Satu per zaman, tidur di tempatnya sendiri (`world/arenas.ts`). Pertarungan hanya dimulai kalau pemain membangunkannya, dan selesai begitu pemain pergi.
+- `game/giants.ts` adalah kerangkanya: tiap jurus ditulis sebagai naskah pendek (ambil napas, tandai tanahnya, hantam, tahan) yang dibaca satu per satu. Naskah tiap raksasa ada di `game/bouts/`.
+- Tiap serangan menandai tanahnya dulu (`render/marks.ts`): lingkaran, kerucut, jalur, cincin, atau ombak. Hampir semuanya bisa ditangkis, tapi yang berat tetap terasa sedikit, jadi lebih baik menyingkir. Lemparan tertentu terpental kembali kalau ditangkis tepat waktu.
+- Tiga babak: tiap babak menambah jurus, mengganti cuaca, dan membangunkan pemain orkes lain. Musiknya satu tema untuk keenamnya, dengan alat musik zamannya masing-masing (`audio/duel.ts`).
+- Badannya dibuat dari rangka yang sama dengan hewan lain (`actors/quad.ts`, `strider.ts`) atau rangka sendiri (`golem.ts`, `moth.ts`, `serpent.ts`), jadi kakinya benar-benar menapak dan ekornya mengikuti.
+- Jurus pamungkas (`game/finale.ts`) adalah film pendek: potongan mata, lompatan, terjun, satu bingkai hitam putih, lalu mendarat. Pengaturan "kurangi gerakan" meredupkan kilatnya dan menghilangkan guncangannya.
+- Yang kalah berjabat tangan, lalu bisa ditunggangi (`game/colossus.ts`): empat berjalan, satu terbang (`game/moonback.ts`), satu berenang.
+- Ruang di layar dijaga: kamera mundur supaya kepala raksasa dan pemain selalu terlihat bersama, juga di layar HP.
+
 ### HP
 
 - Selalu mendatar. Di HP, game dimainkan di dalam bingkai (`iframe`) seukuran HP yang direbahkan, dan bingkainya diputar 90° selama HP dipegang tegak (`src/page.ts`). Di dalam bingkai, ukuran layar, sentuhan, dan CSS semuanya melihat layar lebar biasa, jadi bagian lain dari game tidak perlu tahu.

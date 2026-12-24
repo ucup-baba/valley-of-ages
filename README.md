@@ -6,7 +6,7 @@
 
 Game eksplorasi 3D yang bisa ditamatkan, dalam **bahasa Indonesia dan Inggris**. Satu lembah yang sama dijelajahi dalam enam zaman dengan mesin waktu kuningan, dan apa yang dilakukan di satu zaman mengubah zaman lainnya.
 
-> *In English:* a complete 3D exploration game for the browser, playable in English and Indonesian. One valley, six ages, a brass time machine, six animals to ride, a lake full of life (and a fishing rod inside the umbrella), and what else an umbrella is good for when the locals pick a fight. Everything you see and hear is made by code: no models, no textures, no recordings. The rest of this page is in Indonesian.
+> *In English:* a complete 3D exploration game for the browser, playable in English and Indonesian. One valley, six ages, a brass time machine, six animals to ride, six giants to disagree with, a lake full of life (and a fishing rod inside the umbrella), and what else an umbrella is good for when the locals pick a fight. Everything you see and hear is made by code: no models, no textures, no recordings. The rest of this page is in Indonesian.
 
 ## Ceritanya
 
@@ -21,6 +21,29 @@ Kubur sesuatu di tahun 1899, dan museum tahun 2140 akan memajangnya. Tanam satu 
 Tiap zaman juga punya penghuni yang suka cari gara-gara, lengkap dengan pemimpinnya. Senjatanya payung: tebas, tusuk, lempar ke udara, tangkis.
 
 ![Bertarung dengan payung](docs/gambar/tarung.jpg)
+
+### Enam raksasa
+
+Di tiap zaman ada satu penghuni sebesar rumah yang sedang tidur. Bangunkan kalau berani. Di peta tempatnya bertuliskan "Sesuatu yang besar, tidur".
+
+![Enam raksasa di enam zaman](docs/gambar/raksasa.jpg)
+
+| Zaman | Raksasa | Jurus andalannya | Kalau sudah jadi sahabat |
+|---|---|---|---|
+| Raksasa | Si Guntur Tua, T-rex yang pernah tersambar petir | memanggil badai | berlari, dan menggigit lengkap dengan petirnya |
+| Musim Dingin | Taring Beku, kucing bertaring pedang | menerkam, lalu membekukan sekitarnya | melompat jauh, terkamannya meninggalkan es |
+| Rumah | Naga Yubileum, naga uap buatan 1897 | api, kembang api, dan pawai | berderap dengan api upacara |
+| Kota | Halcyon, robot penjaga yang berlumut | tinju roket dan sinar dari dadanya | melangkah besar, dengan satu tinju yang hati-hati |
+| Taman | Permaisuri Lentera, ngengat bulan | hujan cahaya dari langit | terbang di atas lembah |
+| Pantai | Pasang Terakhir, naga laut | ombak setinggi menara | berenang, menyelam, dan melompat dari air |
+
+- **Tanah yang menyala** berarti sebentar lagi ada yang jatuh di situ. Menyingkirlah.
+- **Tangkisan tepat waktu** membuatnya goyah, dan sebagian lemparannya malah terpental kembali. Kalau cukup goyah, dia tumbang dan bisa dipukul sepuasnya.
+- **Di akhir,** tekan tombol ayun saat diminta, dan payungnya melakukan sisanya.
+
+![Payung Agung: Meteor Jam Teh](docs/gambar/payung.jpg)
+
+Tidak ada yang mati. Raksasa yang kalah jadi sahabat, bisa ditunggangi, dan mau diajak tanding ulang. Kalau perkelahian dimatikan di pengaturan, mereka cukup diajak berkenalan.
 
 ### Menunggang
 
@@ -143,7 +166,7 @@ TypeScript dan [three.js](https://threejs.org), dibundel [esbuild](https://esbui
 | `src/render/` | renderer, bahan, langit, air, rumput, partikel |
 | `src/world/` | bentuk lembah, tumbuhan, terumbu, dan bangunan keenam zaman |
 | `src/actors/` | tokoh, hewan, penghuni air, lawan, dan animasinya |
-| `src/game/` | pemain, pertarungan, tunggangan, perahu, memancing, isi laut, cerita, tugas sampingan, petunjuk, ending |
+| `src/game/` | pemain, pertarungan, raksasa, tunggangan, perahu, memancing, isi laut, cerita, tugas sampingan, petunjuk, ending |
 | `src/text/` | semua teks, Inggris dan Indonesia berdampingan |
 | `src/ui/`, `src/audio/` | tampilan dan suara |
 | `tools/` | penguji otomatis dan pemotret layar (perlu Google Chrome) |
@@ -155,6 +178,8 @@ Penguji di `tools/` berjalan selama `npm run dev` menyala. Yang paling sering di
 | `node tools/play.mjs wander` | menamatkan game dari halaman judul sampai ending |
 | `node tools/hands.mjs` | keyboard, mouse, sentuh, dan gamepad |
 | `node tools/blows.mjs` | setiap serangan lawan bisa ditangkis atau dihindari |
+| `node tools/bout.mjs 0,1,2` | pertarungan raksasa dari bangun sampai damai, dimainkan sendiri oleh pengujinya |
+| `node tools/din.mjs 0` | suara dan musik selama satu pertarungan raksasa |
 | `node tools/rides.mjs` | keenam hewan: naik, jalan, lompat, jurus, turun |
 | `node tools/fly.mjs` | pterosaurus: lepas landas, terbang ke segala arah tanpa menembus apa pun, mendarat, pulang sendiri |
 | `node tools/ride.mjs` | si leher panjang mengantar ke tiga tempat tinggi |
