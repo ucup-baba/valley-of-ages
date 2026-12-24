@@ -4,9 +4,9 @@
 
 **▶ Main langsung di browser / Play in the browser: <https://ucup-baba.github.io/valley-of-ages/>**
 
-Game eksplorasi 3D yang bisa ditamatkan, dalam **bahasa Indonesia dan Inggris**. Satu lembah yang sama dijelajahi dalam enam zaman dengan mesin waktu kuningan, dan apa yang dilakukan di satu zaman mengubah zaman lainnya.
+Game eksplorasi 3D yang bisa ditamatkan, dalam **bahasa Indonesia dan Inggris**. Satu lembah yang sama dijelajahi dalam enam zaman dengan mesin waktu kuningan, dan apa yang dilakukan di satu zaman mengubah zaman lainnya. Bisa dimainkan sendiri atau **berdua di Wi-Fi yang sama**, dan setelah dibuka sekali, juga **tanpa internet**.
 
-> *In English:* a complete 3D exploration game for the browser, playable in English and Indonesian. One valley, six ages, a brass time machine, six animals to ride, six giants to disagree with, a lake full of life (and a fishing rod inside the umbrella), and what else an umbrella is good for when the locals pick a fight. Everything you see and hear is made by code: no models, no textures, no recordings. The rest of this page is in Indonesian.
+> *In English:* a complete 3D exploration game for the browser, playable in English and Indonesian. One valley, six ages, a brass time machine, six animals to ride, six giants to disagree with, a lake full of life (and a fishing rod inside the umbrella), and what else an umbrella is good for when the locals pick a fight. Play alone, or with a friend on the same Wi-Fi; once opened, it also works offline. Everything you see and hear is made by code: no models, no textures, no recordings. The rest of this page is in Indonesian.
 
 ## Ceritanya
 
@@ -81,6 +81,41 @@ Di dalam gagang payung ada joran. Berdirilah di tepi air (atau di lubang es) sam
 
 Setelah kena, jaga ikannya di **tengah bar tegak**: tahan tombol untuk menarik ke atas, lepas supaya turun. Terlalu ke atas, senarnya putus. Terlalu ke bawah, ikannya lolos di sela batu. Ada 31 tangkapan di enam zaman, dan yang paling besar memang bukan untuk ditangkap. Ikan yang disimpan di bak batu tahun 1899 masih berenang di museum tahun 2140.
 
+## Main berdua
+
+Dua perangkat di **Wi-Fi yang sama** bisa masuk ke satu lembah. HP dengan HP, HP dengan laptop, bebas.
+
+![Berdua di atas mammoth, di dua perahu payung, dan melawan Si Guntur Tua](docs/gambar/berdua.jpg)
+
+1. Di halaman judul, keduanya menekan **Main berdua**.
+2. Yang satu menekan **Buka lembahku**. Lembahnya mendapat nama, misalnya "Payung Merah".
+3. Nama itu muncul sendiri di layar temannya. Tekan **Gabung**, dan ia langsung masuk.
+
+Setelah pernah dipakai sekali, lembah yang terbuka juga muncul di halaman judul, jadi cukup satu ketukan.
+
+- **Semuanya dilakukan bersama:** menjelajah zaman di mesin waktu yang sama, melawan penghuni lembah dan raksasanya, membonceng di hewan apa pun, terbang, dan memancing bersebelahan.
+- **Berkomunikasi dengan isyarat:** ada delapan, dari "Hai!" sampai "Tolong!". "Lihat itu!" menandai benda yang ditunjuk di layar teman.
+- **Ceritanya milik tuan rumah.** Simpanan tamu tidak berubah dan menunggu persis seperti saat ditinggalkan.
+- **Pengaturan perkelahian berlaku untuk masing-masing,** jadi yang satu boleh bertarung sementara yang lain hanya menonton.
+
+### Kalau tidak saling ketemu
+
+Sebagian Wi-Fi (kafe, kantor, sekolah) melarang perangkat saling bicara. Nyalakan **hotspot** di salah satu HP, lalu sambungkan yang satunya ke situ.
+
+Di tempat tanpa internet, pakai **Undang lewat kode**: layar yang satu menampilkan kode QR, yang lain memindainya, lalu sebaliknya. Kodenya juga bisa dikirim sebagai teks.
+
+### Apa yang dikirim ke internet
+
+Permainannya berjalan langsung dari perangkat ke perangkat, tanpa server. Internet hanya dipakai untuk **saling menemukan**:
+
+- Game menanyakan alamat internet Wi-Fi itu ke server STUN milik Google dan Cloudflare.
+- Dari alamat itu dihitung sebuah kunci. Perangkat di Wi-Fi yang sama sampai pada kunci yang sama.
+- Dengan kunci itu, keduanya menitip catatan terenkripsi di papan pengumuman umum yang gratis (broker MQTT milik EMQX, HiveMQ, dan Mosquitto).
+
+Isi catatannya nama lembah, zamannya, jumlah pecahan kristal, dan kode sambungan berisi alamat perangkat di Wi-Fi itu. Tidak ada nama pemain, akun, atau simpanan. Sebagian penyedia internet memakai satu alamat untuk beberapa rumah, jadi nama lembah tetangga mungkin ikut muncul. Lembahnya tidak bisa dimasuki dari luar Wi-Fi-nya.
+
+Ini baru terjadi setelah **Main berdua** dibuka, dan pencarian di halaman judul bisa dimatikan di lembar yang sama. Sambungan lewat kode QR tidak butuh internet.
+
 ## Kontrol
 
 | Aksi | Keyboard dan mouse | Gamepad (Xbox) | Sentuh |
@@ -99,6 +134,7 @@ Setelah kena, jaga ikannya di **tengah bar tegak**: tahan tombol untuk menarik k
 | Tangkis | X atau klik kanan | LB | tombol tangkis |
 | Berguling | tangkis + Spasi | LB + A + arah | tangkis, lalu usap ke samping |
 | Tengahkan kamera | R | R3 | – |
+| Isyarat ke teman | T, lalu 1–8 | panah atas, lalu pilih | tombol balon |
 | Jurnal, peta | J, M | Y, Back | tombol buku |
 | Menu | O atau Esc | Start | tombol gerigi |
 | Layar penuh | F | – | otomatis di Android, atau Pengaturan → Gambar |
@@ -121,6 +157,14 @@ Setelah kena, jaga ikannya di **tengah bar tegak**: tahan tombol untuk menarik k
 - Kalau terasa berat, buka Pengaturan → Gambar → Kualitas → Rendah. Pilihan Otomatis menyesuaikan sendiri: gambarnya makin tajam selama HP-nya sanggup.
 
 Permainan tersimpan otomatis di browser yang dipakai. Menghapus data situs berarti menghapus simpanannya.
+
+## Main tanpa internet
+
+Buka gamenya sekali saat ada internet, dan tunggu tulisan **"Bisa dimainkan tanpa internet"** di halaman judul. Sejak itu alamat yang sama tetap terbuka tanpa sinyal, termasuk untuk main berdua lewat kode QR.
+
+Tombol **Pasang gamenya** di halaman judul menaruhnya sebagai aplikasi di layar utama atau di komputer (Chrome dan Edge). Di iPhone dan iPad caranya lewat **Bagikan → Tambah ke Layar Utama**. Aplikasi itu punya simpanan sendiri, terpisah dari yang di Safari.
+
+Begitu ada internet lagi, versi terbarunya terambil sendiri.
 
 ## Menjalankan di komputer sendiri
 
@@ -167,8 +211,10 @@ TypeScript dan [three.js](https://threejs.org), dibundel [esbuild](https://esbui
 | `src/world/` | bentuk lembah, tumbuhan, terumbu, dan bangunan keenam zaman |
 | `src/actors/` | tokoh, hewan, penghuni air, lawan, dan animasinya |
 | `src/game/` | pemain, pertarungan, raksasa, tunggangan, perahu, memancing, isi laut, cerita, tugas sampingan, petunjuk, ending |
+| `src/net/` | main berdua: sambungan langsung, kode QR, papan pertemuan |
 | `src/text/` | semua teks, Inggris dan Indonesia berdampingan |
 | `src/ui/`, `src/audio/` | tampilan dan suara |
+| `src/page.ts`, `src/sw.ts` | bingkai untuk HP, dan salinan untuk main tanpa internet |
 | `tools/` | penguji otomatis dan pemotret layar (perlu Google Chrome) |
 
 Penguji di `tools/` berjalan selama `npm run dev` menyala. Yang paling sering dipakai:
@@ -190,6 +236,9 @@ Penguji di `tools/` berjalan selama `npm run dev` menyala. Yang paling sering di
 | `node tools/swim.mjs` | ikan tidak keluar dari air, dasar danau, atau tepian |
 | `node tools/solid.mjs` | tidak ada orang atau hewan yang bisa ditembus |
 | `node tools/still.mjs stop` | gerak diam langsung berhenti saat tombol ditekan |
+| `node tools/pair.mjs near` | dua perangkat saling menemukan di Wi-Fi yang sama (juga `codes`, `doors a`, `visit story`) |
+| `node tools/duo.mjs look` | dua pemain dalam satu lembah (juga `fight 2 0`, `bout 0`, `ride horse`, `fish 2`, `odd leave`) |
+| `node tools/offline.mjs` | server dimatikan, gamenya tetap terbuka (perlu `npm run build` dulu; `two` untuk dua pemain) |
 | `node tools/panel.mjs coba` | papan mesin waktu di sembilan ukuran layar |
 | `node tools/turn.mjs` | HP dipegang tegak, mendatar, dan dalam mode "Situs desktop" |
 | `node tools/pocket.mjs` | buku pengaturan dan jurnal di HP |

@@ -6,7 +6,7 @@ import { dirname } from 'node:path';
 
 export async function open({ w = 1280, h = 720, url = 'http://localhost:5199/?dev', args = [], dpr = 1, mobile = false, profile } = {}) {
   const browser = await puppeteer.launch({
-    executablePath: '/usr/bin/google-chrome', headless: true, userDataDir: profile,
+    executablePath: '/usr/bin/google-chrome', headless: true, userDataDir: profile, pipe: true, // a browser on a pipe goes when the test goes, however that comes about
     args: ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl', '--no-first-run', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--window-size=${w},${h}`, ...args],
   });
   const page = await browser.newPage();

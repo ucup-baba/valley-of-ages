@@ -45,10 +45,10 @@ export class Leaves {
   private run(to: number, ms: number, done: () => void) { const v = this.live, k0 = v.k, t0 = performance.now(), D = Math.max(120, ms * Math.abs(to - k0)), soft = k0 > 0; const f = () => { if (this.live !== v) return; const q = clamp((performance.now() - t0) / D), e = soft ? 1 - (1 - q) ** 3 : q < 0.5 ? 4 * q * q * q : 1 - (2 - 2 * q) ** 3 / 2; this.pose(lerp(k0, to, e)); if (q < 1) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); }
   private settle(ok: boolean) { const v = this.live; if (!v) return; this.live = null; const box = v.fwd ? (ok ? this.left : this.right) : ok ? this.right : this.left, put = ok ? v.new[v.fwd ? 0 : 1] : v.old; clear(box); if (put) box.append(put); v.leaf.remove(); }
 }
-/** Deals blocks out over as many pages as they need. Each group begins a page of its own; a heading never stays behind alone at the foot. `box` is where they are tried on. */
+/** Deals blocks out over as many pages as they need. Each group begins a page of its own, and every page remembers its group; a heading never stays behind alone at the foot. `box` is where they are tried on. */
 export function deal(groups: HTMLElement[][], box: HTMLElement, cls = 'pgc'): HTMLElement[] {
-  const out: HTMLElement[] = [], page = () => { const p = h('div', { class: cls }); out.push(p); clear(box).append(p); return p; };
-  for (const g of groups) { let p = page(), n = 0; for (const e of g) { p.append(e); if (n && p.scrollHeight > p.clientHeight + 1) { const take = [e]; let q = e.previousElementSibling as HTMLElement; while (q && /^H\d$/.test(q.tagName)) { take.unshift(q); q = q.previousElementSibling as HTMLElement; } if (q) { p = page(); p.append(...take); n = take.length; continue; } } n++; } } clear(box); return out;
+  const out: HTMLElement[] = []; let i = -1; const page = () => { const p = h('div', { class: cls, attr: { 'data-g': String(i) } }); out.push(p); clear(box).append(p); return p; };
+  for (const g of groups) { i++; let p = page(), n = 0; for (const e of g) { p.append(e); if (n && p.scrollHeight > p.clientHeight + 1) { const take = [e]; let q = e.previousElementSibling as HTMLElement; while (q && /^H\d$/.test(q.tagName)) { take.unshift(q); q = q.previousElementSibling as HTMLElement; } if (q) { p = page(); p.append(...take); n = take.length; continue; } } n++; } } clear(box); return out;
 }
 /** Breaks a page that is too full into as many as it takes; lists are broken between their entries. */
 export function flow(p: HTMLElement, box: HTMLElement): HTMLElement[] {

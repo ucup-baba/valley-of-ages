@@ -37,7 +37,8 @@ Muka air: Giants 1.5, Winter 0 (es), Home 0, City 0, Garden -0.3, Shore -2.1 (su
 - `render/` renderer+pass, material, langit, air, rumput, atlas, partikel
 - `world/` layout, terrain, pembuat geometri, vegetasi, terumbu, collider, enam zaman
 - `actors/` rangka, manusia, Merryn, hewan berkaki empat, kepiting, burung, ikan dan penghuni laut, lawan, gerak saat diam
-- `game/` pemain, pertarungan, tunggangan, perahu, isi laut, kamera, mesin, cerita, dialog, tugas sampingan, petunjuk, ending
+- `game/` pemain, pertarungan, tunggangan, perahu, isi laut, kamera, mesin, cerita, dialog, tugas sampingan, petunjuk, ending, dan semua yang dilakukan berdua
+- `net/` sambungan antarperangkat
 - `ui/`, `audio/`, `text/`
 - `tools/` bot penguji dan screenshot (puppeteer + Chrome)
 
@@ -138,6 +139,32 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 - Jurus pamungkas (`game/finale.ts`) adalah film pendek: potongan mata, lompatan, terjun, satu bingkai hitam putih, lalu mendarat. Pengaturan "kurangi gerakan" meredupkan kilatnya dan menghilangkan guncangannya.
 - Yang kalah berjabat tangan, lalu bisa ditunggangi (`game/colossus.ts`): empat berjalan, satu terbang (`game/moonback.ts`), satu berenang.
 - Ruang di layar dijaga: kamera mundur supaya kepala raksasa dan pemain selalu terlihat bersama, juga di layar HP.
+
+### Main berdua
+
+**Saling menemukan** (`src/net/`)
+
+- Situsnya cuma berkas statis tanpa server sendiri, jadi dua perangkat disambungkan langsung lewat WebRTC (`link.ts`). Semua yang harus diketahui satu sama lain muat dalam satu kode pendek, yang bisa berupa kode QR (`qr.ts`, `scan.ts`) atau teks.
+- Gabung langsung (`meet.ts`): semua perangkat di belakang satu router punya alamat internet yang sama. Dari alamat itu, dengan PBKDF2 200.000 putaran, tiap game menghitung sendiri nama laci dan kunci AES-GCM di papan pengumuman umum (`boards.ts`, klien MQTT kecil buatan sendiri). Yang satu rumah sampai pada laci yang sama.
+- Papannya dua, EMQX dan HiveMQ. Yang ketiga, Mosquitto, hanya ditanya kalau salah satunya tidak menjawab. Papan ini milik orang lain dan gratis, jadi semuanya tetap berjalan tanpa mereka: jalur kode QR tidak memakainya.
+- Satu alamat IPv4 bisa dipakai beberapa rumah. Alamat IPv6 membedakannya: catatan dari rumah yang jelas berbeda diabaikan. Di dalam kode hanya ada alamat IPv4 lokal, jadi tetangga yang namanya sempat muncul tetap tidak bisa masuk.
+
+**Satu lembah, dua layar** (`src/game/together.ts`)
+
+- Tuan rumah memegang dunianya. Tamu menerima simpanan tuan rumah saat masuk dan bermain di salinannya. Simpanan tamu sendiri tidak pernah disentuh (`lodge()` dan `visiting()` di `core/state.ts`).
+- Yang bergerak dikirim tiap bingkai lewat jalur cepat yang boleh hilang, dan diputar ulang sedikit terlambat supaya selalu ada bingkai sebelum dan sesudahnya (`net/tape.ts`). Yang penting (tanda cerita, pukulan, perjalanan) lewat jalur yang pasti sampai.
+- Teman terlihat lengkap dengan rambut, syal, payung, dan suaranya (`friend.ts`, `echo.ts`), dengan warna rambut dan mantel yang berbeda.
+- **Musuh dan raksasa** dijalankan tuan rumah, tetapi kena atau tidaknya sebuah serangan diputuskan di layar orang yang diserang. Jadi tangkisan dan hindarannya selalu adil, selambat apa pun jaringannya (`accord.ts`).
+- **Tunggangan** dijalankan oleh yang memegang kendali. Yang membonceng duduk di punggung hewan di layarnya sendiri (`aboard.ts`).
+- Kalau seseorang pulang di tengah sesuatu, yang lain tidak pernah tertinggal menggantung: ia berdiri, melanjutkan, atau turun dengan payungnya (`tools/duo.mjs odd leave`).
+- Menu tidak menghentikan dunia selama berdua. Delapan isyarat (`signs.ts`) menggantikan obrolan, jadi tidak ada teks bebas yang harus dijaga.
+
+### Tanpa internet
+
+- `src/sw.ts` menyimpan halaman dan berkas pendampingnya di perangkat. Dengan internet, versi terbaru selalu didahulukan; salinannya dipakai kalau tidak ada jawaban dalam 3,5 detik.
+- `build.mjs` memberi nama simpanan itu dari sidik isi halamannya, jadi versi baru otomatis menggantikan yang lama dan tidak ada dua versi yang tercampur.
+- Rekaman suara tambahan disalin belakangan, satu per satu, supaya tidak merebut jaringan saat permainan dimulai.
+- Diuji `tools/offline.mjs`: server mati, server diam, versi baru, dan dua pemain tanpa internet sama sekali.
 
 ### HP
 
