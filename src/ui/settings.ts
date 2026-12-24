@@ -5,6 +5,8 @@ import { host } from '../core/phone';
 import { setSetting, settings, type Settings } from '../core/settings';
 import { h, pocket, relabel, svg, ui, type Txt } from './dom';
 import { glyph, ICON, mouse } from './icons';
+import { party } from '../net/party';
+import { PARTY } from '../text/party';
 import { deal, Leaves } from './leaves';
 import { enter, leave, layerAt } from './nav';
 import { canFull, isFull, onFull, toggleFull } from './turn';
@@ -33,7 +35,7 @@ function keyRows(): [HTMLElement[], HTMLElement[]] {
 }
 const SWIPE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14.500 6.500L20 12l-5.500 5.500"/></svg>';
 let open: HTMLElement | null = null; export const settingsOpen = () => !!open;
-interface Opts { title?: () => void; done?: () => void }
+interface Opts { title?: () => void; done?: () => void; /** To the sheet about playing with somebody. */ pair?: () => void }
 /** Everything that can be adjusted, by subject. */
 function subjects(off: (() => void)[]) {
   const full = canFull() ? (() => { const b = h('button', { class: 'sw', attr: { role: 'switch', 'aria-checked': String(isFull()), 'aria-label': tx('Full screen', 'Layar penuh') }, click: () => { toggleFull(); emit('ui', 'ok'); } }, h('i', {}), h('span', {}, () => L(isFull() ? tx('On', 'Ya') : tx('Off', 'Tidak')))), f = () => { b.setAttribute('aria-checked', String(isFull())); relabel(b); }; off.push(onFull(f)); return row(tx('Full screen', 'Layar penuh'), b); })() : null, S = (t: Tx, ...k: (HTMLElement | null)[]) => [h('h3', {}, t), ...k.filter(Boolean)] as HTMLElement[], touch = inp.device === 'touch';
@@ -50,25 +52,25 @@ function subjects(off: (() => void)[]) {
 /** One sheet for everything that can be adjusted; on a phone, a small book. In the game it also has the way back to the title. */
 export function openSettings(o: Opts = {}) {
   if (open) return; const off: (() => void)[] = [], S = subjects(off);
-  const shut = () => { if (!open) return; const e = open; open = null; off.forEach((f) => f()); emit('ui', 'back'); leave(e); e.classList.add('out'); setTimeout(() => e.remove(), 260); o.done?.(); }, toTitle = () => { const f = o.title; o.done = null; shut(); f(); }, close = h('button', { class: 'xb', attr: { 'aria-label': tx('Close', 'Tutup') }, click: () => shut() }, svg(ICON.close));
-  off.push(on('btn', (b: string) => { if (b === 'menu' && performance.now() - layerAt > 60) shut(); })); if (pocket()) { booklet(o, S, off, shut, toTitle, close); return; }
+  const shut = (on = false) => { if (!open) return; const e = open; open = null; off.forEach((f) => f()); emit('ui', on ? 'ok' : 'back'); leave(e); e.classList.add('out'); setTimeout(() => e.remove(), 260); o.done?.(); }, toTitle = () => { const f = o.title; o.done = null; shut(); f(); }, toPair = () => { const f = o.pair; o.done = null; shut(true); f(); }, close = h('button', { class: 'xb', attr: { 'aria-label': tx('Close', 'Tutup') }, click: () => shut() }, svg(ICON.close));
+  off.push(on('btn', (b: string) => { if (b === 'menu' && performance.now() - layerAt > 60) shut(); })); if (pocket()) { booklet(o, S, off, shut, toTitle, toPair, close); return; }
   const pts = document.createElement('div'), re = () => { pts.replaceChildren(h('dl', { class: 'keys' }, ...keyRows().flat())); }, sec = (k: HTMLElement[]) => h('section', { class: 'ssec' }, ...k); re();
   const back = h('button', { class: 'btn', click: () => shut() }, o.title ? tx('Back to the valley', 'Kembali ke lembah') : tx('Back', 'Kembali')), el = h('section', { class: 'over on', attr: { role: 'dialog', 'aria-modal': 'true', 'aria-label': tx('Settings', 'Pengaturan') } }, h('div', { class: 'sheet setts' }, h('header', {}, h('h2', {}, tx('Settings', 'Pengaturan')), close),
     h('div', { class: 'scols' }, h('div', {}, sec(S.lang), sec(S.sound), sec(S.text)), h('div', {}, sec(S.move), sec(S.fight), sec(S.help), sec(S.picture)), h('div', { class: 'wide' }, h('section', { class: 'ssec' }, h('h3', {}, tx('Controls', 'Kontrol')), pts))),
-    h('footer', { class: 'row' }, o.title ? h('span', { class: 'note' }, tx('Your place is kept as you go.', 'Kemajuanmu tersimpan otomatis.')) : null, o.title ? h('button', { class: 'btn quiet', click: toTitle }, tx('To the title page', 'Ke halaman judul')) : null, back)));
+    h('footer', { class: 'row' }, o.title ? h('span', { class: 'note' }, tx('Your place is kept as you go.', 'Kemajuanmu tersimpan otomatis.')) : null, o.pair ? h('button', { class: 'btn quiet', click: toPair }, () => L(party.on ? PARTY.with : PARTY.button)) : null, o.title ? h('button', { class: 'btn quiet', click: toTitle }, tx('To the title page', 'Ke halaman judul')) : null, back)));
   open = el; ui().append(el); enter(el, shut, { focus: o.title ? back : el.querySelector<HTMLElement>('.sb') }); off.push(on('device', re), on('setting', (k: string) => { if (k === 'lang') re(); }));
 }
 const TABS: [string, Tx][] = [['note', tx('Language and sound', 'Bahasa dan suara')], ['sprint', tx('Getting about, and arguments', 'Gerak dan perkelahian')], ['hand', tx('Controls', 'Kontrol')]];
 /** The same, small enough for a pocket: pages that turn sideways instead of one long roll. */
-function booklet(o: Opts, S: ReturnType<typeof subjects>, off: (() => void)[], shut: () => void, toTitle: () => void, close: HTMLElement) {
+function booklet(o: Opts, S: ReturnType<typeof subjects>, off: (() => void)[], shut: () => void, toTitle: () => void, toPair: () => void, close: HTMLElement) {
   let pages: HTMLElement[] = []; const strip = h('div', { class: 'tabs', attr: { role: 'tablist', 'aria-label': tx('Pages', 'Halaman') } }), blank = () => h('div', { class: 'pgc sp' });
   const book = new Leaves({ step: (i, d) => (i + d >= 0 && i + d < Math.ceil(pages.length / 2) ? i + d : null), spread: (i) => [pages[i * 2], (pages[i * 2 + 1] ??= blank())], turned: () => mark() }), el = h('section', { class: 'over jr sbook on', attr: { role: 'dialog', 'aria-modal': 'true', 'aria-label': tx('Settings', 'Pengaturan') } }, h('div', { class: 'cover' }, strip, book.el, close));
-  const mark = () => { [...strip.children].forEach((b, i) => { b.setAttribute('aria-selected', String(i === book.at)); (b as HTMLElement).tabIndex = i === book.at ? 0 : -1; }); };
+  const mark = () => { [...strip.children].forEach((b, i) => { if (b.getAttribute('role') !== 'tab') return; b.setAttribute('aria-selected', String(i === book.at)); (b as HTMLElement).tabIndex = i === book.at ? 0 : -1; }); };
   /** Deals the settings out again: after a change of lettering, language or window. */
   const lay = () => {
     const box = book.trial(), [go, argue] = keyRows(), one = (r: HTMLElement) => h('dl', { class: 'keys' }, r), at = book.at, end = h('div', { class: 'fin' }, o.title ? h('button', { class: 'btn quiet', click: toTitle }, tx('To the title page', 'Ke halaman judul')) : null, o.title ? h('span', { class: 'hand' }, tx('Your place is kept as you go.', 'Kemajuanmu tersimpan otomatis.')) : null);
     pages = deal([[...S.lang, ...S.text], S.sound, S.move, [h('h3', {}, tx('In the valley', 'Di lembah')), ...S.fight.slice(1), ...S.help.slice(1), ...S.picture], [h('h3', {}, tx('Controls', 'Kontrol')), ...go.map(one)], [h('h3', {}, tx('In an argument', 'Saat berkelahi')), ...argue.map(one), end]], box, 'pgc sp'); box.remove(); const n = Math.ceil(pages.length / 2);
-    strip.replaceChildren(...Array.from({ length: n }, (_, i) => { const t = TABS[n === 3 ? i : -1] ?? ['gear', tx(`Page ${i + 1}`, `Halaman ${i + 1}`)]; return h('button', { class: 'tab', attr: { role: 'tab', 'aria-label': t[1], title: t[1] }, click: () => book.go(i) }, svg((ICON as any)[t[0]])); })); book.show(Math.min(at, n - 1)); mark();
+    strip.replaceChildren(...Array.from({ length: n }, (_, i) => { const t = TABS[n === 3 ? i : -1] ?? ['gear', tx(`Page ${i + 1}`, `Halaman ${i + 1}`)]; return h('button', { class: 'tab', attr: { role: 'tab', 'aria-label': t[1], title: t[1] }, click: () => book.go(i) }, svg((ICON as any)[t[0]])); })); if (o.pair) strip.append(h('button', { class: 'tab', attr: { 'aria-label': PARTY.button, title: PARTY.button }, click: toPair }, svg(ICON.pair))); book.show(Math.min(at, n - 1)); mark();
   };
   open = el; ui().append(el); lay(); enter(el, shut, { focus: strip.children[0] as HTMLElement }); el.addEventListener('pointerdown', (e) => { if (e.target === el) shut(); }); el.addEventListener('keydown', (e) => { if (e.code === 'PageDown' || e.code === 'PageUp') { book.turn(e.code === 'PageDown' ? 1 : -1); e.preventDefault(); } });
   let later: any = 0; const soon = (ms: number) => { clearTimeout(later); later = setTimeout(() => { if (open === el) lay(); }, ms); }; addEventListener('resize', () => soon(200), { signal: stopper(off) }); off.push(() => clearTimeout(later), on('device', () => soon(0)), on('setting', (k: string) => { if (k === 'lang') soon(0); }), on('btn', (b: string) => { if (b === 'prev') book.turn(-1); if (b === 'next') book.turn(1); }));

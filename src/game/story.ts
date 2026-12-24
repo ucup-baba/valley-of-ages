@@ -3,7 +3,7 @@ import { emit, G, on } from '../core/g';
 import { fill, tx, type Tx } from '../core/i18n';
 import { inp } from '../core/input';
 import { clamp, damp, lerp } from '../core/math';
-import { add, flag, save, setFlag, touch, writeSave } from '../core/state';
+import { add, flag, save, setFlag, touch, visiting, writeSave } from '../core/state';
 import { SHARD_HEX, shard as shardGeo } from '../actors/machine';
 import type { Npc } from '../actors/npc';
 import { CAUSES, FINDS, GOALS, SHARDS, THOUGHTS, type GoalText } from '../text/lines';
@@ -18,6 +18,7 @@ import { AT, type XZ } from '../world/layout';
 import * as PR from '../world/props';
 import { act, after, facing } from './interact';
 import { seedNut } from './items';
+import { party } from '../net/party';
 import { once, said, type Script } from './talk';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); type V3 = THREE.Vector3;
@@ -28,13 +29,15 @@ export class Story {
   goal: Goal = null; private shards: Record<number, THREE.Group> = {}; private seed: THREE.Group; private t = 0; private taking = -1; private glow = 0; private noted = new Set<string>();
   // ------------------------------------------------------------------------------------ records
   /** Merryn, to nobody in particular. Once per game unless `again`. */
-  think(k: string, o: { again?: boolean; delay?: number } = {}) { if (!o.again && !once('t.' + k)) return; const go = () => { const t = THOUGHTS[k], v = (i: 0 | 1) => fill(t[i], { jump: buttonName('jump', i) }); G.hud?.say([v(0), v(1)] as Tx); }; if (o.delay) after(o.delay, go); else go(); }
-  find(id: string) { if (!add('finds', id)) return; const f = FINDS[id]; if (f) { findCard(f.icon as keyof typeof ICON, f.title, f.line); emit('found', id); emit('jot'); } }
-  cause(id: string) { const c = CAUSES.find((q) => q.id === id); if (!c || !add('causes', id)) return; causeCard(c.card, undefined, c.icon as any); emit('cause', id); emit('jot'); writeSave(); }
-  effect(id: string) { const c = CAUSES.find((q) => q.effects.some((e) => e.id === id)); if (!c || !save.causes.includes(c.id) || !add('causes', id)) return; causeCard(c.effects.find((e) => e.id === id).text, tx('Because of something you did', 'Karena sesuatu yang kamu lakukan'), c.icon as any, 8); emit('effect', id); emit('jot'); }
+  think(k: string, o: { again?: boolean; delay?: number } = {}) { if (visiting()) return; if (!o.again && !once('t.' + k)) return; const go = () => { const t = THOUGHTS[k], v = (i: 0 | 1) => fill(t[i], { jump: buttonName('jump', i) }); G.hud?.say([v(0), v(1)] as Tx); }; if (o.delay) after(o.delay, go); else go(); }
+  /** In somebody else's valley things happen to them, and one hears about it. */ private hears = false; private get deaf() { return visiting() && !this.hears; }
+  told(what: 'shard' | 'cause' | 'effect' | 'find', id: any) { this.hears = true; try { (this[what] as (q: any) => void)(id); } finally { this.hears = false; } }
+  find(id: string) { if (this.deaf || !add('finds', id)) return; const f = FINDS[id]; if (f) { findCard(f.icon as keyof typeof ICON, f.title, f.line); emit('found', id); emit('jot'); } }
+  cause(id: string) { const c = CAUSES.find((q) => q.id === id); if (this.deaf || !c || !add('causes', id)) return; causeCard(c.card, undefined, c.icon as any); emit('cause', id); emit('jot'); writeSave(); }
+  effect(id: string) { const c = CAUSES.find((q) => q.effects.some((e) => e.id === id)); if (this.deaf || !c || !save.causes.includes(c.id) || !add('causes', id)) return; causeCard(c.effects.find((e) => e.id === id).text, tx('Because of something you did', 'Karena sesuatu yang kamu lakukan'), c.icon as any, 8); emit('effect', id); emit('jot'); }
   thimble(n: number) { this.effect('thimble' + n); }
   /** A piece of the crystal, at last. */
-  shard(i: number) { if (got(i)) return; save.shards.push(i); touch(); const p = G.player.pos; G.machine.setShards(save.shards); G.machine.flash?.(); G.r.fx.flash.value = 0.85; G.fx.burst(34, { x: p.x, y: p.y + 1.3, z: p.z, size: 0.05, life: 1.6, kind: 2, hex: SHARD_HEX[i], a: 1, vy: 1.6, g: 1.4 }, 0.5, 2.4); shardCard(SHARDS[i]); emit('shard', i); writeSave(); const n = save.shards.length; if (n === 5) this.think('whole', { delay: 6 }); }
+  shard(i: number, by: { pos: V3 } = this.hears ? G.both.near(this.shards[i]?.position ?? G.player.pos) : G.player) { if (got(i)) return; if (this.deaf) { party.say('shard', i); return; } save.shards.push(i); touch(); const p = by.pos; G.machine.setShards(save.shards); G.machine.flash?.(); G.r.fx.flash.value = 0.85; G.fx.burst(34, { x: p.x, y: p.y + 1.3, z: p.z, size: 0.05, life: 1.6, kind: 2, hex: SHARD_HEX[i], a: 1, vy: 1.6, g: 1.4 }, 0.5, 2.4); shardCard(SHARDS[i]); emit('shard', i); writeSave(); const n = save.shards.length; if (n === 5) this.think('whole', { delay: 6 }); }
   /** Where the piece of this age is, if it is still to be had. */
   shardAt(e = G.era): V3 | null { if (e === 5 || got(e)) return null; if (e === 3) return flag('buried') ? on2(houseAt(2.15, -0.2)) : on2([HOUSE.x, HOUSE.z]); return this.shards[e]?.position ?? null; }
 
@@ -113,7 +116,7 @@ export class Story {
   }
   /** Things that are noticed by walking up to them. */
   private near() {
-    if (G.mode !== 'play' || G.talk.active) return; const p = G.player.pos, e = G.era, within = (at: XZ, r: number) => Math.hypot(p.x - at[0], p.z - at[1]) < r, plot = AT.plot as XZ, stone = AT.stone as XZ;
+    if (G.mode !== 'play' || G.talk.active || visiting()) return; const p = G.player.pos, e = G.era, within = (at: XZ, r: number) => Math.hypot(p.x - at[0], p.z - at[1]) < r, plot = AT.plot as XZ, stone = AT.stone as XZ;
     if (e === 2) { if (flag('beacon') && within([22, -23], 6.5)) this.effect('ash'); if (flag('hand') && within(stone, 6)) this.effect('hand2'); } else if (e === 0) { if (!got(0)) { if (within(AT.pinnacle as XZ, 34)) this.think('nest'); if (within([52.4, -38.2], 9)) this.think('steam'); } } else if (e === 1) { if (!flag('melted') && within(CAMP.ice, 13)) this.think('ice'); }
     else if (e === 3) { if (flag('buried') && within(houseAt(0, 9), 13)) this.effect('museum'); if (!flag('buried') && within(houseAt(0, 9), 12)) this.think('museum'); if (flag('planted') && within(plot, 12)) this.effect('tree3'); }
     else if (e === 4) { if (flag('planted') && within(plot, 15)) { this.effect('tree4'); if (!got(4)) this.think('climb', { delay: 5 }); } if (!flag('planted') && within(plot, 13)) this.think('nospot'); } else if (e === 5) { if (flag('planted') && within(plot, 17)) this.effect('tree5'); if (flag('hand') && within(stone, 6)) { this.effect('hand5'); } else if (within(stone, 6)) this.think('mystone'); if (flag('lantern') === 'placed' && this.t > 9) this.effect('light5'); }

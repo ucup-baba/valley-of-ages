@@ -18,7 +18,7 @@ export class Pose {
   fl = V(0.1, 0, 0); fr = V(-0.1, 0, 0); tl = 0; tr = 0; kl = 0.12; kr = 0.12; /** How far up the knees want to go. */ ku = 0.12;
   /** How far the fingers are closed: 0 flat, 0.3 at rest, 1 a fist. */ gl = 0.3; gr = 0.3; /** Turns the hands about the forearm, and bends them at the wrist. */ wl = 0; wr = 0; bl = 0; br = 0;
   /** 0: feet are given relative to the ground point; 1: relative to the hips, so they turn with the body. */ fs = 0;
-  private static nums = ['y', 'z', 'x', 'pitch', 'roll', 'yaw', 'spine', 'bend', 'twist', 'headP', 'headY', 'headR', 'tl', 'tr', 'kl', 'kr', 'ku', 'gl', 'gr', 'wl', 'wr', 'bl', 'br', 'fs'] as const;
+  static nums = ['y', 'z', 'x', 'pitch', 'roll', 'yaw', 'spine', 'bend', 'twist', 'headP', 'headY', 'headR', 'tl', 'tr', 'kl', 'kr', 'ku', 'gl', 'gr', 'wl', 'wr', 'bl', 'br', 'fs'] as const;
   approach(t: Pose, k: number, dt: number) {
     const a = 1 - Math.exp(-k * dt); for (const n of Pose.nums) (this as any)[n] += ((t as any)[n] - (this as any)[n]) * a;
     for (const n of ['hl', 'hr', 'el', 'er', 'fl', 'fr'] as const) this[n].lerp(t[n], a);
@@ -48,7 +48,7 @@ function build(L: Look, face: FaceU): Rig {
   if (len) for (let i = 0; i < COLS; i++) { const a = skirtAngle(i), x = Math.sin(a) * 0.14, z = Math.cos(a) * 0.108; names['k' + i] = [x, y0, z]; names['K' + i] = [x * 1.25, y0 - len / 2, z * 1.25]; }
   if (L.scarf) for (const s of 'ab') for (let i = 0; i < SCARF; i++) names['s' + s + i] = [s === 'a' ? 0.045 : -0.02, 1.47 - i * 0.145, -0.095];
   for (const [i, q] of (L.swing ?? []).entries()) for (let j = 0; j < q.n; j++) names[`q${i}_${j}`] = [q.at[0] * k, 1.56 + (0.085 + q.at[1] - j * q.seg) * k, q.at[2] * k];
-  const r = new Rig(names), pen = r.geo; pen.wob = 0; return r.finish(heroMaterial(face), true, undefined, () => WARDROBE[L.style](new Tailor(pen, L, r.id)));
+  const r = new Rig(names), pen = r.geo; pen.wob = 0; return r.finish(heroMaterial(face), true, undefined, () => { pen.dye = L.dye ?? null; WARDROBE[L.style](new Tailor(pen, L, r.id)); });
 }
 /** Sets out a face from its description. */
 function features(L: Look, U: FaceU) {

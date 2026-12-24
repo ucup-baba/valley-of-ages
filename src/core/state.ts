@@ -25,20 +25,25 @@ export function loadSave(): boolean {
     return true;
   } catch { return false; }
 }
+/** In somebody else's valley: nothing that happens there is written down at home. */
+let away = false; export const visiting = () => away;
+/** Moves into a copy of another valley, or, without one, back into one's own. */
+export function lodge(s: Save | null) { away = !!s; const b = fresh(); if (s) save = { ...b, ...s, started: true, stats: { ...b.stats, ...s.stats } }; else if (!loadSave()) save = b; }
 export function resetSave() { save = fresh(); try { localStorage.removeItem(KEY); } catch { /* nothing to clear */ } }
 let dirty = false, wait = 0;
 export const touch = () => { dirty = true; };
 export function writeSave() {
   dirty = false; wait = 0;
-  if (!save.started) return;
+  if (!save.started || away) return;
   try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* play on without saving */ }
 }
 /** Saves at most every 2 s when something changed, and every 15 s regardless (position, statistics). */
 export function autosave(dt: number) { wait += dt; if ((dirty && wait > 2) || wait > 15) writeSave(); }
 
 export const flag = (k: string) => save.f[k];
-export function setFlag(k: string, v: any = true) {
-  if (save.f[k] === v) return;
+/** In somebody else's valley only the host decides, and `told` says that it has. */
+export function setFlag(k: string, v: any = true, told = false) {
+  if ((away && !told) || save.f[k] === v) return;
   save.f[k] = v; touch(); emit('flag', k, v);
 }
 export const has = (list: 'seen' | 'said' | 'causes' | 'finds', id: string) => save[list].includes(id);

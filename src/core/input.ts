@@ -74,6 +74,9 @@ class Input {
   /** A nudge in the hand, where there is something in it that can. */
   buzz(k: number, ms: number) { if (this.device === 'touch') { if (k > 0.6) navigator.vibrate?.(Math.min(35, ms * 0.22)); return; } if (this.device === 'kb') return; for (const g of pads()) (g as any)?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k, weakMagnitude: k * 0.7 })?.catch?.(() => { /* a quiet one, then */ }); }
   take(b: Btn) { const h = this.pressed.has(b); this.pressed.delete(b); return h; }
+  /** Somebody is reading a menu while the valley goes on: whatever is pressed is meant for the menu. */
+  rest() { const was = [this.x, this.y]; this.x = this.y = this.steer = this.lookX = this.lookY = this.zoom = 0; this.pressed.clear(); this.held = {}; return was; }
+  unrest([x, y]: number[]) { this.x = x; this.y = y; }
   endFrame() { this.pressed.clear(); this.lookX = this.lookY = this.zoom = 0; }
 }
 export const inp = new Input();

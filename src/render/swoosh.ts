@@ -20,6 +20,12 @@ export class Swoosh {
     });
     this.mesh = new THREE.Mesh(this.geo, m); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 81; this.mesh.visible = false;
   }
+  private p0 = new THREE.Vector3(); private q0 = new THREE.Quaternion(); /** The brush is where the umbrella was a moment ago, and not somewhere else entirely. */ live = false;
+  /** Paints along with an umbrella, as far out as `len`, as strongly as `k`. Without a colour the brush only keeps up. */
+  follow(u: THREE.Object3D, dt: number, len = 1, k = 0, c: THREE.Color | null = null) {
+    const ang = this.q0.angleTo(u.quaternion); if (c && k > 0 && this.live && dt > 0 && ang > 0.004) { const n = Math.min(14, Math.max(1, Math.ceil(ang / 0.09))), q = new THREE.Quaternion(), p = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(); for (let i = 1; i <= n; i++) { const w = i / n; q.slerpQuaternions(this.q0, u.quaternion, w); p.lerpVectors(this.p0, u.position, w); a.set(0, 0.3, 0).applyQuaternion(q).add(p); b.set(0, 1.07 * len, 0).applyQuaternion(q).add(p); this.add(a, b, dt * (1 - w), k, c); } }
+    this.p0.copy(u.position); this.q0.copy(u.quaternion); this.live = true;
+  }
   /** Lifts the brush. */
   cut() { this.run++; }
   /** One more point of the stroke: near end, far end, how old it is already, how strong. */

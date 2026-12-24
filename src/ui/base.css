@@ -35,7 +35,7 @@ i, em, .hand { font-family: var(--hand); font-style: italic; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .55em; min-height: 44px; padding: .5em 1.15em; border-radius: 3px; font-weight: 600; color: var(--ink); background: linear-gradient(180deg, var(--brass-light), var(--brass) 42%, #c5943a); border: 1px solid var(--brass-dark); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 2px 0 var(--brass-dark); transition: filter .15s, transform .1s; }
 .btn:hover { filter: brightness(1.07); } .btn:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
-.btn.quiet { background: none; color: var(--paper); border: 1px solid var(--line); box-shadow: none; } .btn.quiet:hover { background: rgba(201, 216, 223, .14); }
+.btn:disabled { filter: grayscale(.75) brightness(.8); opacity: .6; transform: none; } .btn.quiet { background: none; color: var(--paper); border: 1px solid var(--line); box-shadow: none; } .btn.quiet:hover { background: rgba(201, 216, 223, .14); }
 
 /* cyanotype plate: drafting corners instead of a box */
 .sheet { background: var(--plate); position: relative; }

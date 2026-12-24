@@ -17,6 +17,8 @@ export function enter(el: HTMLElement, back?: () => void, o: { focus?: HTMLEleme
 export function leave(el: HTMLElement) {
   const i = stack.findIndex((l) => l.el === el); if (i < 0) return; stamp(); const [was] = stack.splice(i, 1), t = top(); if (t) { const l = items(t.el); (was.from && l.includes(was.from) ? was.from : l[0])?.focus({ preventScroll: true }); } else (document.getElementById('view') ?? kept)?.focus({ preventScroll: true }); emit('layer', stack.length);
 }
+/** Shuts whatever is open, one after the other: there is no longer anything underneath. */
+export function shutAll() { for (let i = 0; i < 9 && top(); i++) { const t = top(); t.back?.(); if (top() === t) leave(t.el); } }
 /** Moves the focus to the nearest control in a direction. */
 export function move(dx: number, dy: number): boolean {
   const t = top(); if (!t) return false; const list = items(t.el), a = document.activeElement as HTMLElement; if (!list.length) return false; if (!list.includes(a)) { list[0].focus(); return true; }

@@ -22,7 +22,7 @@ export const doable = () => acts.filter((a) => (a.era == null || a.era === G.era
 export function updateActs(): void {
   const p = G.player; let best: Act | null = null, bs = 1e9; const was = current;
   if (G.mode === 'play' && !p.frozen && !p.goal && !blockedBy.size && !G.travel.open) for (const a of acts) {
-    if (a.era != null && a.era !== G.era) continue; if (!(a.in ?? GROUND).includes(p.state)) continue; if (a.when && !a.when()) continue; a.at(P); const dx = P.x - p.pos.x, dz = P.z - p.pos.z, d = Math.hypot(dx, dz), r = a.r + (a === was ? 0.25 : 0); if (d > r || Math.abs(P.y - p.pos.y - 0.6) > (a.up ?? 2.6)) continue;
+    if (a.era != null && a.era !== G.era) continue; if (!(a.in ?? GROUND).includes(p.state)) continue; if (a.when && !a.when()) continue; a.at(P); const dx = P.x - p.pos.x, dz = P.z - p.pos.z, d = Math.hypot(dx, dz), r = a.r + (a === was ? 0.25 : 0); if (d > r || Math.abs(P.y - p.pos.y - 0.6) > (a.up ?? 2.6) || !G.both.may(a, P.x, P.z)) continue;
     const off = d > 0.4 ? Math.abs(wrapPi(Math.atan2(dx, dz) - p.yaw)) : 0, s = d + off * 0.7 - (a.rank ?? 0) * 3 - (a === was ? 0.35 : 0); if (s < bs) { bs = s; best = a; spot.copy(P); }
   }
   if (best !== current) { current = best; emit('prompt', best); }

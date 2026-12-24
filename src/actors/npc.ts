@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { emit, G } from '../core/g';
+import { emit, G, who } from '../core/g';
 import { clamp, damp, ease, lerp, smooth, turnTo, wrapPi } from '../core/math';
 import { U } from '../render/uniforms';
 import { groundAt, type Col } from '../world/colliders';
@@ -34,6 +34,7 @@ const X0 = V();
 export class Npc {
   human: Human | null = null; robot: Robot | null = null; root: THREE.Object3D; pos = V(); yaw: number; home: { x: number; z: number; yaw: number }; t: number; seat: number; scale: number;
   /** Set while this person is in a conversation. */ attend = false; env = 0; mood = 0; to: { x: number; z: number; done?: () => void; run?: boolean } | null = null; speed: number;
+  /** Where they are in somebody else's valley. */ led: { x: number; z: number; yaw: number } | null = null; /** The other visitor is talking to them. */ taken = false;
   hidden = false; held: Held[] = []; biped: Biped; col: Col; lookAt: V3 | null = null; want: number | null = null; stop = 0; private v = 0; private gest: Gesture = 'nod'; private gt = 0; private gi = 0; private lastYaw = 0; aware = 0; floor: number | null = null;
   /** What the hands get up to. */ fid: Fidget; /** The day's work has its own clock, which waits while something else is going on. */ rt: number; /** Seconds until the next hello, and since the last one. */ greet = 0; hi = 99; private reply = -1;
   constructor(public id: string, public era: number, x: number, z: number, yaw: number, public o: NpcOpt) {
@@ -42,9 +43,9 @@ export class Npc {
     this.col = { t: 'c', x, z, y0: this.pos.y - 0.5, y1: this.pos.y + 1.6 * this.scale, r: o.r ?? 0.36, noStand: true, noCam: true, tag: 'npc' };
   }
   carry(h: Held) { this.held.push(h); this.root.add(h.obj); return this; }
-  goTo(x: number, z: number, done?: () => void, run = false) { this.to = { x, z, done, run }; }
+  goTo(x: number, z: number, done?: () => void, run = false) { if (!this.led) this.to = { x, z, done, run }; }
   /** Moves without walking: used while nobody is looking. */
-  place(x: number, z: number, yaw: number, seat = 0) { this.pos.set(x, this.floor ?? G.terrain.h(x, z), z); this.home = { x, z, yaw }; this.yaw = this.lastYaw = yaw; this.seat = seat; this.to = null; this.v = 0; this.biped?.reset(this.pos, yaw); if (this.human) this.human.footW = seat ? 0 : 1; }
+  place(x: number, z: number, yaw: number, seat = 0) { if (this.led) return; this.pos.set(x, this.floor ?? G.terrain.h(x, z), z); this.home = { x, z, yaw }; this.yaw = this.lastYaw = yaw; this.seat = seat; this.to = null; this.v = 0; this.biped?.reset(this.pos, yaw); if (this.human) this.human.footW = seat ? 0 : 1; }
   /** Eye level, for the camera and for anyone looking at them. */
   head(o = V()) { return this.robot ? this.robot.head.getWorldPosition(o) : this.human.headTop.getWorldPosition(o).setY(o.y - 0.16 * this.scale); }
   get height() { return this.robot ? 1.6 : (this.seat ? this.seat + 0.78 * this.scale : 1.62 * this.scale); }
@@ -54,16 +55,17 @@ export class Npc {
   nudge(k = 1) { if (this.robot) this.robot.nudge(k); if (this.gt > 0.45) return; const l = this.o.gestures; this.gest = l[(this.gi = (this.gi + 1 + ((this.t * 13) | 0) % Math.max(1, l.length - 1)) % l.length)]; this.gt = 1; }
 
   update(dt: number) {
-    this.t += dt; const p = G.player.pos, d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z), eye = X0.set(p.x, p.y + (G.player.eye ?? 1.45) + 0.08, p.z), cam = G.r.camera.position; if (this.hidden) { this.root.visible = false; return; }
+    this.t += dt; const with2 = !this.attend && this.taken && G.both?.friend, near1 = with2 || (this.attend ? G.player : who(this.pos)), p = near1.pos, d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z), eye = X0.set(p.x, p.y + (near1.eye ?? 1.45) + 0.08, p.z), cam = G.r.camera.position; if (this.hidden) { this.root.visible = false; return; }
     const far = Math.hypot(cam.x - this.pos.x, cam.z - this.pos.z); if (far > 130) { this.root.visible = false; return; }
-    this.stop = Math.max(0, this.stop - dt); this.aware = damp(this.aware, this.attend || d < 4.4 ? 1 : 0, 3, dt);
+    this.stop = Math.max(0, this.stop - dt); const attend = this.attend || !!with2; this.aware = damp(this.aware, attend || d < 4.4 ? 1 : 0, 3, dt);
     // ---- feet
-    let vx = 0, vz = 0, want = this.want ?? this.home.yaw; if (this.to && !this.attend && !this.stop) { const dx = this.to.x - this.pos.x, dz = this.to.z - this.pos.z, l = Math.hypot(dx, dz); if (l < 0.14) { const f = this.to.done; this.to = null; f?.(); } else { want = Math.atan2(dx, dz); const near = d < 1.1 && dx * (p.x - this.pos.x) + dz * (p.z - this.pos.z) > 0; this.v = damp(this.v, near ? 0 : (this.to.run ? 3.6 : this.speed) * clamp(l * 2 + 0.25) * clamp(1.4 - Math.abs(wrapPi(want - this.yaw)), 0.1, 1), 6, dt); vx = Math.sin(this.yaw) * this.v; vz = Math.cos(this.yaw) * this.v; } } else this.v = 0;
-    if (this.attend && !this.seat) want = Math.atan2(p.x - this.pos.x, p.z - this.pos.z); else if (!this.to && this.aware > 0.6 && !this.seat && this.want == null && d < 3.2 && Math.abs(wrapPi(Math.atan2(p.x - this.pos.x, p.z - this.pos.z) - this.home.yaw)) > 1.2) want = Math.atan2(p.x - this.pos.x, p.z - this.pos.z);
-    this.yaw = turnTo(this.yaw, want, (this.to ? 4 : 2.6) * dt); this.pos.x += vx * dt; this.pos.z += vz * dt; const gy = this.floor ?? groundAt(this.pos.x, this.pos.z, this.pos.y + 0.3).y; this.pos.y = damp(this.pos.y, gy, 14, dt); const c = this.col; c.x = this.pos.x; c.z = this.pos.z; c.y0 = this.pos.y - 0.5; c.y1 = this.pos.y + 1.6 * this.scale; this.root.visible = true;
+    let vx = 0, vz = 0, want = this.want ?? this.home.yaw; if (this.led) { const L = this.led, k = 1 - Math.exp(-14 * dt), x0 = this.pos.x, z0 = this.pos.z; if (Math.hypot(L.x - x0, L.z - z0) > 6) { this.pos.x = L.x; this.pos.z = L.z; this.yaw = this.lastYaw = L.yaw; this.biped?.reset(this.pos, L.yaw); } else { vx = ((L.x - x0) * k) / Math.max(dt, 1e-3); vz = ((L.z - z0) * k) / Math.max(dt, 1e-3); this.v = Math.hypot(vx, vz); if (this.v < 0.12) { this.pos.x += vx * dt; this.pos.z += vz * dt; vx = vz = 0; } } want = L.yaw; this.to = this.v > 0.25 ? { x: L.x, z: L.z, run: this.v > 2.4 } : null; }
+    else if (this.to && !attend && !this.stop) { const dx = this.to.x - this.pos.x, dz = this.to.z - this.pos.z, l = Math.hypot(dx, dz); if (l < 0.14) { const f = this.to.done; this.to = null; f?.(); } else { want = Math.atan2(dx, dz); const near = d < 1.1 && dx * (p.x - this.pos.x) + dz * (p.z - this.pos.z) > 0; this.v = damp(this.v, near ? 0 : (this.to.run ? 3.6 : this.speed) * clamp(l * 2 + 0.25) * clamp(1.4 - Math.abs(wrapPi(want - this.yaw)), 0.1, 1), 6, dt); vx = Math.sin(this.yaw) * this.v; vz = Math.cos(this.yaw) * this.v; } } else this.v = 0;
+    if (this.led && !this.attend) { /* they know which way to look */ } else if (attend && !this.seat) want = Math.atan2(p.x - this.pos.x, p.z - this.pos.z); else if (!this.to && this.aware > 0.6 && !this.seat && this.want == null && d < 3.2 && Math.abs(wrapPi(Math.atan2(p.x - this.pos.x, p.z - this.pos.z) - this.home.yaw)) > 1.2) want = Math.atan2(p.x - this.pos.x, p.z - this.pos.z);
+    this.yaw = turnTo(this.yaw, want, (this.led ? 7 : this.to ? 4 : 2.6) * dt); this.pos.x += vx * dt; this.pos.z += vz * dt; const gy = this.floor ?? groundAt(this.pos.x, this.pos.z, this.pos.y + 0.3).y; this.pos.y = damp(this.pos.y, gy, 14, dt); const c = this.col; c.x = this.pos.x; c.z = this.pos.z; c.y0 = this.pos.y - 0.5; c.y1 = this.pos.y + 1.6 * this.scale; this.root.visible = true;
     this.gt = Math.max(0, this.gt - dt * 1.35); const gk = ease(smooth(0, 0.3, 1 - this.gt) * smooth(0, 0.45, this.gt));
-    const look = this.attend || (this.aware > 0.3 && d < 5.5) ? eye : this.lookAt;
-    const calm = !this.attend && !this.to && !G.scene?.on, F = this.fid, free = calm && (this.o.free?.(this, this.rt) ?? true); this.greet -= dt; this.hi += dt; let hello = false; if (this.reply > 0 && (this.reply -= dt) <= 0) hello = calm; if (calm && this.greet <= 0 && d < 11 && d > 3.4 && G.mode === 'play' && (free || this.robot)) hello = true; if (hello) { this.greet = 90 + 40 * ((this.t * 0.37) % 1); this.hi = 0; if (this.o.hello && !this.robot) F.play(this.o.hello); }
+    const look = attend || (this.aware > 0.3 && d < 5.5) ? eye : this.lookAt;
+    const calm = !attend && !this.to && !G.scene?.on, F = this.fid, free = calm && (this.o.free?.(this, this.rt) ?? true); this.greet -= dt; this.hi += dt; let hello = false; if (this.reply > 0 && (this.reply -= dt) <= 0) hello = calm; if (calm && this.greet <= 0 && d < 11 && d > 3.4 && G.mode === 'play' && (free || this.robot)) hello = true; if (hello) { this.greet = 90 + 40 * ((this.t * 0.37) % 1); this.hi = 0; if (this.o.hello && !this.robot) F.play(this.o.hello); }
     if (this.robot) { const r = this.robot; this.rt += dt; r.yaw = this.yaw; r.look = this.hi < 3 ? eye : look; r.talk = this.env; r.brow = this.mood; this.o.routine(this, null, this.rt, dt); r.update(dt, this.pos); return; }
     // ---- body
     const h = this.human, P = h.goal, s = this.scale, rate = wrapPi(this.yaw - this.lastYaw) / Math.max(dt, 1e-3), v = Math.hypot(vx, vz); this.lastYaw = this.yaw; easy(P, this.t, this.o.seed ?? 1); let k = 7; if (far > 45 && ((this.t * 60) | 0) % 2 && !this.to) { /* a small saving far away */ }

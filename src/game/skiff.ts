@@ -12,7 +12,7 @@ import type { Geo } from '../world/geo';
 import type { Player } from './player';
 
 type V3 = THREE.Vector3; const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
-const REACH = 1.12, GRIP = 0.25, FLIP = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 8, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0)));
+const REACH = 1.12, GRIP = 0.25, FLIP = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 8, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0))), UNFLIP = FLIP.clone().invert();
 
 /** A paddle with a blade at each end, along x. It comes apart in three and lives in the bag. */
 const paddle = (g: Geo) => {
@@ -25,6 +25,8 @@ const paddle = (g: Geo) => {
   }
 };
 
+/** What the paddle has to know about whoever holds it. */
+export interface Crew { human: Human; yaw: number; t: number; spd: number; vel: V3 }
 /**
  * The umbrella upside down: a very small, very round boat. It floats as deep as the weight in it asks for, rocks and
  * drifts as anything round does, and is driven by a paddle, one side after the other.
@@ -87,7 +89,7 @@ export class Skiff {
   /** Where the umbrella's handle goes, so that the crown is under the crew. */
   place(at: V3, q: THREE.Quaternion, p: V3, scale: number, top: number) { q.copy(this.q).multiply(FLIP); p.set(0, -top * scale, 0).applyQuaternion(q).add(at); }
   /** After the body has moved: the paddle lies in both hands, and does to the water what paddles do. */
-  after(P: Player, dt: number, on: boolean) {
+  after(P: Crew, dt: number, on: boolean) {
     if (!on) { if (this.paddle) this.paddle.visible = false; return; }
     if (!this.paddle) { this.paddle = drawn(paddle, rng(808)); G.r.scene.add(this.paddle); }
     const h = P.human, o = this.paddle, a = h.root.localToWorld(h.handL.position.clone()), b = h.root.localToWorld(h.handR.position.clone()), x = a.clone().sub(b).normalize(), f = V(Math.sin(P.yaw), 0, Math.cos(P.yaw)), z = f.addScaledVector(x, -f.dot(x)).normalize(), y = z.clone().cross(x);
@@ -97,11 +99,13 @@ export class Skiff {
       if (inn) { G.r.water.ripple(t.x, t.z, 0.52); emit('paddle', t.x, t.z, clamp(P.spd / 3)); } else { const F = G.fx; for (let n = 0; n < 7; n++) { const u = F.rand(), w = F.rand() * TAU; F.add({ x: t.x, y: water + 0.05 + u * 0.1, z: t.z, vx: Math.cos(w) * 0.35 - P.vel.x * 0.3, vy: 0.7 + u * 0.8, vz: Math.sin(w) * 0.35 - P.vel.z * 0.3, g: 9.5, size: 0.011 + 0.012 * F.rand(), life: 0.32 + 0.1 * u, kind: 3, hex: '#f2fbff', a: 0.85, drag: 0.1, wind: 0 }); } }
     }
   }
+  /** Somebody else's boat: how it lies is told by the umbrella. */
+  read(q: THREE.Quaternion) { this.q.copy(q).multiply(UNFLIP); }
   /** What the water has to keep out of. */
-  hull(P: Player, umb: { group: THREE.Group; waterline(d: number): number; sides(s: number): Float32Array }, top: number) {
+  hull(P: { vel: V3 }, umb: { group: THREE.Group; waterline(d: number): number; sides(s: number): Float32Array }, top: number, who = 0) {
     const g = umb.group, s = g.scale.x, up = V(0, -1, 0).applyQuaternion(g.quaternion), crown = V(0, top, 0).multiplyScalar(s).applyQuaternion(g.quaternion).add(g.position), d = U.uWater.value - crown.y, r = umb.waterline(d / s) * s;
-    if (r < 0.05 || up.y < 0.6) return false; const R = (r * r + d * d) / (2 * d); G.r.water.float(crown.x + up.x * R, crown.z + up.z * R, r + 0.012, P.vel.x, P.vel.z); G.r.water.keel(crown, up, umb.sides(s)); return true;
+    if (r < 0.05 || up.y < 0.6) return false; const R = (r * r + d * d) / (2 * d); G.r.water.float(crown.x + up.x * R, crown.z + up.z * R, r + 0.012, P.vel.x, P.vel.z, 'boat', who); G.r.water.keel(crown, up, umb.sides(s), who); return true;
   }
   /** For cloth: stay inside, and on top of the canopy. What flies over the edge may do so. */
-  room(P: Player) { const at = P.pos, q = this.q.clone(), iq = q.clone().invert(), l = V(); return (p: V3, gap: number) => { l.copy(p).sub(at).applyQuaternion(iq); if (l.y > 0.42) return; const r = Math.hypot(l.x, l.z), m = 0.38; if (r > m) { l.x *= m / r; l.z *= m / r; } l.y = Math.max(l.y, bowl(Math.min(r, m)) + gap + 0.02); p.copy(l.applyQuaternion(q)).add(at); }; }
+  room(P: { pos: V3 }) { const at = P.pos, q = this.q.clone(), iq = q.clone().invert(), l = V(); return (p: V3, gap: number) => { l.copy(p).sub(at).applyQuaternion(iq); if (l.y > 0.42) return; const r = Math.hypot(l.x, l.z), m = 0.38; if (r > m) { l.x *= m / r; l.z *= m / r; } l.y = Math.max(l.y, bowl(Math.min(r, m)) + gap + 0.02); p.copy(l.applyQuaternion(q)).add(at); }; }
 }

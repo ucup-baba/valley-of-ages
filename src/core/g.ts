@@ -12,6 +12,8 @@ export const G: any = {
   mode: 'title', // title | play | menu | cutscene | machine
 };
 if (typeof window !== 'undefined') (window as any).VOA = G;
+/** Whoever is nearer: with two people in the valley, an animal minds the one at its nose. */
+export const who = (p: { x: number; z: number }): any => G.both?.near(p) ?? G.player;
 
 type Fn = (...a: any[]) => void;
 const subs = new Map<string, Fn[]>();

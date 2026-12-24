@@ -45,6 +45,8 @@ export class Angler {
     act({ id: 'keepfish', era: 2, r: 20, up: 20, in: ['fish'], dock: 'none', label: FISHING.keep, at: (o) => o.copy(P().pos).setY(P().pos.y + 1), when: () => this.st === 'show' && this.t > 0.5 && !!this.got?.keep, run: () => this.keep() });
     on('arrive', () => this.drop()); on('scuffle', (go: boolean) => { if (go && this.on) this.quit(); });
   }
+  /** The reel goes with whichever umbrella is Merryn's. */
+  clip(umb: { group: THREE.Group }) { umb.group.add(this.reel.group); }
   private get level() { return G.iceY ?? U.uWater.value; }
   /** Nothing else wants doing first. */
   private get free() { const P = G.player; return P.state === 'ground' && !P.hand.kind && !G.foes?.busy && !G.ride.on && !G.mounts.on && !G.flight.on && !G.talk.active && !G.scene.on; }

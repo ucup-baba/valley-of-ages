@@ -9,7 +9,7 @@ const ask = new URLSearchParams(location.search);
 function start() { const text = document.getElementById('game'), s = document.createElement('script'); s.type = 'module'; s.textContent = text.textContent; text.replaceWith(s); }
 
 function lying() {
-  const f = document.createElement('iframe'), edge = document.createElement('i'); f.className = 'lying'; f.title = 'Valley of Ages'; f.allow = 'autoplay *; fullscreen *; gamepad *'; f.srcdoc = '<!doctype html>' + document.documentElement.outerHTML;
+  const f = document.createElement('iframe'), edge = document.createElement('i'); f.className = 'lying'; f.title = 'Valley of Ages'; f.allow = 'autoplay *; fullscreen *; gamepad *; camera *; clipboard-read *; clipboard-write *; screen-wake-lock *;' + ('share' in navigator ? ' web-share *' : ''); f.srcdoc = '<!doctype html>' + document.documentElement.outerHTML;
   edge.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
   let up = false, k = 1;
   /** Tells the frame which way it lies, and where the notch is as seen from inside: turned, the left of the game lies along the top of the phone. */

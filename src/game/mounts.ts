@@ -20,7 +20,7 @@ import type { Win } from './moves';
 import type { Seat } from './player';
 
 type V3 = THREE.Vector3; const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), N = V();
-export interface CrabRec { c: Crab; pos: V3; yaw: number; dir: number; t: number; v: number; s: number; cols: Col[] }
+export interface CrabRec { c: Crab; pos: V3; yaw: number; dir: number; t: number; v: number; s: number; cols: Col[]; led?: { x: number; z: number; yaw: number } | null }
 /** Whatever can be sat on: a four-legged animal, or the crab. */
 type Back = Beast | CrabRec; const isCrab = (b: Back): b is CrabRec => 'c' in b;
 

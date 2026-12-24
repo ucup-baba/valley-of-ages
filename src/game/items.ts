@@ -24,8 +24,11 @@ const made = new Map<Item, THREE.Group>();
 export function itemModel(k: Item): THREE.Group { let m = made.get(k); if (!m) { m = drawn(MAKE[k], r); made.set(k, m); } return m; }
 /** What Merryn has in the left hand. Everything else is in the bag, which is larger than it looks. */
 export class InHand {
+  private own: Map<Item, THREE.Group> | null; /** Somebody else's things are copies: two people can hold a lantern each. */ constructor(copy = false) { this.own = copy ? new Map() : null; }
+  /** A copy has to be told about shadows all over again. */
+  private of(k: Item) { if (!this.own) return itemModel(k); let m = this.own.get(k); if (!m) { m = itemModel(k).clone(); G.r.show(m, { shadow: 'dynamic', reflect: true }); this.own.set(k, m); } return m; }
   kind: Item | null = null; obj: THREE.Group | null = null; tip = V();
-  set(k: Item | null) { if (k === this.kind) return; this.obj?.removeFromParent(); this.kind = k; this.obj = k ? itemModel(k) : null; if (this.obj) G.r.scene.add(this.obj); }
+  set(k: Item | null) { if (k === this.kind) return; this.obj?.removeFromParent(); this.kind = k; this.obj = k ? this.of(k) : null; if (this.obj) G.r.scene.add(this.obj); }
   /** Follows the hand; keeps itself upright, more or less. */
   place(hand: THREE.Object3D, root: THREE.Object3D, yaw: number, show: boolean, lean = 0) { const o = this.obj; if (!o) return; o.visible = show; if (!show) return; o.position.copy(hand.position).applyMatrix4(root.matrixWorld); o.rotation.set(this.kind === 'torch' ? 0.22 + lean : this.kind === 'carrot' ? 0.5 : this.kind === 'fern' ? 0.35 : 0, yaw, 0, 'YXZ'); this.tip.set(0, 0.5, 0).applyQuaternion(o.quaternion).add(o.position); }
 }

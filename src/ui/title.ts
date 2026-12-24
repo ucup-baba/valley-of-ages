@@ -4,6 +4,7 @@ import { clamp, lerp, TAU } from '../core/math';
 import { setSetting, settings } from '../core/settings';
 import { save } from '../core/state';
 import { ERAS } from '../world/eras';
+import { PARTY } from '../text/party';
 import { credits } from './credits';
 import { h, svg, ui } from './dom';
 import { crystalSvg } from './icons';
@@ -42,7 +43,7 @@ function plans(): string {
 /** Blueprint first, then the valley behind it, still blue. */
 export class Title {
   el: HTMLElement; private pap: HTMLElement; private strokes: { e: any; a: number; w: number; t: boolean; d: boolean }[] = []; private p = 0; private want = 0; private bar: HTMLElement; private pc: HTMLElement; private menu: HTMLElement; private last = 0; ready = false; private onReady: () => void = null; private t = 0; blue = 1; on = true; private conf: HTMLElement | null = null;
-  constructor(private o: { begin: () => void; resume: () => void; again: () => void; /** Something is still being made: does the rest, and says how far it is. */ wait: () => ((show: (p: number) => void) => Promise<void>) | null }) {
+  constructor(private o: { begin: () => void; resume: () => void; again: () => void; /** Not alone, this time. */ pair: () => void; /** Something is still being made: does the rest, and says how far it is. */ wait: () => ((show: (p: number) => void) => Promise<void>) | null }) {
     this.pap = h('div', { class: 'paper' }); this.pap.append(svg(plans())); this.gather(); this.pc = h('span', {}, '0%'); this.bar = h('div', { class: 'drawing', attr: { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': tx('Drawing up the plans', 'Menggambar rancangan') } }, h('i', {}, tx('Drawing up the plans', 'Menggambar rancangan')), h('div', { class: 'dimline' }, h('b', {})), this.pc);
     this.menu = h('nav', { class: 'menu', attr: { 'aria-label': tx('Main menu', 'Menu utama') } }); this.menu.inert = true;
     const lang = h('div', { class: 'langs on', attr: { role: 'group', 'aria-label': tx('Language', 'Bahasa') } }, ...(['en', 'id'] as const).map((l) => h('button', { class: 'lg', attr: { 'aria-pressed': String(settings.lang === l), lang: l }, click: () => { setSetting('lang', l); emit('ui', 'ok'); } }, l === 'en' ? 'English' : 'Bahasa Indonesia')));
@@ -62,10 +63,12 @@ export class Title {
   again() { this.on = true; this.blue = 1; this.t = 0; this.fill(); this.el.classList.remove('go'); ui().append(this.el); this.menu.inert = false; enter(this.menu, () => { /* as above */ }, { focus: this.menu.querySelector<HTMLElement>('.btn') }); }
   private fill() {
     const has = save.started, B = (t: Tx, f: () => void, c = 'line') => h('button', { class: c, click: () => { emit('ui', 'ok'); f(); } }, t); this.menu.replaceChildren(); this.menu.append(has ? B(tx('Continue', 'Lanjutkan'), () => this.go(this.o.resume), 'btn big') : B(tx('Begin', 'Mulai'), () => this.go(this.o.begin), 'btn big'));
-    if (has) this.menu.append(h('div', { class: 'where' }, h('span', { html: crystalSvg(save.shards, 26) }), h('span', {}, () => `${L(ERAS[save.era].label)} · ${save.shards.length}/5`)), B(tx('Start again', 'Mulai dari awal'), () => this.confirm())); this.menu.append(B(tx('Settings', 'Pengaturan'), () => openSettings()), B(tx('Credits', 'Kredit'), () => credits())); if (canFull()) this.menu.append(B(tx('Full screen', 'Layar penuh'), () => toggleFull()));
+    if (has) this.menu.append(h('div', { class: 'where' }, h('span', { html: crystalSvg(save.shards, 26) }), h('span', {}, () => `${L(ERAS[save.era].label)} · ${save.shards.length}/5`)), B(tx('Start again', 'Mulai dari awal'), () => this.confirm())); this.menu.append(B(PARTY.button, () => this.o.pair()), B(tx('Settings', 'Pengaturan'), () => openSettings()), B(tx('Credits', 'Kredit'), () => credits())); if (canFull()) this.menu.append(B(tx('Full screen', 'Layar penuh'), () => toggleFull()));
   }
   private confirm() { const shut = () => { leave(this.conf); this.conf.remove(); this.conf = null; }; this.conf = h('section', { class: 'over on', attr: { role: 'alertdialog', 'aria-modal': 'true', 'aria-label': tx('Start again', 'Mulai dari awal') } }, h('div', { class: 'sheet ask' }, h('p', {}, tx('This tears up the journal, and puts everything back where it was. Quite sure?', 'Ini akan merobek jurnalmu dan mengembalikan semuanya seperti semula. Yakin?')), h('div', { class: 'row' }, h('button', { class: 'btn quiet', click: () => { emit('ui', 'back'); shut(); } }, tx('No, keep it', 'Tidak, simpan saja')), h('button', { class: 'btn', click: () => { emit('ui', 'ok'); shut(); this.go(this.o.again); } }, tx('Yes, start again', 'Ya, mulai lagi'))))); ui().append(this.conf); enter(this.conf, shut); }
-  private async go(f: () => void) {
+  /** Off, without anybody having to press the large button. */
+  start() { return this.go(save.started ? this.o.resume : this.o.begin); }
+  async go(f: () => void) {
     if (!this.on) return; this.on = false; lieDown(); this.menu.inert = true; leave(this.menu); emit('begin');
     const w = this.o.wait(); if (w) { const line = this.bar.querySelector('.dimline b') as HTMLElement, show = (p: number) => { line.style.transform = `scaleX(${p.toFixed(3)})`; this.pc.textContent = Math.round(p * 100) + '%'; }; show(0); this.bar.querySelector('i')!.replaceWith(h('i', {}, tx('Just a moment', 'Sebentar lagi'))); this.el.classList.add('wait'); await w(show); this.el.classList.remove('wait'); }
     this.el.classList.add('go'); setTimeout(() => this.el.remove(), 1300); f();

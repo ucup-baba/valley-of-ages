@@ -52,9 +52,11 @@ export class Geo {
   bone(a: number, b = a, k = 0, c = a, d = a, l = 0, j = 0) { this.bi = [a, b, c, d]; this.bw = [(1 - k) * (1 - j), k * (1 - j), (1 - l) * j, l * j].map((w) => Math.round(w * 255)); return this; }
   private hue = 0; private hv: number | null = null; /** What kind of garment follows, for the creases drawn on it (people only; `mat` sets it back to 0). */ tag = 0;
 
+  /** Somebody else's colours for the same clothes. Hair, skin and glass keep their own. */ dye: ((c: THREE.Color) => THREE.Color) | null = null;
+
   // ---- state
   color(hex: string | THREE.Color, jitter = 0): this {
-    const k = typeof hex === 'string' ? col(hex) : hex, j = 1 + (jitter ? (this.r() - 0.5) * 2 * jitter : 0), w = jitter ? (this.r() - 0.5) * jitter * 0.5 : 0;
+    const k0 = typeof hex === 'string' ? col(hex) : hex, k = this.dye && this.id !== M.hair && this.id !== M.skin && this.id !== M.glass ? this.dye(k0) : k0, j = 1 + (jitter ? (this.r() - 0.5) * 2 * jitter : 0), w = jitter ? (this.r() - 0.5) * jitter * 0.5 : 0;
     this.c = [Math.sqrt(clamp(k.r * j * (1 + w))), Math.sqrt(clamp(k.g * j)), Math.sqrt(clamp(k.b * j * (1 - w)))]; return this;
   }
   mat(id: keyof typeof M, o: { sway?: number; emit?: number } = {}): this { this.id = M[id]; this.swayAmt = o.sway ?? 0; this.emit = o.emit ?? 0; this.tag = 0; return this; }

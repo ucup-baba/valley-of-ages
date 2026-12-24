@@ -11,7 +11,7 @@ import { CAUSES, SIGHTS } from './text/lines';
 import { TONES, treeStep } from './world/era4';
 import { AT } from './world/layout';
 import { blocked, groundAt, pushOut } from './world/colliders';
-import { autosave, loadSave, resetSave, save, setFlag, writeSave } from './core/state';
+import { autosave, loadSave, lodge, resetSave, save, setFlag, visiting, writeSave } from './core/state';
 import { paintTexture } from './render/paint';
 import { U } from './render/uniforms';
 import { Renderer } from './render/renderer';
@@ -72,12 +72,16 @@ import { foeSkin, foeUniforms } from './render/hero';
 import { Panel } from './ui/panel';
 import * as cards from './ui/cards';
 import { hushCards, initCards, quiet, updateCards } from './ui/cards';
-import { busy, layerAt, navStick } from './ui/nav';
+import { busy, layerAt, navStick, shutAll } from './ui/nav';
 import { Hud } from './ui/hud';
 import { Dialogue } from './ui/dialogue';
 import { forgetPictures, Journal } from './ui/journal';
 import { applyPage, openSettings } from './ui/settings';
 import { Title } from './ui/title';
+import { invited, openParty, partyOnTop, partyOpen } from './ui/party';
+import { party } from './net/party';
+import { codeIn } from './net/link';
+import { Together } from './game/together';
 import { Keepsakes } from './game/keepsakes';
 import { Wet } from './game/wet';
 import { Touch } from './ui/touch';
@@ -105,10 +109,10 @@ async function load() {
   const M = (G.machine = new Machine()); R.scene.add(M.group); G.lights = [M.lamp]; const trip = (G.travel = new Travel()), P = (G.player = new Player()), cast = (G.cast = new Cast()); await at(0.64); let k = 0; for (const _ of cast.build()) { void _; await at(0.64 + 0.14 * (1 - 0.92 ** ++k)); }
   G.enterEra(2); G.cam = new Cam(); const ride = (G.ride = new Ride()); ride.init(); const mounts = (G.mounts = new Mounts()); mounts.init(); const flight = (G.flight = new Flight()); flight.init(); const angler = (G.angler = new Angler()); angler.init(); const sea = (G.sea = new Sea()); sea.init(); for (let e = 0; e < 6; e++) if (quick || e === now) sea.stock(e); await at(0.79); R.show(P.human.root, { shadow: 'dynamic', reflect: true }); R.show(P.umb.group, { shadow: 'dynamic', reflect: true }); R.scene.add(P.human.root, P.umb.group); P.place(3, 5, Math.PI * 0.9); G.cam.snap(); await at(0.8);
   const layer = document.getElementById('ui'); layer.addEventListener('scroll', () => { layer.scrollTop = layer.scrollLeft = 0; }); // for browsers without `overflow: clip`
-  inp.attach(canvas); initCards(); panel = new Panel(); const talk = (G.talk = new Talk()), scene = (G.scene = new Scene()); G.hud = new Hud(); new Dialogue(); const fire = (G.fire = new Fire()); fire.init(); const story = (G.story = new Story()); story.init(); const side = (G.side = new Side()); side.init(); (G.tanks = new Tanks()).init(); const hints = (G.hints = new Hints()); opening = G.opening = new Opening(); const ending = (G.ending = new Ending()); journal = G.journal = new Journal(); thumbs = new Touch(); const brolly = (G.brolly = new Brolly()), foes = (G.foes = new Foes()); k = 0; for (const _ of foes.build()) { void _; await at(0.8 + 0.04 * (1 - 0.94 ** ++k)); } const giants = (G.giants = new Giants()); giants.init(); for (const _ of giants.build(GIANTS)) { void _; await at(0.84); } const keeps = (G.keeps = new Keepsakes()), wet = (G.wet = new Wet()); keeps.init(); await at(0.84);
+  inp.attach(canvas); initCards(); panel = new Panel(); const talk = (G.talk = new Talk()), scene = (G.scene = new Scene()); G.hud = new Hud(); new Dialogue(); const fire = (G.fire = new Fire()); fire.init(); const story = (G.story = new Story()); story.init(); const side = (G.side = new Side()); side.init(); (G.tanks = new Tanks()).init(); const hints = (G.hints = new Hints()); opening = G.opening = new Opening(); const ending = (G.ending = new Ending()); journal = G.journal = new Journal(); thumbs = new Touch(); const brolly = (G.brolly = new Brolly()), foes = (G.foes = new Foes()); k = 0; for (const _ of foes.build()) { void _; await at(0.8 + 0.04 * (1 - 0.94 ** ++k)); } const giants = (G.giants = new Giants()); giants.init(); for (const _ of giants.build(GIANTS)) { void _; await at(0.84); } const keeps = (G.keeps = new Keepsakes()), wet = (G.wet = new Wet()); keeps.init(); const both = (G.both = new Together({ home: (mine) => { shutAll(); goHome(); if (title && !mine) setTimeout(() => { if (G.mode === 'title' && !partyOpen()) openParty(doors).show('gone'); }, 1300); }, restore, view: restoreView })); await at(0.84);
   G.step = (dt: number) => {
-    G.time += dt; inp.poll(dt); I.updateLater(dt); I.updateTurns(dt); I.updateActs(); talk.update(dt); brolly.update(dt); const [mine, theirs] = brolly.pace(dt); mounts.update(mine); flight.update(mine); angler.update(mine); P.update(mine); mounts.after(); angler.after(mine); G.tanks?.update(dt); wet.update(dt); trip.update(dt); fire.update(dt); scene.update(dt); ending.update(dt); if (G.mode === 'title') title?.camera(dt); G.cam.update(dt); world.update(dt); cast.update(dt); foes.update(theirs); giants.update(theirs, dt); sea.update(dt); keeps.update(theirs); inp.hot = foes.close || angler.on; ride.update(dt); story.update(dt); side.update(dt); hints.update(dt); fx.update(dt); motes.update(dt, R.q.grass); water.update(dt);
-    if (G.mode === 'play' || G.mode === 'machine') { save.stats.time += dt; const p = P.safe; save.x = p.x; save.z = p.z; save.yaw = P.yaw; if (!quick) autosave(dt); } inp.endFrame();
+    G.time += dt; inp.poll(dt); const aside = G.paused ? inp.rest() : null; both.update(dt); I.updateLater(dt); I.updateTurns(dt); I.updateActs(); talk.update(dt); brolly.update(dt); const [mine, theirs] = brolly.pace(dt); mounts.update(mine); flight.update(mine); angler.update(mine); P.update(mine); mounts.after(); angler.after(mine); G.tanks?.update(dt); wet.update(dt); trip.update(dt); fire.update(dt); scene.update(dt); ending.update(dt); if (G.mode === 'title') title?.camera(dt); G.cam.update(dt); world.update(dt); cast.update(dt); both.after(dt); foes.update(theirs); giants.update(theirs, dt); sea.update(dt); keeps.update(theirs); inp.hot = foes.close || angler.on; ride.update(dt); story.update(dt); side.update(dt); hints.update(dt); fx.update(dt); motes.update(dt, R.q.grass); water.update(dt);
+    if (G.mode === 'play' || G.mode === 'machine') { save.stats.time += dt; const p = P.safe; save.x = p.x; save.z = p.z; save.yaw = P.yaw; if (!quick) autosave(dt); } inp.endFrame(); if (aside) inp.unrest(aside);
   };
   G.draw = (light = false) => { U.uTime.value = G.time; U.uPlayer.value.copy(P.pos); const c = R.camera; if (G.eye) { c.position.set(...(G.eye.slice(0, 3) as [number, number, number])); c.lookAt(G.eye[3], G.eye[4], G.eye[5]); c.fov = G.eye[6] ?? 52; } c.updateMatrixWorld(); c.updateProjectionMatrix(); world.cull(); const v = G.eye || G.mode === 'title' || G.mode === 'ending' ? c.position : P.pos; grass.update(v, c.getWorldDirection(new THREE.Vector3()), R.q.grass); if (light) R.shade(v); else R.frame(v); };
   G.fit = () => (quick ? R.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5)) : pace.apply());
@@ -122,7 +126,12 @@ function restore() {
   G.world.setEra(e); G.enterEra(e); G.cast.restore(); G.machine.setShards(save.shards); G.hud.crystal(); const m = save.inMachine || Math.hypot(save.x - MACHINE.x, save.z - MACHINE.z) < 1.6, a = MACHINE.yaw; if (m) P.place(MACHINE.x + Math.cos(a) * 1.7 + Math.sin(a) * 0.4, MACHINE.z - Math.sin(a) * 1.7 + Math.cos(a) * 0.4, a + 0.9); else P.place(save.x, save.z, save.yaw); save.inMachine = false; G.cam.snap();
 }
 const unpause = () => { G.paused = false; };
-function toTitle() { writeSave(); unpause(); G.mode = 'title'; blueTo = 1; G.hud.hush(); quiet(); G.cam.to({ pos: G.r.camera.position.clone(), look: G.player.pos.clone(), fov: 46 }, 2.4); title.again(); emit('title', true); }
+function toTitle() { if (party.host) party.drop(); writeSave(); unpause(); G.mode = 'title'; blueTo = 1; G.hud.hush(); quiet(); G.cam.to({ pos: G.r.camera.position.clone(), look: G.player.pos.clone(), fov: 46 }, 2.4); title.again(); emit('title', true); }
+/** The sheet about playing with somebody. From inside the valley, a visit begins at the title page. */
+const doors = { visit: () => void title.go(() => { finish(); blueTo = 0; emit('title', false); void G.both.enter(); }), ready: () => !!title?.ready && G.mode === 'title' };
+function pair(inside: boolean) { G.paused = inside; openParty({ ...doors, done: inside ? unpause : undefined, away: inside ? (then) => { unpause(); toTitle(); then(); } : undefined }); }
+/** Back from somebody else's valley, to one's own title page. */
+function goHome() { lodge(null); forgetPictures(); restore(); if (title && G.mode !== 'title') toTitle(); }
 const begin = () => { finish(); save.started = true; writeSave(); blueTo = 0; emit('title', false); G.world.setEra(2); G.enterEra(2); opening.play(() => { G.mode = 'play'; G.hud.remind(12); }); };
 const resume = () => { finish(); restoreView(); blueTo = 0; emit('title', false); G.mode = 'play'; G.hud.remind(10); emit('resume'); };
 /** Coming back after the title page: the valley has been going on quietly by itself. */
@@ -131,7 +140,7 @@ const again = () => { resetSave(); forgetPictures(); G.save = save; restore(); b
 
 on('btn', (b: string) => {
   if (G.mode !== 'play' || busy() || performance.now() - layerAt < 60 || G.talk.active || G.scene.on || G.travel.open || G.ending.on) return;
-  if (b === 'journal' || b === 'map') { G.paused = true; journal.open(b === 'map' ? 'map' : undefined); } else if (b === 'menu' || b === 'back') { G.paused = true; openSettings({ title: title ? toTitle : undefined, done: unpause }); emit('ui', 'open'); }
+  if (b === 'journal' || b === 'map') { G.paused = true; journal.open(b === 'map' ? 'map' : undefined); } else if (b === 'menu' || b === 'back') { G.paused = true; openSettings({ title: title ? (visiting() ? () => party.drop() : toTitle) : undefined, done: unpause, pair: () => pair(true) }); emit('ui', 'open'); }
 }); on('journal', (o: boolean) => { if (!o) unpause(); });
 addEventListener('resize', () => { if (!G.fit) return; G.fit(); redraw = 3; }); on('setting', () => { redraw = 3; });
 addEventListener('pagehide', () => writeSave()); document.addEventListener('visibilitychange', () => { if (document.hidden) writeSave(); });
@@ -147,14 +156,16 @@ let last = performance.now(); G.ms = 16; const PAUSED = { t: 0 };
 function tick(now: number) {
   if (held) { last = now; requestAnimationFrame(tick); return; }
   const ms = now - last, dt = Math.max(0, Math.min(0.05, ms / 1000)); last = now; G.ms = G.ms * 0.95 + dt * 50; G.real += dt;
-  if (!G.paused) { G.step(dt); PAUSED.t = 0; } else { inp.poll(dt); PAUSED.t += dt; } navStick(dt); if (G.paused) inp.endFrame();
-  const bl = G.r.fx.blue; if (Math.abs(bl.value - blueTo) > 0.002) bl.value = damp(bl.value, blueTo, blueTo ? 1.6 : 0.95, dt); else bl.value = blueTo; if (!G.paused) updateCards(dt); panel.update(dt); G.hud.update(dt); G.sound.update(dt); thumbs.update(); if (!G.paused || redraw > 0 || G.live) { G.draw(); redraw = Math.max(0, redraw - 1); } if (rest) { if (G.mode === 'title' && (lull -= ms) < 0) { if (rest.next().done) rest = null; lull = 40; } } else if (!quick && !G.paused) pace.update(ms); G.ready = true; requestAnimationFrame(tick);
+  if (!G.paused || party.on) { G.step(dt); PAUSED.t = G.paused ? PAUSED.t + dt : 0; } else { inp.poll(dt); PAUSED.t += dt; } navStick(dt); if (G.paused && !party.on) inp.endFrame();
+  const bl = G.r.fx.blue; if (Math.abs(bl.value - blueTo) > 0.002) bl.value = damp(bl.value, blueTo, blueTo ? 1.6 : 0.95, dt); else bl.value = blueTo; if (!G.paused || party.on) updateCards(dt); panel.update(dt); G.hud.update(dt); G.sound.update(dt); thumbs.update(); if (!G.paused || redraw > 0 || G.live || party.on) { G.draw(); redraw = Math.max(0, redraw - 1); } if (rest) { if (G.mode === 'title' && (lull -= ms) < 0) { if (rest.next().done) rest = null; lull = 40; } } else if (!quick && !G.paused) pace.update(ms); G.ready = true; requestAnimationFrame(tick);
 }
 async function main() {
-  if (DEV != null) G.dev = { on, STRIDE, TIDY, SNUFF, foeSkin, foeUniforms, settings, U, AT, blocked, groundAt, pushOut, treeStep, THREE, Forest, SPECIES, model, drawn, rng, Quad, Ptero, HUGE, BEASTS, Swarm, bodyOf, Flock, Flyer, Crab, Robot, Human, LOOKS, MERRYN, easy, inp, current: () => I.current, doable: I.doable, acts: I.acts, actById: I.actById, begin, resume, again, restore, toTitle, title: () => title, openSettings, cards, SIGHTS, CAUSES, CATCHES, TONES, Bank, Music, score }; G.sound = new Sound(); G.setFlag = setFlag; G.after = I.after; if (DEV != null) G.setSetting = setSetting;
+  if (DEV != null) G.dev = { on, STRIDE, TIDY, SNUFF, foeSkin, foeUniforms, settings, U, AT, blocked, groundAt, pushOut, treeStep, THREE, Forest, SPECIES, model, drawn, rng, Quad, Ptero, HUGE, BEASTS, Swarm, bodyOf, Flock, Flyer, Crab, Robot, Human, LOOKS, MERRYN, easy, inp, current: () => I.current, doable: I.doable, acts: I.acts, actById: I.actById, begin, resume, again, restore, toTitle, party, openParty, lodge, title: () => title, openSettings, cards, SIGHTS, CAUSES, CATCHES, TONES, Bank, Music, score }; G.sound = new Sound(); G.setFlag = setFlag; G.after = I.after; if (DEV != null) G.setSetting = setSetting;
   if (quick) { await load(); G.mode = 'play'; last = performance.now(); requestAnimationFrame(tick); return; }
-  title = new Title({ begin, resume, again, wait }); await breathe(); const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { title.fail(tx('This needs a browser with WebGL 2. The valley is all there; it just can’t be drawn.', 'Butuh browser dengan WebGL 2. Lembahnya ada, cuma tidak bisa digambar.')); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();
+  title = new Title({ begin, resume, again, wait, pair: () => pair(false) }); const from = codeIn(host.location.hash); if (from) { host.history.replaceState(null, '', host.location.pathname + host.location.search); void invited(from, doors); } await breathe(); const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { title.fail(tx('This needs a browser with WebGL 2. The valley is all there; it just can’t be drawn.', 'Butuh browser dengan WebGL 2. Lembahnya ada, cuma tidak bisa digambar.')); return; } probe.getExtension('WEBGL_lose_context')?.loseContext();
   try { await load(); } catch (e) { title.fail(tx('Something came off in the workshop. Reloading usually puts it back on.', 'Ada yang copot di bengkel. Biasanya beres setelah halaman dimuat ulang.')); throw e; }
-  G.mode = 'title'; blueTo = 1; G.r.fx.blue.value = 1; G.cam.to({ pos: new THREE.Vector3(0, 9, 21), look: new THREE.Vector3(-9, 7, -8), fov: 46 }, 0); title.camera(0); await title.drawn(); last = performance.now(); requestAnimationFrame(tick); title.show(); emit('title', true);
+  G.mode = 'title'; blueTo = 1; G.r.fx.blue.value = 1; G.cam.to({ pos: new THREE.Vector3(0, 9, 21), look: new THREE.Vector3(-9, 7, -8), fov: 46 }, 0); title.camera(0); await title.drawn(); last = performance.now(); requestAnimationFrame(tick); title.show(); emit('title', true); if (partyOpen()) partyOnTop();
 }
+// somebody has come to the door while the title page was still up: off, then
+on('party', (s: string, was: boolean) => { if (s === 'open' && !was && party.host && G.mode === 'title') setTimeout(() => { if (party.host && G.mode === 'title') void title.start(); }, 350); });
 void main();
