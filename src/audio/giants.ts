@@ -3,32 +3,34 @@ import { clamp, damp } from '../core/math';
 import type { Giant } from '../game/giants';
 import type { Mix, PlayOpts, XYZ } from './mix';
 import type { Music } from './music';
-import { DUEL, type Track } from './score';
+import { duelOf, type Track } from './score';
+import type { Clockwork } from './tower';
 
 /** Wanted the moment somebody very large wakes up, so they are made while she is still walking over. */
 const ALL = 'g.stomp g.slam g.sweep g.inhale g.tumble g.gong g.shing g.launch g.dive g.impact g.heart g.thunder g.zap g.firework clang ting parry dizzy rocks quake glint whoomph chimes swish hit smack hup oof clink block sit sip land'.split(' ');
 const OWN: Record<string, string[]> = Object.fromEntries(Object.entries({
   rex: 'g.snore g.chomp huff paw purr', cat: 'g.snore g.frost icefall crack howl purr paw rustle', wyrm: 'g.whistle g.steam g.flame g.firework g.chomp ignite creak detent psst whoosh', halcyon: 'g.servo g.zap g.beam g.steam bleep detent creak pop',
   empress: 'whoosh gust.blow chimes g.beam pop purr', tide: 'g.snore g.geyser g.surge g.zap g.slither blow whale bubs splash bubbles purr',
+  cuckoo: 'creak detent clang crack whoosh gust.blow purr pop rustle g.cuc t.tick t.clonk t.bell t.ratchet t.iris t.grind t.spring t.feathers t.knock t.gold t.alarm t.whirl',
 }).map(([k, v]) => [k, [...v.split(' '), `g.roar.${k}`, `g.cry.${k}`]]));
 /** What they stand on: the sound of a foot, its loudness, its pitch, and what rattles when it comes down. */
-const FOOT: Record<string, [string, number, number, string?, number?, number?]> = { rex: ['g.stomp', 0.62, 1], cat: ['heavy', 0.4, 1.25, 'paw', 0.4, 0.7], wyrm: ['g.stomp', 0.4, 1.2, 'clang', 0.16, 0.62], halcyon: ['g.stomp', 0.7, 0.92, 'g.servo', 0.3, 1.25] };
+const FOOT: Record<string, [string, number, number, string?, number?, number?]> = { rex: ['g.stomp', 0.62, 1], cat: ['heavy', 0.4, 1.25, 'paw', 0.4, 0.7], wyrm: ['g.stomp', 0.4, 1.2, 'clang', 0.16, 0.62], halcyon: ['g.stomp', 0.7, 0.92, 'g.servo', 0.3, 1.25], cuckoo: ['g.stomp', 0.4, 1.4, 'detent', 0.5, 0.8] };
 /** What it is like to hit one. */
-const HIDE: Record<string, [string, number, number]> = { rex: ['land', 0.6, 0.72], cat: ['land', 0.5, 0.86], wyrm: ['clang', 0.34, 0.74], halcyon: ['clang', 0.3, 0.56], empress: ['step.cloth', 0.9, 0.7], tide: ['stroke', 0.7, 0.7] };
+const HIDE: Record<string, [string, number, number]> = { rex: ['land', 0.6, 0.72], cat: ['land', 0.5, 0.86], wyrm: ['clang', 0.34, 0.74], halcyon: ['clang', 0.3, 0.56], empress: ['step.cloth', 0.9, 0.7], tide: ['stroke', 0.7, 0.7], cuckoo: ['step.wood', 1, 0.6] };
 
 /** Everything one hears of a very large argument: the shouting, and the orchestra, which has opinions of its own. */
 export class Duel {
   private act: 'off' | 'hush' | 'play' | 'won' = 'off'; private g: Giant = null; private till = 0; private made = new Set<string>(); private look = 0; private beat = 0; private pulse = false; private said = new Map<string, number>(); private two = 0; private three = 0;
-  constructor(private m: Mix, private mu: Music) { on('giant', (g: Giant | null, what: string, at?: XYZ, x?: any) => { if (g) this.hear(g, what, at ?? g.pos, x); else this.pulse = false; }); }
+  constructor(private m: Mix, private mu: Music, private clock: Clockwork) { on('giant', (g: Giant | null, what: string, at?: XYZ, x?: any) => { if (g) this.hear(g, what, at ?? g.pos, x); else this.pulse = false; }); }
   private get now() { return this.m.ctx.currentTime; }
   /** What the orchestra should be doing about it, or undefined if this is none of its business. */
-  get cue(): { t: Track | null; out: number; in: number; wait: number } | undefined { return this.act === 'off' ? undefined : this.act === 'play' ? { t: DUEL[this.g.era], out: 0.6, in: 0.02, wait: 0.1 } : { t: null, out: this.act === 'won' || G.giants.finale.on ? 0.5 : 1.6, in: 1, wait: 0 }; }
+  get cue(): { t: Track | null; out: number; in: number; wait: number } | undefined { return this.act === 'off' ? undefined : this.act === 'play' ? { t: duelOf(this.g), out: 0.6, in: 0.02, wait: 0.1 } : { t: null, out: this.act === 'won' || G.giants.finale.on ? 0.5 : 1.6, in: 1, wait: 0 }; }
   private once(k: string, sec: number) { const t = this.now; if (t < (this.said.get(k) ?? 0)) return false; this.said.set(k, t + sec); return true; }
   private won(g: number) { if (this.act === 'won') return; this.act = 'won'; this.till = this.now + 11; void this.mu.sting('triumph', g).then((s) => (this.till = this.now + s + 0.6)); }
   /** Every frame. */
   update(dt: number) {
     const g = G.giants?.here, mu = this.mu, P = G.player; if ((this.look -= dt) <= 0) {
-      this.look = 0.6; const d = g ? Math.hypot(P.pos.x - g.home.x, P.pos.z - g.home.z) : 1e9; if (g && d < 58) { mu.soon = DUEL[g.era]; if (!this.made.has(g.id)) { this.made.add(g.id); this.m.ready([...OWN[g.id], ...ALL]); void mu.prepare(DUEL[g.era]); } } else if (d > 90 && this.act === 'off') { mu.soon = null; if (g) this.made.delete(g.id); }
+      this.look = 0.6; const d = g ? Math.hypot(P.pos.x - g.home.x, P.pos.z - g.home.z) : 1e9; if (g && d < 58) { mu.soon.duel = duelOf(g); if (!this.made.has(g.id)) { this.made.add(g.id); this.m.ready([...OWN[g.id], ...ALL]); void mu.prepare(duelOf(g)); } } else if (d > 90 && this.act === 'off') { mu.soon.duel = null; if (g) this.made.delete(g.id); }
     }
     const film = !!G.giants?.filming, tea = !!this.g && this.g === g && g.st === 'wait', on = !!this.g && this.g === g && (g.fighting || film || tea) && G.giants.two.near(g); if (tea && this.act === 'play') mu.hushTill = this.now + 0.3; if (this.act === 'won' ? this.now > this.till : this.act !== 'off' && !on) this.act = 'off'; const f = this.act === 'play' ? this.g.phase : 0; this.two = damp(this.two, f > 0 ? 1 : 0, 2.4, dt); this.three = damp(this.three, f > 1 ? 1 : 0, 2.4, dt); mu.two = this.two; mu.three = this.three;
     if (this.pulse && (this.beat -= dt) <= 0) { this.beat = 1.02; this.m.play('g.heart', { ui: true, g: 0.9, jit: 0 }); }
@@ -36,9 +38,10 @@ export class Duel {
   private hear(g: Giant, what: string, at: XYZ, x: any) {
     const m = this.m, mu = this.mu, id = g.id, v = typeof x === 'number' ? x : 1, A = { x: at.x, y: at.y + 1.2, z: at.z }, p = (n: string, vol: number, rate = 1, ref = 14, o: PlayOpts = {}) => m.play(n, { at: A, g: vol, rate, ref, jit: 0.04, wet: 0.3, ...o }), ui = (n: string, vol: number, rate = 1, delay = 0) => G.giants.two.near(g) && m.play(n, { ui: true, g: vol, rate, jit: 0.01, delay });
     const cry = (vol: number, rate = 1, delay = 0) => p('g.cry.' + id, vol, rate, 20, { wet: 0.45, delay }), roar = (vol = 1, rate = 1) => p('g.roar.' + id, vol, rate, 34, { wet: 0.6, jit: 0.02 }), run = (i: string, ns: number[], vol: number, gap: number, oct = 1, delay = 0) => ns.forEach((n, k) => mu.bell(i, n, vol, { delay: delay + k * gap, oct }));
+    if (id === 'cuckoo' && this.clock.bird(what, at, x)) return;
     switch (what) {
       // ---- from the first look to the last
-      case 'wake': this.g = g; this.act = 'hush'; this.made.add(id); m.ready([...OWN[id], ...ALL]); mu.soon = DUEL[g.era]; void mu.prepare(DUEL[g.era]); ui('g.heart', 0.9, 0.9); ui('g.heart', 0.7, 0.9, 1.3); break;
+      case 'wake': this.g = g; this.act = 'hush'; this.made.add(id); m.ready([...OWN[id], ...ALL]); mu.soon.duel = duelOf(g); void mu.prepare(duelOf(g)); ui('g.heart', 0.9, 0.9); ui('g.heart', 0.7, 0.9, 1.3); break;
       case 'card': this.g = g; this.act = 'play'; ui('g.gong', 0.95); break; case 'begin': this.g = g; this.act = 'play'; break; case 'bored': this.act = 'off'; p('huff', 0.8, 0.6); break;
       case 'open': if (g.fighting) p('g.sweep', 0.5, 0.6); break; case 'rise': if (id === 'tide') { p('g.geyser', 0.8, 0.9); p('splash', 0.7, 0.55); } else if (id === 'empress') { p('whoosh', 0.8, 0.5); p('chimes', 0.6, 0.9); } else { p('g.tumble', 0.62, 1.05); if (id === 'halcyon') p('g.servo', 0.9, 0.62); if (id === 'wyrm') p('g.steam', 0.6, 0.8); if (id === 'cat') p('icefall', 0.8, 0.8); } break;
       case 'roar': roar(); break; case 'roar2': roar(0.8, 1.14); break; case 'inhale': p('g.inhale', 0.85, ({ rex: 0.86, cat: 1.1, halcyon: 1.3, empress: 1.5, tide: 0.7 } as Record<string, number>)[id] ?? 1); if (id === 'halcyon') p('g.servo', 0.6, 0.7); if (id === 'empress') p('chimes', 0.4, 1.2); break;

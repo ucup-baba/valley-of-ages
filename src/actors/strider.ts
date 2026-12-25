@@ -6,6 +6,7 @@ import type { Geo } from '../world/geo';
 import { Rig, aim, ik } from './rig';
 import { chain, hull, quill, type Kit } from './quad';
 import { eyes, shape } from './beasts';
+import { under } from '../game/stage';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 type V3 = THREE.Vector3;
@@ -32,7 +33,7 @@ export class Strider {
   /** What it would like to be doing. `legs`: 0 under the body, 1 tucked up, 2 thrown forwards. */
   goal = { np: 0, nc: 0, hp: 0, ny: 0, crouch: 0, pitch: 0, roll: 0, twist: 0, jaw: 0, wing: 0, wlift: 0, arm: 0, tail: 0, tside: 0, crest: 0, legs: 0, tall: 0, /** Eyes shut. */ lid: 0 }; cur = { ...this.goal }; /** Metres each foot is held up, and forward, whatever the walk is doing. */ raise: [number, number, number, number] = [0, 0, 0, 0]; private wink = 3;
   /** Off the ground: the feet go with the body. */ air = false; /** Wing beats: how wide and how fast. */ flap = 0; beat = 3.2; look: V3 | null = null; rate = 9; onStep: (i: number, v: number, p: V3) => void = () => {};
-  ground = (x: number, z: number) => { const h = G.terrain.h(x, z); return G.iceY != null && h < G.iceY ? G.iceY : h; };
+  ground = under;
   private gh = 0; private lim = 0; private lastYaw = 0; private turn = 0; private lookY = 0; private lookP = 0; private lookW = 0; private fl = 0; private airK = 0;
   constructor(public d: StriderDef, public s = 1, seed = 1, skin?: Skin) {
     this.clock = seed * 4.73; const H = d.hip, N: Record<string, [number, number, number]> = { hip: [0, H, -d.len / 2], mid: [0, H, 0], sh: [0, H, d.len / 2] }, ny = H + d.neck.y, nz = d.len / 2 + d.neck.z, hz = nz + d.neck.n * d.neck.seg;

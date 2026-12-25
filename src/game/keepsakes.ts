@@ -11,6 +11,7 @@ import { drawn } from '../world/eraworld';
 import type { Geo } from '../world/geo';
 import type { Foe } from './foes';
 import { act, facing } from './interact';
+import { stage } from './stage';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), star = (R: number, r: number, z: number) => Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * TAU + Math.PI / 2, q = i % 2 ? r : R; return V(Math.cos(a) * q, Math.sin(a) * q, z); });
 /** A disc standing up and facing +z, drawn round a rim. */
@@ -35,7 +36,7 @@ const LEAN = [0, 0, -0.32, -0.3, 0, -0.42];
 export class Keepsakes {
   private m: (THREE.Group | null)[] = [null, null, null, null, null, null]; /** The age whose keepsake is lying about, or -1. */ e = -1; readonly p = V(); private v = V(); private floor = 0; private t = 0; private down = false;
   init() {
-    on('seenoff', (f: Foe) => { if (f.boss && !save.finds.includes('k' + G.era)) this.drop(G.era, f.head(V()), f.pos); }); on('arrive', () => this.reset());
+    on('seenoff', (f: Foe) => { if (f.boss && !stage.on && !save.finds.includes('k' + G.era)) this.drop(G.era, f.head(V()), f.pos); }); on('arrive', () => this.reset());
     act({ id: 'keepsake', era: null, at: (o) => o.set(this.p.x, this.p.y + 0.35, this.p.z), r: 1.9, rank: 0.45, label: () => L(KEEPSAKES['k' + Math.max(0, this.e)].pick), when: () => this.e >= 0 && this.down, run: () => { const e = this.e; facing(this.p.x, this.p.z, () => G.player.act('kneel', 1.2, () => { if (this.e !== e) return; this.reset(); emit('pick'); G.story.find('k' + e); }, 0.6)); } });
   }
   reset() { this.e = -1; for (const m of this.m) if (m) m.visible = false; }

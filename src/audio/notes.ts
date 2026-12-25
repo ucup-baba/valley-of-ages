@@ -2,7 +2,7 @@
 
 /** Beat, length in beats, MIDI number, loudness 0..1. */
 export type Note = [number, number, number, number];
-export interface Part { /** Instrument, without its `i.`. */ i: string; g: number; pan: number; wet: number; /** Attack and release in seconds, for things that are bowed, blown or sung. */ a?: number; r?: number; /** Only heard when the valley asks for it: in the air, beside a fire, in the middle of an argument, or in the second and third act of a very large one. */ layer?: 'lift' | 'warm' | 'fray' | 'two' | 'three'; n: Note[] }
+export interface Part { /** Instrument, without its `i.`. */ i: string; g: number; pan: number; wet: number; /** Attack and release in seconds, for things that are bowed, blown or sung. */ a?: number; r?: number; /** Only heard when the valley asks for it: in the air, beside a fire, in the middle of an argument, in the second and third act of a very large one, or a long way up a clock. */ layer?: 'lift' | 'warm' | 'fray' | 'two' | 'three' | 'high'; n: Note[] }
 export interface Score { bpm: number; beats: number; /** Pitch class of the home note, and the notes small bells may choose from. */ key: number; scale: number[]; parts: Part[]; /** Loudness of the whole, so that the eight sit level. */ g: number; loop?: boolean }
 
 const PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, acc = (s: string) => (s === '#' ? 1 : s === 'b' ? -1 : 0);
@@ -30,3 +30,15 @@ export const pah = (at: number, cs: Ch[], lo: number, v: number): Note[] => cs.f
 /** Drums: `36:0 38:2.5`, every bar. */
 export const beat = (at: number, n: number, bar: number, s: string, v: number): Note[] => { const h = s.split(/\s+/).map((x) => x.split(':').map(Number)); return Array.from({ length: n }, (_, b) => h.map(([m, t, k]): Note => [at + b * bar + t, 0.2, m, v * (k || 1)])).flat(); };
 export const P = (i: string, g: number, pan: number, wet: number, n: Note[], o: Partial<Part> = {}): Part => ({ i, g, pan, wet, n: n.sort((a, b) => a[0] - b[0]), ...o });
+
+/** Somebody has taken offence: drums, cellos in a hurry, stabs where the accents fall. `st` is the length of a quick note, in beats. */
+export const fray = (all: Ch[], bar: number, st: number, g = 1): Part[] => {
+  const k = Math.round(bar / st), A = ({ 6: [0, 3, 4], 8: [0, 3, 6], 12: [0, 3, 6, 8, 10], 16: [0, 3, 6, 9, 12, 14] } as Record<number, number[]>)[k], half = k === 6 ? 3 : k / 2, D: Note[] = [], H: Note[] = [], C: Note[] = [], U: Note[] = [], S: Note[] = [], O: Note[] = [];
+  all.forEach((c, b) => {
+    const r = low(c, 38), u = low(c, 28), five = c.t.includes((r + 7) % 12) ? 7 : 12, t0 = b * bar, tri = up(c, 58, 3, c.h);
+    for (let i = 0; i < k; i++) { const on = A.includes(i); C.push([t0 + i * st, st * 0.62, on ? r : i % 2 ? r + 12 : r + five, on ? 0.66 : 0.36]); H.push([t0 + i * st, 0.1, i === k - 1 && b % 2 ? 44 : 42, on ? 0.6 : 0.28]); }
+    for (const [n, i] of A.entries()) { D.push([t0 + i * st, 0.2, n % 2 ? 38 : 36, n ? 0.62 : 0.9]); U.push([t0 + i * st, st * 1.5, n % 2 ? u + (five === 7 ? 7 : 0) : u, n ? 0.56 : 0.7]); } D.push([t0 + half * st, 0.2, 40, 0.66]); if (b % 4 === 3) for (const [n, i] of [k - 3, k - 2, k - 1].entries()) D.push([t0 + i * st, 0.2, 40, 0.36 + n * 0.14]);
+    if (b % 2 === 0) for (const i of A.slice(0, 2)) for (const m of tri) S.push([t0 + i * st, st * 1.3, m, i ? 0.4 : 0.52]); if (b % 4 === 0) D.push([t0, 0.3, 48, 0.4]); O.push([t0, bar * 0.92, low(c, 45), b % 2 ? 0.3 : 0.42]);
+  });
+  return [P('drum', 0.56 * g, 0, 0.2, D, { layer: 'fray' }), P('drum', 0.12 * g, 0.3, 0.1, H, { layer: 'fray' }), P('cello', 0.36 * g, -0.2, 0.2, C, { layer: 'fray', a: 0.012, r: 0.05 }), P('bass', 0.46 * g, 0, 0.06, U, { layer: 'fray' }), P('strings', 0.3 * g, 0.2, 0.34, S, { layer: 'fray', a: 0.02, r: 0.12 }), P('horn', 0.24 * g, -0.34, 0.4, O, { layer: 'fray', a: 0.08, r: 0.3 })];
+};

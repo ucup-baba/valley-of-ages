@@ -6,7 +6,7 @@
 
 Game eksplorasi 3D yang bisa ditamatkan, dalam **bahasa Indonesia dan Inggris**. Satu lembah yang sama dijelajahi dalam enam zaman dengan mesin waktu kuningan, dan apa yang dilakukan di satu zaman mengubah zaman lainnya. Bisa dimainkan sendiri atau **berdua di Wi-Fi yang sama**, dan setelah dibuka sekali, juga **tanpa internet**.
 
-> *In English:* a complete 3D exploration game for the browser, playable in English and Indonesian. One valley, six ages, a brass time machine, six animals to ride, six giants to disagree with, a lake full of life (and a fishing rod inside the umbrella), and what else an umbrella is good for when the locals pick a fight. Play alone, or with a friend on the same Wi-Fi; once opened, it also works offline. Everything you see and hear is made by code: no models, no textures, no recordings. The rest of this page is in Indonesian.
+> *In English:* a complete 3D exploration game for the browser, playable in English and Indonesian. One valley, six ages, a brass time machine, six animals to ride, six giants to disagree with, a lake full of life (and a fishing rod inside the umbrella), a clock tower that turns up over it once the story is done, and what else an umbrella is good for when the locals pick a fight. Play alone, or with a friend on the same Wi-Fi; once opened, it also works offline. Everything you see and hear is made by code: no models, no textures, no recordings. The rest of this page is in Indonesian.
 
 ## Ceritanya
 
@@ -81,6 +81,21 @@ Di dalam gagang payung ada joran. Berdirilah di tepi air (atau di lubang es) sam
 
 Setelah kena, jaga ikannya di **tengah bar tegak**: tahan tombol untuk menarik ke atas, lepas supaya turun. Terlalu ke atas, senarnya putus. Terlalu ke bawah, ikannya lolos di sela batu. Ada 31 tangkapan di enam zaman, dan yang paling besar memang bukan untuk ditangkap. Ikan yang disimpan di bak batu tahun 1899 masih berenang di museum tahun 2140.
 
+## Menara Jam
+
+Jam dapur Penhallow selalu terlambat sebelas menit, sejak Merryn yang berumur empat tahun membongkarnya untuk melihat di mana waktunya disimpan. Ternyata waktunya memang disimpan di suatu tempat.
+
+![Menara Jam di dua zaman, dua dari lantainya, dan burung kukuknya](docs/gambar/menara.jpg)
+
+Menaranya muncul di langit, di atas pulau danau, **setelah ceritanya tamat**. Yang sudah pernah tamat langsung melihatnya. Dari keenam zaman menaranya terlihat, dan rupanya ikut berganti.
+
+- **Cara naik:** pergi ke pulau dan buka payung. Angin dari menara mengangkatnya. Naik pterosaurus dan mendarat di sana juga bisa.
+- **Sebelas lantai,** satu untuk tiap menit yang hilang. Zamannya bercampur, lawannya makin banyak, dan lantainya sendiri ikut bertingkah: ada bandul yang menyapu, lonceng dan jarum jam yang harus dilompati, juga lantai yang lampunya padam satu per satu. Putar kunci kuningan untuk naik.
+- **Di puncaknya** tinggal burung kukuk dari jam dapur itu, sekarang sebesar rumah. Ia juga terlambat, jadi semua pukulannya datang dua kali.
+- **Sebelas menitnya** dibawa pulang ke Penhallow. Setelah itu menaranya terus tumbuh dengan lantai acak, dan lantai tertinggi dicatat di jurnal.
+
+Mau berhenti? Lompat saja lewat gerbangnya. Di sebelas lantai pertama, naiknya dilanjutkan dari lantai terakhir. Sesudahnya, dari lantai pertama setelah burung kukuk yang terakhir dikalahkan. Kalau perkelahian dimatikan di pengaturan, tiap lantai berubah jadi permainan menangkap menit yang lepas.
+
 ## Main berdua
 
 Dua perangkat di **Wi-Fi yang sama** bisa masuk ke satu lembah. HP dengan HP, HP dengan laptop, bebas.
@@ -93,7 +108,7 @@ Dua perangkat di **Wi-Fi yang sama** bisa masuk ke satu lembah. HP dengan HP, HP
 
 Setelah pernah dipakai sekali, lembah yang terbuka juga muncul di halaman judul, jadi cukup satu ketukan.
 
-- **Semuanya dilakukan bersama:** menjelajah zaman di mesin waktu yang sama, melawan penghuni lembah dan raksasanya, membonceng di hewan apa pun, terbang, dan memancing bersebelahan.
+- **Semuanya dilakukan bersama:** menjelajah zaman di mesin waktu yang sama, melawan penghuni lembah dan raksasanya, naik Menara Jam, membonceng di hewan apa pun, terbang, dan memancing bersebelahan.
 - **Berkomunikasi dengan isyarat:** ada delapan, dari "Hai!" sampai "Tolong!". "Lihat itu!" menandai benda yang ditunjuk di layar teman.
 - **Ceritanya milik tuan rumah.** Simpanan tamu tidak berubah dan menunggu persis seperti saat ditinggalkan.
 - **Pengaturan perkelahian berlaku untuk masing-masing,** jadi yang satu boleh bertarung sementara yang lain hanya menonton.
@@ -103,6 +118,8 @@ Setelah pernah dipakai sekali, lembah yang terbuka juga muncul di halaman judul,
 Sebagian Wi-Fi (kafe, kantor, sekolah) melarang perangkat saling bicara. Nyalakan **hotspot** di salah satu HP, lalu sambungkan yang satunya ke situ.
 
 Di tempat tanpa internet, pakai **Undang lewat kode**: layar yang satu menampilkan kode QR, yang lain memindainya, lalu sebaliknya. Kodenya juga bisa dikirim sebagai teks.
+
+Versi gamenya harus sama di kedua perangkat. Kalau berbeda, gamenya memberi tahu: buka halamannya sekali di keduanya selagi ada internet.
 
 ### Apa yang dikirim ke internet
 
@@ -208,7 +225,7 @@ TypeScript dan [three.js](https://threejs.org), dibundel [esbuild](https://esbui
 |---|---|
 | `src/core/` | matematika, input, bahasa, pengaturan, simpanan |
 | `src/render/` | renderer, bahan, langit, air, rumput, partikel |
-| `src/world/` | bentuk lembah, tumbuhan, terumbu, dan bangunan keenam zaman |
+| `src/world/` | bentuk lembah, tumbuhan, terumbu, bangunan keenam zaman, dan Menara Jam |
 | `src/actors/` | tokoh, hewan, penghuni air, lawan, dan animasinya |
 | `src/game/` | pemain, pertarungan, raksasa, tunggangan, perahu, memancing, isi laut, cerita, tugas sampingan, petunjuk, ending |
 | `src/net/` | main berdua: sambungan langsung, kode QR, papan pertemuan |
@@ -236,15 +253,27 @@ Penguji di `tools/` berjalan selama `npm run dev` menyala. Yang paling sering di
 | `node tools/swim.mjs` | ikan tidak keluar dari air, dasar danau, atau tepian |
 | `node tools/solid.mjs` | tidak ada orang atau hewan yang bisa ditembus |
 | `node tools/still.mjs stop` | gerak diam langsung berhenti saat tombol ditekan |
+| `node tools/climb.mjs coba reveal` | Menara Jam dari luar: muncul, naik, putar kunci, turun (`up`, `key`, `down`, `land`) |
+| `node tools/tower.mjs coba "2:-6,22,10,-36,45,60,60"` | memotret Menara Jam dari titik mana pun (zaman, letak kamera, titik yang dilihat, lebar pandang) |
+| `node tools/floors.mjs coba 5` | satu lantai menara, dimainkan sendiri oleh pengujinya (`TRIES=5` untuk lima kali tanpa gambar) |
+| `node tools/ascent.mjs on 1 11` | seluruh menara sekali jalan, hanya lewat tombol yang ditawarkan: muncul, naik, tiap lantai, burungnya, pulang ke Penhallow, film penutup, naik lagi (`gentle` dan `off` juga) |
+| `node tools/roost.mjs bout 3` | pertarungan melawan burung kukuk, tiga kali (`show` untuk memotret jurusnya) |
+| `node tools/roof.mjs coba` | menara yang tumbuh sebelas lantai lagi |
+| `node tools/home.mjs play` | adegan penutup Menara Jam dari awal sampai akhir |
+| `node tools/book.mjs coba` | halaman jam di jurnal, dan menara di keenam peta |
+| `node tools/ear.mjs reveal` | musik dan suara menara dalam kecepatan sebenarnya (juga `up`, `home`, `floor:3`, `boss`) |
 | `node tools/pair.mjs near` | dua perangkat saling menemukan di Wi-Fi yang sama (juga `codes`, `doors a`, `visit story`) |
 | `node tools/duo.mjs look` | dua pemain dalam satu lembah (juga `fight 2 0`, `bout 0`, `ride horse`, `fish 2`, `odd leave`) |
+| `node tools/roped.mjs coba up` | dua pemain di Menara Jam (juga `floor 3`, `win 11`, `tea`, `gate`, `late`, `home`, `grow`) |
 | `node tools/offline.mjs` | server dimatikan, gamenya tetap terbuka (perlu `npm run build` dulu; `two` untuk dua pemain) |
 | `node tools/panel.mjs coba` | papan mesin waktu di sembilan ukuran layar |
 | `node tools/turn.mjs` | HP dipegang tegak, mendatar, dan dalam mode "Situs desktop" |
 | `node tools/pocket.mjs` | buku pengaturan dan jurnal di HP |
 | `node tools/adapt.mjs` | gambar makin tajam di HP yang kuat, dan tetap lancar di HP yang lemah |
 | `node tools/steady.mjs` | tampilan tidak pernah bergeser dari tempatnya |
-| `node tools/blink.mjs 0 all` | tidak ada cahaya besar yang berkedip lebih dari tiga kali per detik, demi pemain yang peka (nomor raksasa 0–5, atau `trips` untuk perjalanan waktu) |
+| `node tools/blink.mjs 0 all` | tidak ada cahaya besar yang berkedip lebih dari tiga kali per detik, demi pemain yang peka (nomor raksasa 0–5, `trips` untuk perjalanan waktu, atau `clock` untuk Menara Jam) |
+| `PART=clock node tools/perf.mjs` | kecepatan gambar di Menara Jam, tiap lantai (`QUALITY=low` untuk HP) |
+| `node tools/hitch.mjs reveal` | gambar mana yang terlambat, dan bagian kode mana penyebabnya (`CPU=4` meniru prosesor yang empat kali lebih lambat) |
 | `node tools/places.mjs` | pada perjalanan pertama ke tiap zaman, penghuninya sudah berdiri di tempatnya sejak mulai terlihat, bukan di atas mesin waktu |
 | `node tools/cover.mjs` | membuat ulang gambar sampul, ikon, dan gambar di halaman ini |
 | `node tools/cinema.mjs take all` | merekam film pendek gamenya, adegan demi adegan; lanjutkan dengan `sound`, lalu `cut` (perlu ffmpeg, hasilnya di `video/`) |

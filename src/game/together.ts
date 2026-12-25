@@ -14,9 +14,12 @@ import { OtherRod } from './otherrod';
 import { act, type Act } from './interact';
 import { tx } from '../core/i18n';
 import type { Npc } from '../actors/npc';
+import type { Standing } from './roped';
 
 interface Opts { /** The visit is over, and whether that was one's own idea. */ home: (mine: boolean) => void; /** Puts everything where the save says. */ restore: () => void; view: () => void }
 interface Place { x: number; z: number }
+/** What one is told at the door: everything that has happened, the machinery, and how far up the clock the host is. */
+interface World { save: Save; works: number[]; up: Standing | null }
 /** What a visitor leaves to the host: whatever the story hangs on. */
 const HOSTS = /^(talk\.|bury|hole|plant|plot|seed|thimble|wax|ochre|hand$|hang|hearth|beacon|melt|cup|sphinx|keepsake|calf)/;
 /** What somebody has learnt to do with their hands, and what they have seen or caught, stays with them. */
@@ -27,7 +30,7 @@ const MOVERS = 24, WORKS = 6, HERD = 2 + MOVERS * 3 + WORKS, herd = page(5, HERD
 
 /** Two people in one valley. The host's is the one that counts; the visitor's is a copy that is kept in step with it. */
 export class Together {
-  friend: Friend | null = null; /** What the friend is up on, and whether there is room behind. */ steed = new Aboard(); private rod = new OtherRod(); /** What happens now is the friend's doing, and need not be told to the friend. */ mute = false; /** Both of them are in the same valley. */ live = false; private open = false; private asked = false; private sent = false; private world: ((d: { save: Save; works: number[] } | null) => void) | null = null; private acc = 0; private slow = 0; private walk = 0; private n: Record<string, number> = {}; private notes = new Map<string, string>(); private beasts = new Tape(HERD, { turns: Array.from({ length: MOVERS }, (_, i) => 4 + i * 3), hard: HERD });
+  friend: Friend | null = null; /** What the friend is up on, and whether there is room behind. */ steed = new Aboard(); private rod = new OtherRod(); /** What happens now is the friend's doing, and need not be told to the friend. */ mute = false; /** Both of them are in the same valley. */ live = false; private open = false; private asked = false; private sent = false; private world: ((d: World | null) => void) | null = null; private acc = 0; private slow = 0; private walk = 0; private n: Record<string, number> = {}; private notes = new Map<string, string>(); private beasts = new Tape(HERD, { turns: Array.from({ length: MOVERS }, (_, i) => 4 + i * 3), hard: HERD });
   constructor(private o: Opts) {
     on('party', (s: string, was: boolean, mine = false) => { if (s === 'open' && !was) this.open = this.asked = this.sent = false; if (s === 'lost') this.over(mine); }); const hear = party.hear.bind(party), host = (f: (d: any) => void) => (d: any) => { if (party.host) f(d); }, guest = (f: (d: any) => void) => (d: any) => { if (party.guest && visiting()) f(d); };
     new Echo(() => (this.live ? this.friend : null));
@@ -41,7 +44,7 @@ export class Together {
     /* a fish that stays goes into the one trough there is */ on('kept', (id: string) => { if (this.live && !this.mute) party.say('keep', [id, save.f.kept[id]]); }); hear('keep', ([id, s]: [string, number]) => { if (!this.live) return; (save.f.kept ??= {})[id] = s; touch(); this.mute = true; emit('kept', id); this.mute = false; });
     /* the visitor has walked up to a crystal; it is the host's */ hear('shard', host((i) => { if (G.era === i) G.story.shard(i, this.friend); }));
     on('talk', (id: string | null) => { if (this.sent && party.host) party.say('talk', id); }); on('talkend', () => { if (this.sent && party.host) party.say('talk', null); }); hear('talk', guest((id) => { for (const n of Object.values(G.cast.people) as Npc[]) n.taken = n.id === id; }));
-    on('arrive', (i: number) => { this.beasts.clear(); this.steed.clear(); this.rod.clear(); if (this.live && G.travel.open) party.say('arrive', i); }); on('depart', () => { if (this.live && G.travel.open) party.say('depart'); }); hear('depart', () => { if (this.live) G.travel.take(); }); hear('arrive', (i) => { if (this.live) G.travel.got(i); }); on('refuse', () => { if (this.waits) G.hud.say(PARTY.wait, { now: true }); });
+    on('arrive', (i: number) => { this.beasts.clear(); this.steed.clear(); this.rod.clear(); if (this.live && G.travel.open) party.say('arrive', i); }); on('depart', () => { if (this.live && G.travel.open) party.say('depart'); }); hear('depart', () => { if (this.live) G.travel.take(); }); hear('arrive', (i) => { if (this.live) G.travel.got(i); }); on('ending', (b: boolean) => { if (b && this.live) { this.beasts.clear(); G.cast.loose(); } }); on('refuse', () => { if (this.waits) G.hud.say(PARTY.wait, { now: true }); });
     for (const n of Object.values(G.cast.people) as Npc[]) act({ id: 'greet.' + n.id, era: n.era, at: (o) => { n.head(o); o.y -= n.height * 0.38; return o; }, r: n.robot ? 3.2 : 2.9, rank: 0.2, lift: n.height * 0.52, label: tx('Wave', 'Lambaikan tangan'), when: () => visiting() && n.hi > 7, run: () => { const p = G.player; p.yaw = Math.atan2(n.pos.x - p.pos.x, n.pos.z - p.pos.z); p.act('wave', 1.3, () => n.wavedAt(), 0.3); n.hi = 6.5; } });
   }
   /** The other one, if there is one, and they are somewhere. */
@@ -49,7 +52,7 @@ export class Together {
   /** The friend sits at the lever: how it stands, and what the machine makes of it. */
   get pilot() { const o = this.other; return o && o.is & IS.lever ? o.when : null; }
   /** The friend is in the middle of something and cannot be taken anywhere. */
-  get waits() { const o = this.other; return !!o && !!(o.is & IS.busy); }
+  get waits() { const o = this.live ? this.friend : null; /* also when they are in a picture, and nowhere to be seen */ return !!o && !!(o.is & IS.busy); }
   /** The colour of the other one's hair, which is what one looks for in a crowd. */
   get hue() { return party.host ? '#6fc3ea' : '#f0934a'; }
   /** Whoever is nearer to a place. */
@@ -63,8 +66,8 @@ export class Together {
   private begin() { this.friend ??= new Friend(); this.friend.swap(party.guest); this.friend.hide(); this.live = true; this.acc = this.slow = this.walk = 0; this.beasts.clear(); this.steed.clear(); this.rod.clear(); G.r.water.company(true); }
   /** The visitor steps through the door. */
   async enter() {
-    const d = await new Promise<{ save: Save; works: number[] } | null>((r) => { this.world = r; party.say('knock'); }); if (!d) { /* gone, between the door and the mat */ this.o.home(false); return; } const own = LESSONS.map((k) => save.f[k]); lodge(d.save); LESSONS.forEach((k, i) => { save.f[k] = own[i]; }); this.o.restore(); this.works(d.works); this.o.view(); const [x, z] = this.beside(save); G.player.place(x, z, Math.atan2(save.x - x, save.z - z)); G.cam.yaw = G.player.yaw + Math.PI; G.cam.snap();
-    this.begin(); party.inside = true; G.mode = 'play'; emit('resume'); party.say('in'); G.hud.remind(14);
+    const d = await new Promise<World | null>((r) => { this.world = r; party.say('knock'); }); if (!d) { /* gone, between the door and the mat */ this.o.home(false); return; } const own = LESSONS.map((k) => save.f[k]); lodge(d.save); LESSONS.forEach((k, i) => { save.f[k] = own[i]; }); this.o.restore(); this.works(d.works); this.o.view(); const [x, z] = this.beside(save); G.player.place(x, z, Math.atan2(save.x - x, save.z - z)); G.cam.yaw = G.player.yaw + Math.PI; G.cam.snap();
+    this.begin(); party.inside = true; G.mode = 'play'; if (d.up) G.climb.join(d.up); emit('resume'); party.say('in'); G.hud.remind(14);
   }
   /** A level, dry, empty place a step or two away from somebody. */
   beside(p: Place): [number, number] {
@@ -76,8 +79,8 @@ export class Together {
   /** Before anything moves: what has been said since the last time. */
   update(dt: number) {
     if (!party.on) return; if (party.host) {
-      const now = (G.mode === 'play' || G.mode === 'machine' || (this.open && G.mode !== 'title')) && !G.travel.moving; /* there has to be a valley behind the door, and it has to stand still */ if (now !== this.open) party.say('door', { open: (this.open = now) });
-      if (this.asked && now && !G.travel.moving) { this.asked = false; this.friend ??= new Friend(); this.friend.swap(false); for (const k of LISTS) this.n[k] = save[k].length; this.notes.clear(); for (const k in save.f) this.notes.set(k, JSON.stringify(save.f[k])); party.say('world', { save, works: this.works() }); this.sent = true; }
+      const now = (G.mode === 'play' || G.mode === 'machine' || (this.open && G.mode !== 'title')) && !G.travel.moving && !G.climb.rope.shut; /* there has to be a valley behind the door, and it has to stand still */ if (now !== this.open) party.say('door', { open: (this.open = now) });
+      if (this.asked && now && !G.travel.moving) { this.asked = false; this.friend ??= new Friend(); this.friend.swap(false); for (const k of LISTS) this.n[k] = save[k].length; this.notes.clear(); for (const k in save.f) this.notes.set(k, JSON.stringify(save.f[k])); party.say('world', { save, works: this.works(), up: G.climb.rope.standing }); this.sent = true; }
       if (this.sent && (this.slow -= dt) < 0) { this.slow = 0.6; this.tidings(); }
     }
     /* both hands on one lever: it is the host's machine */ if (party.guest && this.live && G.travel.open && !G.travel.moving && this.pilot) G.travel.leave();
@@ -88,7 +91,7 @@ export class Together {
   after(dt: number) {
     if (!this.live) return; const f = this.friend!; f.update(dt); this.rod.update(dt, f); if ((this.acc -= dt) < 0) { this.acc = Math.max(this.acc + 0.04, 0); party.send(Friend.tell(this.mood())); for (const s of [this.steed.tell(), this.rod.tell()]) if (s) party.send(s); }
     const o = this.other, p = G.player; if (o && p.grounded && !o.airborne && !p.frozen && p.state === 'ground' && Math.abs(o.pos.y - p.pos.y) < 1.2) { /* nobody stands inside anybody */ const dx = p.pos.x - o.pos.x, dz = p.pos.z - o.pos.z, d = Math.hypot(dx, dz), m = 0.46; if (d < m) { const a = d > 0.02 ? Math.atan2(dx, dz) : p.yaw + (party.host ? 1.5 : -1.5), k = (m - d) * Math.min(1, dt * 7); p.pos.x += Math.sin(a) * k; p.pos.z += Math.cos(a) * k; } }
-    if (party.host) { if ((this.walk -= dt) < 0) { this.walk = 0.1; this.drove(); } } else this.follow();
+    if (G.ending.on) return; /* everybody is where the picture wants them */ if (party.host) { if ((this.walk -= dt) < 0) { this.walk = 0.1; this.drove(); } } else this.follow();
   }
   /** What one is up to, in bits. */
   private mood() { const T = G.travel; let b = 0; if (T.open) b |= IS.lever; if (T.moving) b |= IS.going; if (G.brolly.out) b |= IS.tea; if (G.foes.mine) b |= IS.fair; if (G.brolly.shaken) b |= IS.reel; if (G.talk.active || G.scene.on || G.ending.on || G.giants.filming || G.mode === 'cutscene') b |= IS.busy; return b; }

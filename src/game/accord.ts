@@ -6,10 +6,12 @@ import { visiting } from '../core/state';
 import { party } from '../net/party';
 import { page } from '../net/tape';
 import type { Giant, GiantState, Giants, V3 } from './giants';
+import { stage } from './stage';
 
 /** Somebody a giant can have in mind. */
 export interface Prey { pos: V3; vel: V3 }
 const STATES: GiantState[] = ['sleep', 'wake', 'stalk', 'act', 'stun', 'shift', 'last', 'fall', 'friend', 'wait'], UP = new Set<GiantState>(['stalk', 'act', 'stun', 'shift']), sheet = page(4, 18);
+/** Whose giant it is: an age's, or the one on the roof of the clock. */ const home = (e: number) => e + (stage.on ? 10 : 0);
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
@@ -20,7 +22,7 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export class Accord {
   /** The host's idea of manners: 0 as it comes, 1 gentle, 2 no arguments at all. */ private manners = 0; private acc = 0; private odd = 0; private last = 0; private in = false; private was = false; /** The other one has said yes to the last word. */ nudged = false;
   constructor(private T: Giants) {
-    party.catch(4, (v) => this.follow(new Float32Array(v.buffer, 4))); party.hear('giant', ([what, era, ...a]) => { const g = this.T.here; if (g && era === G.era && !G.travel.moving && G.both?.friend) this.hear(g, what, a); });
+    party.catch(4, (v) => this.follow(new Float32Array(v.buffer, 4))); party.hear('giant', ([what, era, ...a]) => { const g = this.T.here; if (g && era === home(G.era) && !G.travel.moving && G.both?.friend) this.hear(g, what, a); });
     on('giant', (_: unknown, what: string) => { if (what === 'begin') this.in = true; else if (what === 'bored' || what === 'friend' || what === 'over') this.in = false; }); on('party', () => { this.last = this.odd = 0; });
   }
   /** There are two of them in this valley. */
@@ -28,12 +30,13 @@ export class Accord {
   /** …and this is somebody else's. */
   get led() { return visiting(); }
   get mild() { return this.led ? this.manners : settings.foes === 'off' ? 2 : settings.foes === 'gentle' ? 1 : 0; }
+  /** Told what the manners are, before there is anybody to be polite to. */ mind(m: number) { this.manners = m; }
   /** From the host to the visitor. */
-  tell(g: Giant, what: string, ...a: unknown[]) { if (party.host && this.on) party.say('giant', [what, g.era, ...a]); }
+  tell(g: Giant, what: string, ...a: unknown[]) { if (party.host && this.on) party.say('giant', [what, home(g.era), ...a]); }
   /** From the visitor to the host. */
-  ask(g: Giant, what: string, ...a: unknown[]) { if (this.led) party.say('giant', [what, g.era, ...a]); }
+  ask(g: Giant, what: string, ...a: unknown[]) { if (this.led) party.say('giant', [what, home(g.era), ...a]); }
   /** From whoever is in the picture to whoever is not. */
-  scene(g: Giant, what: string, ...a: unknown[]) { if (this.on) party.say('giant', [what, g.era, ...a]); }
+  scene(g: Giant, what: string, ...a: unknown[]) { if (this.on) party.say('giant', [what, home(g.era), ...a]); }
 
   // ---- who is in it
   private gap(p: Prey, g: Giant) { return Math.hypot(p.pos.x - g.home.x, p.pos.z - g.home.z); }
@@ -58,7 +61,7 @@ export class Accord {
       // ---- to whoever is not in the picture, and to whoever is
       case 'take': this.nudged = true; return; case 'cut': if (!film) g.set('last', g.awe()); return; case 'land': if (film) return; if (!this.led) T.settle(g); g.hp = 0; g.boom(); emit('giant', g, 'boom', g.pos); g.set('last', g.fall()); return;
       case 'friend': if (film) return; T.film = null; g.set('friend'); g.settle(); emit('giant', g, 'friend', g.pos, a[0] && this.near(g)); return;
-      case 'met': if (film) return; if (!this.led) T.settle(g); g.yaw = a[0]; g.set('friend'); g.settle(); return;
+      case 'met': if (film) return; if (!this.led) T.settle(g); g.yaw = a[0]; g.set('friend'); g.settle(); /* up on the roof there is something to be had for it */ if (stage.on) emit('giant', g, 'friend', g.pos, false); return;
     }
     if (!this.led) switch (what) { // ---- to the host
       case 'wake': if ((g.st === 'sleep' || g.st === 'friend') && !T.film) g.wake(); return; case 'go': g.cue = true; return; case 'hit': g.parts[a[0]]?.struck(a[1]); return;
@@ -70,9 +73,9 @@ export class Accord {
     }
   }
   /** How it stands, a few times a second. */
-  private speak(g: Giant) { sheet.f.set([0, g.era, STATES.indexOf(g.st), g.pos.x, g.pos.z, g.yaw, g.vx, g.vz, g.hp, g.max, g.stag, g.phase, g.prey === G.player ? 0 : 1, this.mild, g.clock, g.blows, g.taken, 0]); party.send(sheet.stamp()); }
+  private speak(g: Giant) { sheet.f.set([0, home(g.era), STATES.indexOf(g.st), g.pos.x, g.pos.z, g.yaw, g.vx, g.vz, g.hp, g.max, g.stag, g.phase, g.prey === G.player ? 0 : 1, this.mild, g.clock, g.blows, g.taken, 0]); party.send(sheet.stamp()); }
   private follow(f: Float32Array) {
-    const g = this.T.here, o = G.both?.friend; if (!g || !o || !this.led || f[1] !== G.era || G.travel.moving || (f[0] <= this.last && this.last - f[0] < 2000)) return; const gap = clamp(f[0] - this.last, 0, 0.6), st = STATES[f[2]], up = UP.has(st); this.last = f[0]; this.manners = f[13];
+    const g = this.T.here, o = G.both?.friend; if (!g || !o || !this.led || f[1] !== home(G.era) || G.travel.moving || (f[0] <= this.last && this.last - f[0] < 2000)) return; const gap = clamp(f[0] - this.last, 0, 0.6), st = STATES[f[2]], up = UP.has(st); this.last = f[0]; this.manners = f[13];
     g.goal = { x: f[3], z: f[4], yaw: f[5], vx: f[6], vz: f[7], at: performance.now() }; if (up || st === 'wait') { g.hp = f[8]; g.max = f[9]; if (g.st !== 'stun') g.stag = f[10]; g.clock = f[14]; g.blows = f[15]; g.taken = f[16]; if (g.st !== 'act') g.prey = f[12] ? G.player : o; if (g.fighting && g.st !== 'shift' && st !== 'shift') g.phase = f[11]; }
     /* it may have begun before anybody came */ const late = this.T.finale.on || g.st === 'wake' || g.st === 'last' ? 0 : up && !g.fighting ? 0.5 : g.fighting && (st === 'sleep' || st === 'friend') ? 1.5 : st === 'wait' && g.st !== 'wait' ? 0.5 : 0; this.odd = late ? this.odd + gap : 0; if (!late || this.odd < late) return; this.odd = 0; g.phase = f[11]; if (up) g.join(); else if (st === 'wait') g.pause(); else g.reset();
   }

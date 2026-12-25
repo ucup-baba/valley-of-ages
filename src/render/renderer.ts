@@ -156,11 +156,12 @@ export class Renderer {
    * Sends the shaders of everything under `o` that is new, and of their twins for the shadows, off to be compiled.
    * The driver does that on its own time while the rest of the valley is being put together; asked for only at the first picture, it would all have to be waited for.
    */
-  prime(o: THREE.Object3D, /** Also what is marked `later`: nothing the first picture needs. */ all = false) {
-    const list: any[] = [], add = (c: any, m: THREE.Material) => { const k = m.uuid + m.version + (c.isSkinnedMesh ? 's' : '') + (c.isInstancedMesh ? 'i' : ''); if (this.sent.has(k)) return; this.sent.add(k); list.push(Object.create(c, { material: { value: m } })); };
+  prime(o: THREE.Object3D, /** Also what is marked `later`: nothing the first picture needs. */ all = false, /** No more than this many now, for when somebody is playing; says whether there are any left. */ most = Infinity): boolean {
+    let more = false; const list: any[] = [], add = (c: any, m: THREE.Material) => { const k = m.uuid + m.version + (c.isSkinnedMesh ? 's' : '') + (c.isInstancedMesh ? 'i' : ''); if (this.sent.has(k)) return; if (list.length >= most) { more = true; return; } this.sent.add(k); list.push(Object.create(c, { material: { value: m } })); };
     o.traverse((c: any) => { if ((!c.isMesh && !c.isPoints && !c.isLine) || (c.userData.later && !all)) return; add(c, c.material); if (c.material.userData.depth) add(c, c.material.userData.depth); });
     for (const m of Object.values(this.m)) add(this.quad, m);
     if (list.length) this.gl.compile({ traverse: (f: any) => list.forEach(f), traverseVisible: () => { /* no lamps of three's own in here */ } } as any, this.camera, this.scene);
+    return more;
   }
   /** Whether everything sent so far has come back. */
   get primed() { return this.gl.info.programs.every((p: any) => p.isReady()); }

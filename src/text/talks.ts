@@ -7,9 +7,12 @@ import { as, ask, hub, once, said, type Script } from '../game/talk';
 const M = as('merryn'), P = as('penhallow'), T = as('trubshaw'), H = as('hazel'), W = as('wren'), S = as('seven'), J = as('jory'), I = as('ila'), N = as('pennalo'), X = as('wax'), D = as('note');
 const been = (i: number) => save.visited.includes(i), got = (i: number) => save.shards.includes(i), story = (): any => G.story;
 const say = (id: string, ok: any) => !!ok && once(id);
+/** The clock over the lake: it hangs in everybody's sky at once, and everybody has something to say about it. */
+const aloft = () => !!G.climb && G.climb.where !== 'away', grown = () => aloft() && !!flag('homed');
 
 // ------------------------------------------------------------------------------------------------ 1899
 export function* penhallow(): Script {
+  if (G.climb?.owing) { yield* minutesHome(); return; }
   if (been(5) && flag('wax2')) { yield* homeAtLast(); return; }
   if (once('pen.hello')) {
     yield P('There you *are*.', 'Nah, ini *dia*.', 0.4);
@@ -65,7 +68,23 @@ function* lostThimble(): Script { yield P('My *thimble*. Brass, nothing to look 
 function* bishop(): Script { yield P('Asleep on the *butter*, yesterday. On the Bible, the day before.', 'Kemarin tidur di atas *mentega*. Kemarinnya lagi di atas Alkitab.', 0.4); yield P('One does see how the name came about. You may stroke The Bishop, but only if you’re *asked*.', 'Jadi jelas kan asal namanya. The Bishop boleh dielus, tapi hanya kalau *diizinkan*.'); }
 function* clock(): Script { yield P('*Eleven minutes*. You took it to pieces when you were four, to see where the time was kept.', '*Sebelas menit*. Kamu bongkar waktu umurmu empat tahun, mau lihat waktunya disimpan di mana.'); yield M('And I put it back.', 'Tapi kupasang lagi.'); yield P('And you put it back. I’ve never let anyone *correct* it.', 'Ya, kamu pasang lagi. Sampai sekarang tidak pernah saya izinkan siapa pun *membetulkannya*.', 0.4); }
 function* mind(): Script { yield P('I minded the *quiet*. You get used to a house with bangs in it.', 'Yang mengganggu itu *sepinya*. Lama-lama terbiasa punya rumah yang suka meledak.'); yield P('But you’re not a *teapot*, dear. I can’t put a cosy on you and expect you to stay.', 'Tapi kamu bukan *teko*, Nak. Tidak bisa saya selimuti lalu saya harap diam di tempat.', 0.3); }
+/** Eleven of them, all the way down from up there. */
+function* minutesHome(): Script {
+  if (once('pen.min')) {
+    yield P('Merryn. There is something *flying* round your head.', 'Merryn. Ada yang *terbang* di atas kepalamu.', 0.4); yield M('Eleven somethings.', 'Ada sebelas.'); yield P('They’ve got little *hands*.', 'Ada *jarumnya*, kecil-kecil.', 0.6);
+    yield M('They’re the kitchen clock’s. I was only looking where it kept them.', 'Punya jam dapur. Dulu aku cuma mau lihat di mana waktunya disimpan.', 0.2); yield P('You were *four*.', 'Waktu itu umurmu *empat*.', 0.2); yield M('I’ve put it back together. More or less.', 'Sudah kupasang lagi. Kurang lebih.', 0.3);
+  } else yield P('Are they *house-trained*? … Well, bring them in. The kettle’s on.', 'Mereka sudah *jinak*, kan? … Ya sudah, bawa ke sini. Airnya sudah dijerang.', 0.3);
+  const a = yield ask(tx('Put them on the table.', 'Taruh di meja.'), tx('In a minute.', 'Semenit lagi.'));
+  if (a === 0) yield () => { G.wantEnding = 'home'; }; else yield P('You’ve *got* eleven of them, dear. Take one.', 'Kamu *punya* sebelas menit, Nak. Pakai saja satu.', 0.4);
+}
 function* homeAtLast(): Script {
+  if (aloft() && !flag('homed') && once('pen.tower')) {
+    yield P('The kitchen clock’s *stopped*. And there’s one over the lake that hasn’t.', 'Jam dapur *berhenti*. Dan di atas danau ada jam yang masih jalan.', 0.2); yield P('I’m not drawing any *conclusions*, dear.', 'Saya tidak *menuduh* siapa-siapa lho, Nak.', 0.3); yield M('I’ll have a look.', 'Nanti kulihat.', 0.3); yield P('That’s what you said when you were *four*.', 'Waktu umur *empat* kamu juga bilang begitu.', 0.5);
+  }
+  if (flag('homed') && once('pen.after')) {
+    yield P('The clock’s eleven minutes slow again.', 'Jam dapurnya lambat sebelas menit lagi.', 0.3); yield M('I know.', 'Aku tahu.', 0.3); yield P('They’ve all gone back *up*. And that tower of yours has *grown*.', 'Mereka sudah terbang pulang ke *atas*. Dan menaramu itu *bertambah tinggi*.', 0.4);
+    yield M('It does that.', 'Memang begitu.'); yield P('Tea’s at *four*. More or less.', 'Minum teh jam *empat*. Kurang lebih.', 0.4);
+  }
   if (once('pen.late')) {
     yield P('You’re *late*.', 'Kamu *terlambat*.', 0.3); yield M('Thirty million years.', 'Tiga puluh juta tahun.'); yield P('It’s ten past *four*.', 'Sekarang jam *empat* lewat sepuluh.', 0.4);
     if (save.finds.includes('thimble5')) { yield M('I found your thimble. It’s been round the long way.', 'Bidalmu ketemu. Dia pulang lewat jalan yang jauh.'); yield P('So it *has*. It’s worn quite smooth. … It suits it.', '*Betul* juga. Sudah halus sekali. … Malah jadi bagus.', 0.4); }
@@ -92,6 +111,8 @@ export function* trubshaw(): Script {
   if (n('tru.thimble', flag('thimble') === 'given')) { yield () => story().thimble(2); yield T('Now this is *awkward*. One brass thimble. Ice Age layer. Sealed.', 'Nah, ini *memalukan*. Satu bidal kuningan. Di lapisan Zaman Es. Tersegel.'); yield T('I’ve written “dropped by the excavator”. But I don’t *sew*, Merryn.', 'Sudah saya tulis “terjatuh dari kantong penggali”. Tapi saya tidak bisa *menjahit*, Merryn.', -0.2); }
   if (n('tru.tin', flag('buried'))) yield T('You’ve put it *in*? Splendid. Now nobody’s to touch it for hundreds of years. I find that the difficult part.', 'Sudah *dikubur*? Bagus. Sekarang tidak boleh ada yang menyentuhnya selama ratusan tahun. Bagi saya itu yang paling susah.', 0.4);
   if (n('tru.tree', flag('planted'))) yield T('What *is* it, in the plot? The leaves are quite wrong. I’ve only ever seen them in *coal*.', 'Itu *tanaman* apa, di petak sana? Daunnya aneh sekali. Saya cuma pernah melihatnya di *batu bara*.');
+  if (n('tru.tower', aloft())) { yield T('There’s a *clock* over the lake, Merryn! Thirty years I’ve been looking for time *downwards*!', 'Ada *jam* di atas danau, Merryn! Tiga puluh tahun saya mencari waktu ke arah *bawah*!', 0.8); yield T('I’ve asked it for a date. It said ten past *four*.', 'Sudah saya tanya tanggalnya. Jawabnya jam *empat* lewat sepuluh.', 0.3); }
+  if (n('tru.grown', grown())) yield T('It’s *taller* than it was on Tuesday! Layers go on from the *top*, of course. I don’t know why I was surprised.', 'Dia lebih *tinggi* daripada hari Selasa! Lapisan memang bertambah dari *atas*, sih. Entah kenapa saya kaget.', 0.5);
   if (!any) yield* pick([T('I’ve found a *post-hole*! That is, I’ve found where a post isn’t.', 'Saya menemukan *lubang tiang*! Maksudnya, saya menemukan tempat tiang yang sudah tidak ada.', 0.4), T('Careful, there’s two thousand years by your left *foot*.', 'Hati-hati, ada dua ribu tahun di sebelah *kaki* kirimu.'), T('Is it four o’clock? It’s always four o’clock somewhere in the *strata*.', 'Sudah jam empat? Di suatu tempat dalam *lapisan tanah* ini pasti ada jam empat.')]);
   yield* hub([
     { id: 'tru.date', q: tx('How do you date a layer?', 'Bagaimana menentukan umur lapisan?'), run: function* () { yield T('One digs until the *sandwiches* run out, and then one guesses.', 'Gali terus sampai *roti lapisnya* habis, lalu tebak.', 0.3); } },
@@ -116,6 +137,7 @@ export function* hazel(): Script {
   if (n('haz.home', home)) { yield H('He *saw* it.', 'Dia *melihatnya*.', 0.5); yield H('He came over the hill running, and the dog was running, and he was *telling* me about it before I could hear him.', 'Dia muncul dari balik bukit, berlari, anjingnya juga berlari, dan dia sudah *bercerita* sebelum suaranya sampai.', 0.5); yield H('We’ll keep it burning a while. There may be others. One should leave it *lit*.', 'Apinya akan kami jaga. Mungkin ada yang lain. Sebaiknya dibiarkan *menyala*.', 0.3); }
   if (n('haz.out', !home && save.f.tOut > 0)) yield H('The wind had it. The wind always has the *first* one. Hold your little roof on the side it comes from.', 'Diambil angin. Angin selalu dapat yang *pertama*. Pegang atap kecilmu di sisi datangnya angin.');
   if (n('haz.calf', flag('calf') === 'home')) yield H('You walked the little one *home*. The herd knows your smell now. It’s a strange smell. They like it.', 'Kamu mengantar si kecil *pulang*. Kawanan sudah kenal baumu. Baunya aneh. Mereka suka.', 0.4);
+  if (n('haz.tower', aloft())) { yield H('There is a *hill* over the lake. It stands on nothing, and it *ticks*.', 'Ada *bukit* di atas danau. Berdirinya di atas kosong, dan dia *berdetak*.'); yield H('It makes no smoke. Whoever lives there must be *cold*.', 'Tidak ada asapnya. Yang tinggal di sana pasti *kedinginan*.', -0.2); }
   if (flag('thimble') === 'have') {
     yield H('*Ah*. … Bone needles. They have opinions.', '*Aduh*. … Jarum tulang. Banyak maunya.', -0.4); const a = yield ask(tx('Try this. It goes on your finger.', 'Coba ini. Dipasang di jari.'), tx('Say nothing about the thimble.', 'Diam saja soal bidal.'));
     if (a === 0) { yield () => { setFlag('thimble', 'given'); story().cause('thimble'); }; yield H('It’s a *hat*. For a finger.', 'Ini *topi*. Untuk jari.', 0.4); yield M('More or less.', 'Kurang lebih.'); yield H('… You people must be very *kind* to your fingers.', '… Bangsamu pasti *sayang* sekali pada jari.', 0.4); any = true; }
@@ -142,6 +164,8 @@ export function* wren(): Script {
   }
   let any = false; if (n('wren.fetch', G.cast.fetched >= 3)) { any = true; yield W('That’s *three*. That means you’re friends. That’s the rule.', 'Sudah *tiga*. Artinya kalian berteman. Aturannya begitu.', 0.7); }
   if (n('wren.hand', flag('hand'))) { any = true; yield W('That’s your *hand* on the Stone. It’s next to where mine’s going to be.', 'Itu *tanganmu* di Batu Tegak. Sebelahnya nanti tempat tanganku.', 0.5); }
+  if (n('wren.tower', aloft())) { any = true; yield W('There’s a *bird* in the big thing over the lake. I heard it. It says its own name!', 'Di benda besar di atas danau itu ada *burungnya*. Aku dengar. Dia nyebut namanya sendiri!', 0.7); yield W('The dog says it’s *late*.', 'Kata anjingnya, burungnya *telat*.', 0.3); }
+  if (n('wren.grown', grown())) { any = true; yield W('It’s got *more* on it now. I counted. I ran out of fingers, so I used the *dog*.', 'Sekarang tingkatnya *nambah*. Sudah kuhitung. Jariku habis, jadi kupinjam kaki *anjing*.', 0.7); }
   if (!any) yield* pick([W('Do you know any *songs*? The dog knows one.', 'Kamu tahu *lagu* nggak? Anjingnya tahu satu.', 0.3), W('I’m not allowed past the *third* hearth. I can see it, though.', 'Aku nggak boleh lewat tungku yang *ketiga*. Tapi kelihatan kok dari sini.')]);
   yield* hub([
     { id: 'wren.dog', q: tx('What’s the dog called?', 'Siapa nama anjingnya?'), run: function* () { yield W('*Dog*.', '*Anjing*.'); yield M('That’s a good name.', 'Nama yang bagus.'); yield W('It’s the only one. There isn’t *another* dog.', 'Cuma ada satu itu. Nggak ada anjing *lain*.', 0.4); } },
@@ -177,6 +201,8 @@ export function* seven(): Script {
   }
   if (n('sev.tree', flag('planted'))) yield S('Visitors ask the way to the *tree*. I direct them. Then I go and look at it myself, for accuracy.', 'Pengunjung menanyakan jalan ke *pohon* itu. Saya tunjukkan. Lalu saya lihat sendiri, demi akurasi.', 0.3);
   if (n('sev.hand', flag('hand'))) yield S('The Stone has a hand on it. Visitors place theirs over it. This is *discouraged*. I have never once discouraged it.', 'Di Batu Tegak ada bekas telapak tangan. Pengunjung menempelkan tangan mereka di atasnya. Itu *dilarang*. Belum pernah sekali pun saya larang.', 0.4);
+  if (n('sev.tower', aloft())) { yield S('There is a tower over the lake. It is not in the *catalogue*. I have sent it a form.', 'Ada menara di atas danau. Menara itu tidak tercatat di *katalog*. Sudah saya kirimi formulir.'); yield S('It is eleven minutes *slow*. I have decided not to mention it.', 'Jamnya *terlambat* sebelas menit. Saya memutuskan untuk tidak menyinggungnya.', 0.3); }
+  if (n('sev.grown', grown())) yield S('The tower has grown. I have sent a *longer* form.', 'Menaranya bertambah tinggi. Sudah saya kirimi formulir yang lebih *panjang*.', 0.3);
   if (open && !any) yield* pick([S('The collection now contains one item fewer. I feel… *spacious*.', 'Koleksi kami berkurang satu. Rasanya… *lapang*.', 0.4), S('Welcome back. You are visitor number four *today*. You are also the other three.', 'Selamat datang kembali. Anda pengunjung keempat *hari ini*. Tiga lainnya juga Anda.', 0.4)]);
   yield* hub([
     { id: 'sev.lonely', q: tx('Don’t you get lonely?', 'Kamu tidak kesepian?'), run: function* () { yield S('I have a *rota*. Monday: the floor. Tuesday: the other half of the floor.', 'Saya punya *jadwal*. Senin: lantai. Selasa: separuh lantai yang lain.'); yield S('… And Jory *waves*, in the mornings.', '… Dan Jory *melambaikan tangan*, setiap pagi.', 0.5); } },
@@ -197,6 +223,8 @@ export function* jory(): Script {
     yield J('Swing’s for *anybody*. I put it up for the little ones, but I’ve seen the mayor on it.', 'Ayunannya buat *siapa saja*. Saya pasang buat anak-anak, tapi pak walikota juga pernah naik.', 0.4);
   }
   if (n('jory.museum', flag('buried') && been(3))) yield J('Seven’s got the *door* open. Lovely thing to see. First mornin’ I waved, back in the year dot, I got a leaflet.', 'Pintu Seven sudah *buka*. Senang lihatnya. Pertama kali saya melambaikan tangan dulu, saya dikasih brosur.', 0.3);
+  if (n('jory.tower', aloft())) { yield J('Somebody’s hung a *clock* over the pond. Right in the light, an’ all. The lilies’ll want a word.', 'Ada yang menggantung *jam* di atas kolam. Pas menutupi cahaya, lagi. Teratainya bakal protes.', 0.2); yield J('Eleven minutes behind. I *like* a clock that takes its time.', 'Telat sebelas menit. Saya *suka* jam yang nggak buru-buru.', 0.4); }
+  if (n('jory.grown', grown())) yield J('It’s put on *growth*, that clock. An’ nobody’s even waterin’ it.', 'Jam itu *tumbuh*. Padahal nggak ada yang nyiram.', 0.4);
   if (!any) yield* pick(tree ? [J('She’s *thirsty*. She’s always thirsty. I like that in a tree.', 'Dia *haus*. Dia haus terus. Saya suka pohon yang begitu.', 0.3), J('Sit down, if you’ve a *minute*. She’s got plenty.', 'Duduklah, kalau ada waktu *semenit*. Dia punya banyak.')] : [J('Still *nothin’*. Lovely bit of nothin’, mind.', 'Masih *kosong*. Tapi kosongnya bagus, lho.'), J('Mornin’. Plot One’s *damp*. I can say that for it.', 'Pagi. Petak Satu *lembap*. Itu saja yang bisa saya banggakan.')]);
   yield* hub([
     { id: 'jory.roofs', q: tx('How do I get up to the roofs?', 'Bagaimana cara naik ke atap?'), run: function* () { yield J('There’s a *lift* up the tall one, then the wires. Hook that brolly over and lift your feet. Folk do it to get to work.', 'Ada *lift* di gedung yang tinggi, habis itu kabel. Kaitkan payungmu, angkat kaki. Orang sini berangkat kerja ya begitu.'); } },
@@ -220,6 +248,8 @@ export function* ila(): Script {
     else { yield I('When we’ve been away too long we write it on a *leaf*, and hang it up. “Sorry about March.”', 'Kalau kelamaan pergi, kami menulisnya di *daun*, lalu digantung. “Maaf soal Maret.”'); yield I('Nobody knows what March *was*. Something people were sorry about.', 'Nggak ada yang tahu Maret itu *apa*. Sesuatu yang bikin orang menyesal.', 0.2); yield M('… Yes. That’s about right.', '… Ya. Kira-kira begitu.'); }
   }
   if (n('ila.five', save.shards.length >= 5 && !been(5))) yield I('You’ve got all of it! Hold it *up*! … Oh. It’s got tomorrow in it.', 'Sudah lengkap! Angkat *coba*! … Oh. Di dalamnya ada hari esok.', 0.8);
+  if (n('ila.tower', aloft())) { yield I('The big clock’s not *mine*! I mean, I didn’t mend it! … I’d like to.', 'Jam besar itu bukan *punyaku*! Maksudku, bukan aku yang membetulkan! … Tapi mau.', 0.7); yield I('It’s one screw short. You can hear where it *isn’t*.', 'Sekrupnya kurang satu. Kedengaran di mana *nggak adanya*.', 0.3); yield M('… That was me.', '… Itu ulahku.', 0.2); }
+  if (n('ila.grown', grown())) yield I('It’s making *itself*! Nobody told me they could *do* that!', 'Dia membuat *dirinya sendiri*! Nggak ada yang bilang jam bisa *begitu*!', 0.9);
   if (!any) yield* pick([I('Is this a *left* one or a right one? … No, nor do I.', 'Ini yang *kiri* atau yang kanan? … Iya, aku juga nggak tahu.', 0.3), I('I mended a *clock* yesterday. It goes. I don’t know where.', 'Kemarin aku membetulkan *jam*. Jalan. Entah ke mana.', 0.4)]);
   yield* hub([
     { id: 'ila.now', q: tx('What are you mending now?', 'Sekarang memperbaiki apa?'), run: function* () { yield I('A bit of the *sky*. It fell off. It’s mostly screws.', 'Sepotong *langit*. Copot. Isinya kebanyakan sekrup.', 0.3); } },
@@ -239,6 +269,8 @@ export function* pennalo(): Script {
   if (n('pel.placed', flag('lantern') === 'placed')) { yield N('I saw it *come on*. Up on the rock. I sat down on a wall and looked at it.', 'Aku lihat waktu *menyala*. Di atas batu sana. Aku duduk di tembok dan memandanginya.', 0.4); yield N('I’ve not sat down in *years*. Quite nice, isn’t it? Sitting down.', 'Sudah *bertahun-tahun* aku tak duduk. Enak juga ya, duduk.', 0.5); }
   if (n('pel.kept', flag('lantern') === 'have' && been(5))) yield N('Still got it with you? *Good*. A light likes a bit of travel.', 'Masih kamu bawa? *Bagus*. Lampu juga suka jalan-jalan.', 0.4);
   if (n('pel.thimble', flag('thimble') === 'given')) { yield () => story().thimble(4); yield M('That ring. May I see it?', 'Cincin itu. Boleh kulihat?'); yield N('This? It was my teacher’s, and *theirs* before. You wear it on the finger you light with.', 'Ini? Punya guruku, dan sebelumnya punya *gurunya*. Dipakai di jari yang buat menyalakan.'); yield N('It doesn’t *do* anything. It’s only come a very long way.', 'Tidak ada *gunanya*. Cuma sudah menempuh jalan yang sangat jauh.', 0.3); }
+  if (n('pel.tower', aloft())) { yield N('New light, over the water. *Lots* of windows.', 'Ada lampu baru, di atas air. Jendelanya *banyak*.', 0.3); yield N('I’ve not the knees for it. But somebody’s keeping it lit up there. I gave them a *nod*.', 'Lututku tidak sanggup ke sana. Tapi ada yang menjaganya tetap menyala. Sudah kuberi *anggukan*.', 0.5); }
+  if (n('pel.grown', grown())) yield N('More windows, this evening. I’ve stopped *counting*. It’s good company, more light than one can count.', 'Petang ini jendelanya bertambah. Aku sudah berhenti *menghitung*. Enak ditemani cahaya yang tak terhitung.', 0.4);
   if (!any) yield* pick([N('Fourth lamp’s got a *moth* in it. Regular customer.', 'Lampu keempat ada *ngengatnya*. Pelanggan tetap.', 0.3), N('Evening *again*. We do a good line in them.', 'Petang *lagi*. Di sini stoknya banyak.', 0.2)]);
   yield* hub([
     { id: 'pel.long', q: tx('How long have you been doing this?', 'Sudah berapa lama kamu begini?'), run: function* () { yield N('Since the last one *sat down*.', 'Sejak yang sebelumnya *duduk*.'); } },

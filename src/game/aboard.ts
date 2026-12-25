@@ -114,7 +114,7 @@ export class Aboard {
     const cam = this.kind === FEET ? this.feet.def!.cam : this.kind === WINGS ? this.air.def!.cam : 2.3; P.camScale = damp(P.camScale, cam, 1.8, dt); s.lean = damp(s.lean ?? 0, this.kind === WINGS && this.go.stage ? 0.45 : Math.min(0.4, Math.abs(this.go.v) * 0.03), 5, dt);
   }
   /** Not waiting for it to stop: from high up umbrella first, from anywhere else to one side. */
-  private leap() {
+  leap() {
     const P = G.player, v = this.go.vel; if (P.pos.y - Math.max(G.terrain.h(P.pos.x, P.pos.z), G.iceY == null ? U.uWater.value : -99) < 3.6 + (this.giant ? 2 : 0)) { this.off(); return; }
     this.leave(); P.stand(P.pos.x, P.pos.z, P.pos.y + 0.5); P.vel.set(v.x * 0.72, 4.6, v.z * 0.72); P.spd = Math.hypot(P.vel.x, P.vel.z); P.airborne = true; P.fallTop = P.pos.y; P.set('air'); P.openUmbrella(); P.vel.y = 4.2; emit('jump');
   }

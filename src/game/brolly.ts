@@ -13,6 +13,7 @@ import { drawn } from '../world/eraworld';
 import { cup } from '../world/props';
 import { rng } from '../core/rng';
 import { blockedBy, current, hold } from './interact';
+import { stage } from './stage';
 import { CHAIN, fresh, GUARD, MOVES, sample, type Move, type Win } from './moves';
 import type { Foe } from './foes';
 import type { Player } from './player';
@@ -148,11 +149,13 @@ export class Brolly {
     const P = G.player as Player, was = this.teaT, t = (this.teaT += dt), at = (s: number) => was < s && t >= s, f = G.r.fx.fade;
     if (at(0.45)) { P.airborne = false; P.pos.y = groundAt(P.pos.x, P.pos.z, P.pos.y).y; P.sit({ pos: P.pos.clone(), yaw: P.yaw, h: 0.24 }); P.human.feel('tired', 3); this.puff(P.pos, 8, 1.2); emit('flop', P.pos); }
     f.value = t < 1.5 ? 0 : t < 2.3 ? smooth(1.5, 2.3, t) : 1 - smooth(2.7, 3.7, t);
-    if (at(2.4)) { const R = G.giants?.refuge(), a = R ? R.yaw - 0.5 : MACHINE.yaw + 1.2, m = MACHINE.yaw, x = R ? R.x : MACHINE.x + Math.cos(m) * 2.0 + Math.sin(m) * 0.7, z = R ? R.z : MACHINE.z - Math.sin(m) * 2.0 + Math.cos(m) * 0.7, y = groundAt(x, z, G.terrain.h(x, z) + 0.6).y; P.place(x, z, a); P.sit({ pos: V(x, y, z), yaw: a, h: 0.24 }); if (R) { G.cam.yaw = R.yaw + Math.PI + 0.5; G.cam.pitch = 0.16; } P.t = 1; if (!G.both?.other) G.foes.muster(); G.cam.snap(); this.cups = CUPS; P.human.feel('tired', 1.2); emit('cups', this.cups, 1); }
+    if (at(2.4) && stage.on) { const c = G.climb.tea(); P.place(c.x, c.z, c.yaw, stage.y); P.sit({ pos: V(c.x, stage.y, c.z), yaw: c.yaw, h: 0.24 }); G.cam.yaw = c.yaw + Math.PI + 0.6; G.cam.pitch = 0.2; P.t = 1; G.cam.snap(); this.cups = CUPS; P.human.feel('tired', 1.2); emit('cups', this.cups, 1); }
+    else if (at(2.4)) { const R = G.giants?.refuge(), a = R ? R.yaw - 0.5 : MACHINE.yaw + 1.2, m = MACHINE.yaw, x = R ? R.x : MACHINE.x + Math.cos(m) * 2.0 + Math.sin(m) * 0.7, z = R ? R.z : MACHINE.z - Math.sin(m) * 2.0 + Math.cos(m) * 0.7, y = groundAt(x, z, G.terrain.h(x, z) + 0.6).y; P.place(x, z, a); P.sit({ pos: V(x, y, z), yaw: a, h: 0.24 }); if (R) { G.cam.yaw = R.yaw + Math.PI + 0.5; G.cam.pitch = 0.16; } P.t = 1; if (!G.both?.other) G.foes.muster(); G.cam.snap(); this.cups = CUPS; P.human.feel('tired', 1.2); emit('cups', this.cups, 1); }
     if (at(3.3)) { emit('deed', 'drink'); G.story.think('tiredtea', { again: true }); } if (at(4.6)) P.human.feel('happy', 2);
     if (t > 6.4) { P.stand(); P.frozen = false; f.value = 0; hold('tea', false); this.out = false; this.iframe = 2; const g = G.giants?.on; if (g?.st === 'wait' && !visiting()) g.resume(); }
   }
   /** A fresh pot, before anything serious. */
+  /** Somebody pours. */ pour(n = 1) { if (this.cups > 0 && this.cups < CUPS && !this.out) { this.cups = Math.min(CUPS, this.cups + n); emit('cups', this.cups, 1); } }
   refill() { if (this.cups < CUPS) { this.cups = CUPS; emit('cups', CUPS, 1); } }
   /** 0..1: how far the teacup is raised while recovering. */
   get sip() { const t = this.teaT; return this.out && t > 2.4 ? smooth(3.4, 3.9, t) * (1 - smooth(5.1, 5.7, t)) : 0; }

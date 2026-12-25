@@ -18,5 +18,7 @@ export class Scene {
   private next() { this.i++; this.t = 0; if (this.i >= this.q.length) { this.end(); return; } const s = this.q[this.i]; s.run?.(); if (s.shot) G.cam.to(s.shot, s.blend ?? 1); }
   update(dt: number) { if (!this.on) return; this.t += dt; const s = this.q[this.i]; s.tick?.(clamp(this.t / s.t), dt); if (this.t >= s.t) this.next(); }
   skip() { if (!this.on) return; const from = this.i; this.q[from].tick?.(1, 0.016); for (let k = from + 1; k < this.q.length; k++) { this.q[k].run?.(); this.q[k].tick?.(1, 0.016); } this.end(); }
+  /** Broken off: whatever comes next puts everybody in their place by itself. */
+  quit() { if (!this.on) return; this.i = -1; this.done = null; this.q = []; G.mode = this.was === 'cutscene' ? 'play' : this.was; hold('scene', false); this.skipBtn.hidden = true; emit('scene', false); }
   private end() { this.i = -1; const f = this.done; this.done = null; G.mode = this.was === 'cutscene' ? 'play' : this.was; G.player.frozen = false; hold('scene', false); this.skipBtn.hidden = true; if (this.back >= 0) G.cam.to(null, this.back); emit('scene', false); f?.(); }
 }

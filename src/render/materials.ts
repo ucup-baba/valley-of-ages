@@ -25,8 +25,14 @@ export const TABLES = `const vec4 MA[${rows.length}] = vec4[${rows.length}](${ve
 const FRAG = /* glsl */ `
 varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying vec4 vCol; flat varying vec4 vMat;
 #ifdef LEAF
-uniform sampler2D uAtlas; uniform vec4 uPeep;
-/** Leaves between the camera and whoever it is following: 0 gone, 1 there. */
+uniform sampler2D uAtlas;
+#endif
+#ifdef COAT
+uniform vec4 uCoat;
+#endif
+#if defined(LEAF) || defined(PEEP)
+uniform vec4 uPeep;
+/** Leaves, and pillars, between the camera and whoever it is following: 0 gone, 1 there. */
 float peep(){
   if (uPeep.w <= 0. || uClip > -900.) return 1.; vec3 a = uPeep.xyz - cameraPosition, q = vW - cameraPosition; float L = max(length(a), .01), s = dot(q, a) / L;
   return s > L - .9 ? 1. : smoothstep(.55, 1.05, length(q - a * (s / L)) / (max(s, 0.) / L * uPeep.w + .12));
@@ -54,9 +60,17 @@ void main(){
     c += tex.rgb * alb * emit * 5.;
   #else
     if (!gl_FrontFacing) N = -N;
+    float al = 1.;
+    #ifdef PEEP
+      #ifdef A2C
+        al = peep(); if (al < .02) discard;
+      #else
+        if (hash12(floor(gl_FragCoord.xy)) > peep() + .001) discard;
+      #endif
+    #endif
     int id = int(vMat.x + .5); vec4 A = MA[id], B = MB[id];
     vec4 pt = texture2D(uPaint, vUv * A.xy), big = texture2D(uPaint, vW.xz * .043 + vW.y * .061);
-    float br = mix(pt.r, pt.b, B.y), al = 1.;
+    float br = mix(pt.r, pt.b, B.y);
     alb *= 1. + (br - .5) * A.z * 1.7; alb *= mix(vec3(.95, .98, 1.05), vec3(1.05, 1.01, .93), big.r);
     alb *= 1. - .14 * smoothstep(.62, .9, pt.g) * step(.25, A.z);
     float sh = sunShadow(vW, N, pt.b), ndv = sat(dot(N, V));
@@ -68,7 +82,11 @@ void main(){
       vec3 dk = alb * mix(uShade, vec3(.62, .42, .30), id == 10 ? 1. : 0.) * .62;
       vec3 lt = mix(alb, vec3(1., .97, .86), .62) * 1.25 * mix(uShade, uSunCol, .3 + .7 * sh);
       vec3 m = mix(dk, alb * mix(uShade, uSunCol, .35 + .65 * sh) * 1.05, smoothstep(.40, .47, h));
-      m = mix(m, lt, smoothstep(.60, .635, h) * (1. - smoothstep(.74, .775, h)) * .85 + smoothstep(.87, .9, h) * .4);
+      float flash = smoothstep(.60, .635, h) * (1. - smoothstep(.74, .775, h)) * .85 + smoothstep(.87, .9, h) * .4;
+      #ifdef COAT
+      flash *= 1. - .92 * smoothstep(.70, .95, N.y); // what is walked on is not polished
+      #endif
+      m = mix(m, lt, flash);
       c = mix(c, m * uDay, id == 10 ? .86 : .5);
     }
     float sp = pow(max(dot(N, normalize(V + uSunDir)), 0.), mix(12., 90., A.w));
@@ -77,6 +95,12 @@ void main(){
       float s = smoothstep(.42, .72, N.y + (pt.r - .5) * .7) * uSnow * step(.5, vMat.w / 255.);
       c = mix(c, vec3(.93, .95, 1.) * mix(uShade, uSunCol * 1.16, sat(dot(N, uSunDir) * 2.) * sh) * uDay, s);
     }
+    #ifdef COAT
+    if (uCoat.w > .01 && id != 18) { // moss, snow, petals or salt: an age settles on whatever stands still in it
+      float s = smoothstep(.40, .78, N.y + (pt.r - .5) * .8 + (big.g - .5) * .9) * uCoat.w;
+      c = mix(c, uCoat.rgb * (.82 + .36 * br) * mix(uShade, uSunCol * 1.16, sat(dot(N, uSunDir) * 2.) * sh) * uDay, s);
+    }
+    #endif
     float emit = vMat.z / 255.;
     c = mix(c, alb * (1. + emit * 2.2) * (.9 + .2 * br), sat(emit * 1.4));
   #endif
@@ -101,7 +125,7 @@ void main(){
 `;
 
 export const atlasUniform = { value: null as THREE.Texture };
-export interface ToonOpts { leaf?: boolean; stat?: boolean; grow?: { value: number }; side?: THREE.Side; near?: number; a2c?: boolean; ghost?: { value: number } }
+export interface ToonOpts { leaf?: boolean; stat?: boolean; grow?: { value: number }; side?: THREE.Side; near?: number; a2c?: boolean; ghost?: { value: number }; /** Gives way when it comes between the camera and whoever is being followed. */ peep?: boolean; /** What settles on it, and how much. */ coat?: { value: THREE.Vector4 } }
 
 const leaves: THREE.ShaderMaterial[] = [];
 /** Soft leaf edges want multisampling; without it they are cut out instead. */
@@ -114,13 +138,15 @@ export function toonMaterial(o: ToonOpts = {}): THREE.ShaderMaterial {
   if (o.near) defines.NEARONLY = o.near.toFixed(1);
   const uniforms: any = { ...U, uGrow: o.grow ?? { value: 1 }, uAtlas: atlasUniform };
   if (o.ghost) { uniforms.uAlpha = o.ghost; defines.GHOST = 1; }
+  if (o.coat) { uniforms.uCoat = o.coat; defines.COAT = 1; }
+  const soft = o.leaf || o.peep;
   const vertexShader = COMMON + WIND + VERT;
   const m = new THREE.ShaderMaterial({
-    defines: { ...defines, ...(o.leaf && o.a2c ? { A2C: 1 } : {}) }, uniforms, vertexShader,
+    defines: { ...defines, ...(o.peep ? { PEEP: 1 } : {}), ...(soft && o.a2c ? { A2C: 1 } : {}) }, uniforms, vertexShader,
     fragmentShader: COMMON + SHADOW + FOG + TOON + TABLES + FRAG, side: o.leaf ? THREE.DoubleSide : o.side ?? THREE.FrontSide,
     transparent: !!o.ghost, depthWrite: true,
   });
-  if (o.leaf) leaves.push(m); if (o.leaf && o.a2c) m.alphaToCoverage = true;
+  if (soft) leaves.push(m); if (soft && o.a2c) m.alphaToCoverage = true;
   m.userData.depth = new THREE.ShaderMaterial({
     defines, uniforms, vertexShader, fragmentShader: COMMON + DEPTH_FRAG, side: o.leaf ? THREE.DoubleSide : THREE.FrontSide,
     polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2,

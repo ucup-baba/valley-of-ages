@@ -8,10 +8,12 @@ const HELD = new Set(['strings', 'cello', 'flute', 'reed', 'bamboo', 'horn', 'ch
 const base = (i: string, m: number) => (i === 'drum' ? m : HELD.has(i) ? Math.round(m / 3) * 3 : Math.round((m - 2) / 4) * 4 + 2);
 /** How long a struck string goes on once its note is over. */
 const RING: Record<string, number> = { piano: 0.16, harp: 0.5, vibes: 0.3, glass: 1.4, bell: 1.4, box: 0.8, celesta: 0.6, bass: 0.09, pluck: 0.1 };
+/** How to strike a single note. */
+export interface Strike { delay?: number; oct?: number; to?: AudioNode; wet?: number; len?: number }
 interface Deck { t: Track; s: Score; tr: number; out: GainNode; wet: GainNode; parts: { p: Part; g: GainNode; lay: GainNode | null; k: number }[]; t0: number; pass: number; over: boolean; el?: HTMLAudioElement; stopAt?: number }
 /** Plays scores: one deck at a time, two while one gives way to the other, and short pieces over the top. */
 export class Music {
-  deck: Deck = null; private old: Deck[] = []; private asked: Track = null; private gen = 0; private keep = new Map<Track, Set<string>>(); lift = 0; warm = 0; fray = 0; /** The second and third act of a very large argument. */ two = 0; three = 0; /** Somebody else has the floor until then. */ hushTill = 0; /** A piece that may be wanted any moment: its notes are not let go of. */ soon: Track | null = null;
+  deck: Deck = null; private old: Deck[] = []; private asked: Track = null; private gen = 0; private keep = new Map<Track, Set<string>>(); lift = 0; warm = 0; fray = 0; /** How far up a clock one is. */ high = 0; /** The second and third act of a very large argument. */ two = 0; three = 0; /** Somebody else has the floor until then. */ hushTill = 0; /** Pieces that may be wanted any moment, by whoever expects them: their notes are not let go of. */ soon: { duel?: Track | null; clock?: Track | null } = {};
   private under: GainNode; private underWet: GainNode; private low = 1;
   constructor(private ctx: BaseAudioContext, private bank: Bank, private dry: AudioNode, private hall: AudioNode) { this.under = ctx.createGain(); this.underWet = ctx.createGain(); this.under.connect(dry); this.underWet.connect(hall); }
   get now(): Track { return this.asked; }
@@ -23,7 +25,7 @@ export class Music {
   /** Changes to another piece, or to none. Asking again for what is already playing does nothing. */
   want(t: Track | null, o: { out?: number; in?: number; wait?: number; g?: number } = {}) {
     if (t === this.asked) return; this.asked = t; const id = ++this.gen; if (this.deck) this.drop(this.deck, o.out ?? 2.2); this.deck = null; if (!t) return;
-    const soon = this.ctx.currentTime + (o.wait ?? 0), url = fileOf('music', t); void (url ? Promise.resolve() : this.prepare(t)).then(() => { if (id !== this.gen) return; this.deck = this.make(t, 0, Math.max(soon, this.ctx.currentTime + 0.08), o.in ?? 1.6, o.g ?? 1, url); const keep = new Set<string>(); for (const k of [t, 'discovery', this.soon, ...this.old.map((d) => d.t)] as Track[]) for (const x of this.keep.get(k) ?? []) keep.add(x); this.bank.forget(keep); });
+    const soon = this.ctx.currentTime + (o.wait ?? 0), url = fileOf('music', t); void (url ? Promise.resolve() : this.prepare(t)).then(() => { if (id !== this.gen) return; this.deck = this.make(t, 0, Math.max(soon, this.ctx.currentTime + 0.08), o.in ?? 1.6, o.g ?? 1, url); const keep = new Set<string>(); for (const k of [t, 'discovery', this.soon.duel, this.soon.clock, ...this.old.map((d) => d.t)] as Track[]) for (const x of this.keep.get(k) ?? []) keep.add(x); this.bank.forget(keep); });
   }
   make(t: Track, tr: number, t0: number, fade: number, g: number, url: string | null, over = false): Deck {
     const c = this.ctx, s = score(t), out = c.createGain(), wet = c.createGain(); for (const [n, to] of [[out, over ? this.dry : this.under], [wet, over ? this.hall : this.underWet]] as const) { n.gain.setValueAtTime(0.0001, t0 - 0.02 > 0 ? t0 - 0.02 : 0); n.gain.linearRampToValueAtTime(g * s.g, t0 + fade); n.connect(to); }
@@ -35,8 +37,17 @@ export class Music {
   /** A short piece over everything, in the key of whatever is playing. Resolves to its length in seconds. */
   async sting(t: Track, g = 1) { const tr = this.shift; await this.prepare(t, tr); const d = this.make(t, tr, this.ctx.currentTime + 0.05, 0.02, g, fileOf('music', t), true); this.old.push(d); const sec = (d.s.beats * 60) / d.s.bpm; d.stopAt = d.t0 + sec + 2; this.hushTill = d.t0 + sec * 0.8; return sec; }
   /** One note of a small instrument, on step `n` of the present scale. */
-  bell(i: string, n: number, g: number, o: { delay?: number; oct?: number; to?: AudioNode; wet?: number; len?: number } = {}) {
-    const sc = this.scale, m = 62 + this.shift + 12 * ((o.oct ?? 1) + Math.floor(n / sc.length)) + sc[((n % sc.length) + sc.length) % sc.length], b = base(i, m); const go = () => { const t = this.ctx.currentTime + (o.delay ?? 0), k = this.ctx.createGain(); k.gain.value = 1; k.connect(o.to ?? this.dry); const w = this.ctx.createGain(); w.gain.value = o.wet ?? 0.5; k.connect(w); w.connect(this.hall); this.note(i, k, t, o.len ?? 2, m, g * 0.62, 0.03, 0.5); }; if (this.bank.get('i.' + i, b)) go(); else void this.bank.load('i.' + i, b).then(go);
+  bell(i: string, n: number, g: number, o: Strike = {}) { const sc = this.scale; this.strike(i, 62 + this.shift + 12 * ((o.oct ?? 1) + Math.floor(n / sc.length)) + sc[((n % sc.length) + sc.length) % sc.length], g, o); }
+  /** Notes in semitones from the home note, whatever scale is playing; `when` says at which moments, in seconds, or how far apart. */
+  tones(i: string, ns: number[], g: number, when: number | number[] = 0, o: Strike = {}) { ns.forEach((n, k) => this.strike(i, 62 + this.shift + 12 * (o.oct ?? 1) + n, g, { ...o, delay: (o.delay ?? 0) + (typeof when === 'number' ? k * when : when[k]) })); }
+  /** Has these notes made, for whoever is going to need them on the dot. */
+  fetch(i: string, ns: number[], oct = 1) { for (const n of new Set(ns.map((s) => base(i, 62 + this.shift + 12 * oct + s)))) void this.bank.load('i.' + i, n); }
+  /** How many seconds into this piece it is, if it is this piece. */
+  at(t: Track): number | null { return this.deck?.t === t ? this.ctx.currentTime - this.deck.t0 : null; }
+  /** Somebody has turned the page: everybody goes to second `sec` of what they are playing. */
+  jump(sec: number) { const d = this.deck; if (!d || d.el) return; this.drop(d, 0.45); this.deck = this.make(d.t, d.tr, this.ctx.currentTime + 0.03 - sec, 0.02, 1, null); }
+  private strike(i: string, m: number, g: number, o: Strike) {
+    const b = base(i, m); const go = () => { const t = this.ctx.currentTime + (o.delay ?? 0), k = this.ctx.createGain(); k.gain.value = 1; k.connect(o.to ?? this.dry); const w = this.ctx.createGain(); w.gain.value = o.wet ?? 0.5; k.connect(w); w.connect(this.hall); this.note(i, k, t, o.len ?? 2, m, g * 0.62, 0.03, 0.5); }; if (this.bank.get('i.' + i, b)) go(); else void this.bank.load('i.' + i, b).then(go);
   }
   private note(i: string, out: AudioNode, t: number, len: number, m: number, v: number, a: number, r: number) {
     const c = this.ctx, k = this.bank.get('i.' + i, base(i, m)); if (!k) return; const s = c.createBufferSource(), g = c.createGain(), amp = v ** 1.25; s.buffer = k.b; s.playbackRate.value = i === 'drum' ? 1 : hz(m) / k.f; s.connect(g); g.connect(out); s.onended = () => g.disconnect();

@@ -22,6 +22,10 @@ export function updateCards(dt: number) {
   const m = queue.shift(); if (!m || host.childElementCount > 1) { if (m) queue.unshift(m); return; } const el = m.el(); host.append(el); live = { el, t: m.hold }; announce(m.say());
 }
 export function arrival(i: number, first = true) { const e = ERAS[i]; push({ rank: 5, hold: first ? 4.2 : 2.6, say: () => `${L(e.label)}. ${L(e.name)}. ${L(e.place)}`, el: () => h('div', { class: 'sheet arrive' }, h('div', { class: 'yr' }, e.label), h('div', { class: 'nm' }, e.name), h('div', { class: 'pl' }, e.place)) }); }
+/** The same for the floors of a certain clock: what it says on the dial, where one is, and what to make of it. */
+/** Nobody wants to be told about a floor they have left. */
+export function offFloor() { for (let i = queue.length; i--;) if (queue[i].rank === 6) queue.splice(i, 1); if (live?.el.classList.contains('floor')) { const e = live.el; live = null; e.classList.add('out'); setTimeout(() => e.remove(), 600); } }
+export function floorCard(top: Txt, name: Txt, line: Txt, hold = 3.2) { offFloor(); push({ rank: 6, hold, say: () => `${val(top)}. ${val(name)}. ${val(line)}`, el: () => h('div', { class: 'sheet arrive floor' }, h('div', { class: 'yr' }, top), h('div', { class: 'nm' }, name), h('div', { class: 'pl' }, line)) }); }
 /** A photograph that comes up slowly in the bath. */
 export function sightCard(img: HTMLCanvasElement, title: Txt, line: Txt) { emit('jot'); push({ rank: 2, hold: 6, say: () => `${val(title)}. ${val(line)}`, el: () => h('div', { class: 'sight' }, h('div', { class: 'im' }, img), h('b', {}, title), h('span', {}, line)) }); }
 const COUNT: Tx[] = [tx('The first of five', 'Yang pertama dari lima'), tx('Two of five', 'Dua dari lima'), tx('Three of five', 'Tiga dari lima'), tx('Four of five', 'Empat dari lima'), tx('All five', 'Kelimanya')];

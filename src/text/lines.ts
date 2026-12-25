@@ -1,5 +1,6 @@
 import { tx, type Tx } from '../core/i18n';
 import { FIRSTS, KEEPSAKES } from './fight';
+import { TOWER_GOALS, TOWER_THOUGHTS } from './tower';
 
 /** Seventeen things worth stopping for. Each becomes a plate in the journal. */
 export interface Sight { id: string; era: number; at: [number, number, number]; r: number; title: Tx; line: Tx; /** Follows an animal instead of a place. */ of?: string; when?: string; fov?: number }
@@ -36,6 +37,7 @@ export const CAUSES: Cause[] = [
 
 /** What Merryn says out loud to nobody. */
 export const THOUGHTS: Record<string, Tx> = {
+  ...TOWER_THOUGHTS,
   start: tx('Well. That could have gone better.', 'Yah. Mestinya bisa lebih baik dari ini.'),
   start2: tx('Five pieces. One of them came down on the island.', 'Lima pecahan. Salah satunya jatuh di pulau.'),
   water: tx('Upside down, it’s a boat. I should have put that in the patent.', 'Kalau dibalik jadi perahu. Harusnya kumasukkan ke dalam paten.'),
@@ -145,6 +147,7 @@ export const FINDS: Record<string, { title: Tx; line: Tx; icon: string }> = {
 export interface GoalText { goal: Tx; hint: Tx }
 /** Goals as they are written on the plate, and the nudge that goes with each. */
 export const GOALS: Record<string, GoalText> = {
+  ...TOWER_GOALS,
   island: { goal: tx('Fetch the piece that fell on the island', 'Ambil pecahan yang jatuh di pulau'), hint: tx('The island’s in the lake, south-west. Swim, or sit in the umbrella.', 'Pulaunya di danau, arah barat daya. Berenang, atau duduk di payung.') },
   tin: { goal: tx('Penhallow wants a word about a biscuit tin', 'Penhallow ingin bicara soal kaleng biskuit'), hint: tx('Penhallow has a tin that wants filling, up at the house.', 'Penhallow punya kaleng yang minta diisi, di rumah.') },
   bury: { goal: tx('Bury the tin by the Stone', 'Kubur kalengnya di dekat Batu Tegak'), hint: tx('There’s a hole waiting, just west of the Stone.', 'Lubangnya sudah menunggu, persis di barat Batu Tegak.') },
@@ -167,7 +170,15 @@ export const GOALS: Record<string, GoalText> = {
   free: { goal: tx('Nothing that won’t keep', 'Tak ada yang mendesak'), hint: tx('There’s no hurry. There never was.', 'Tak perlu buru-buru. Memang tak pernah perlu.') },
 };
 /** What people call out when Merryn has been wandering about for a while. */
+/** Up from the island, whoever is asked. */
+const UPWARD: [string, Tx][] = [
+  ['penhallow', tx('It’s straight up from the *island*, dear. Take the umbrella.', 'Lurus ke atas dari *pulau*, Nak. Bawa payungnya.')], ['trubshaw', tx('The wind goes *up*, over the island! It’s had my hat!', 'Di atas pulau anginnya ke *atas*! Topi saya sampai terbang!')],
+  ['hazel', tx('On the *island* the wind stands up. Leaves go with it.', 'Di *pulau*, anginnya berdiri. Daun-daun ikut naik.')], ['wren', tx('You go up from the *island*! I’m not allowed!', 'Naiknya dari *pulau*! Aku sih nggak boleh!')],
+  ['seven', tx('By way of the *island*. Kindly use the wind provided.', 'Lewat *pulau*. Silakan gunakan angin yang tersedia.')], ['jory', tx('It’s the *island* you want. Lifts the ducks, that wind.', 'Ke *pulau* saja. Bebek pun terangkat angin di sana.')],
+  ['ila', tx('Open your little roof on the *island*! It goes *whoosh*!', 'Buka atap kecilmu di *pulau*! Nanti *wuss*!')], ['pennalo', tx('From the *island*, I’d say. That’s where the moths go up.', 'Dari *pulau*, kayaknya. Ngengat-ngengat naik dari sana.')],
+];
 export const NUDGE: Record<string, [string, Tx][]> = {
+  towerGo: UPWARD, towerHigh: UPWARD, towerHome: [['penhallow', tx('Merryn? Is that *clockwork* I can hear?', 'Merryn? Itu suara *mesin jam*, ya?')], ['trubshaw', tx('You’ve things *flying* round you! Penhallow’s by the house!', 'Ada yang *terbang* mengelilingimu! Penhallow ada di dekat rumah!')]],
   island: [['penhallow', tx('It’s on the *island*, dear. In the lake. The wet bit.', 'Di *pulau*, Nak. Di tengah danau. Bagian yang basah itu.')], ['trubshaw', tx('Something went down over the *lake*! South-west! It was marvellous!', 'Ada yang jatuh di sebelah *danau*! Barat daya! Bagus sekali!')]],
   tin: [['trubshaw', tx('Has Penhallow found me a *tin* yet?', 'Penhallow sudah dapat *kaleng* untuk saya belum?')], ['penhallow', tx('When you’ve a *minute*, Merryn. It’s about a tin.', 'Kalau ada waktu *semenit*, Merryn. Soal kaleng.')]],
   bury: [['trubshaw', tx('The hole’s the *other* side of the Stone! The deep one’s mine!', 'Lubangnya di sisi *satunya*! Yang dalam ini punya saya!')], ['penhallow', tx('That tin won’t bury *itself*.', 'Kaleng itu tidak bisa mengubur dirinya *sendiri*.')]],

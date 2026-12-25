@@ -4,20 +4,9 @@
  */
 
 import { DUEL_SCORES, triumph } from './duel';
-import { arp, bars, bass, beat, hold, low, P, pah, shape, tune, up, type Ch, type Note, type Part, type Score } from './notes';
+import { CLOCK_SCORES } from './clock';
+import { arp, bars, bass, beat, fray, hold, P, pah, shape, tune, up, type Note, type Score } from './notes';
 export type { Note, Part, Score } from './notes';
-
-/** Somebody has taken offence: drums, cellos in a hurry, stabs where the accents fall. `st` is the length of a quick note, in beats. */
-const fray = (all: Ch[], bar: number, st: number, g = 1): Part[] => {
-  const k = Math.round(bar / st), A = ({ 6: [0, 3, 4], 8: [0, 3, 6], 12: [0, 3, 6, 8, 10], 16: [0, 3, 6, 9, 12, 14] } as Record<number, number[]>)[k], half = k === 6 ? 3 : k / 2, D: Note[] = [], H: Note[] = [], C: Note[] = [], U: Note[] = [], S: Note[] = [], O: Note[] = [];
-  all.forEach((c, b) => {
-    const r = low(c, 38), u = low(c, 28), five = c.t.includes((r + 7) % 12) ? 7 : 12, t0 = b * bar, tri = up(c, 58, 3, c.h);
-    for (let i = 0; i < k; i++) { const on = A.includes(i); C.push([t0 + i * st, st * 0.62, on ? r : i % 2 ? r + 12 : r + five, on ? 0.66 : 0.36]); H.push([t0 + i * st, 0.1, i === k - 1 && b % 2 ? 44 : 42, on ? 0.6 : 0.28]); }
-    for (const [n, i] of A.entries()) { D.push([t0 + i * st, 0.2, n % 2 ? 38 : 36, n ? 0.62 : 0.9]); U.push([t0 + i * st, st * 1.5, n % 2 ? u + (five === 7 ? 7 : 0) : u, n ? 0.56 : 0.7]); } D.push([t0 + half * st, 0.2, 40, 0.66]); if (b % 4 === 3) for (const [n, i] of [k - 3, k - 2, k - 1].entries()) D.push([t0 + i * st, 0.2, 40, 0.36 + n * 0.14]);
-    if (b % 2 === 0) for (const i of A.slice(0, 2)) for (const m of tri) S.push([t0 + i * st, st * 1.3, m, i ? 0.4 : 0.52]); if (b % 4 === 0) D.push([t0, 0.3, 48, 0.4]); O.push([t0, bar * 0.92, low(c, 45), b % 2 ? 0.3 : 0.42]);
-  });
-  return [P('drum', 0.56 * g, 0, 0.2, D, { layer: 'fray' }), P('drum', 0.12 * g, 0.3, 0.1, H, { layer: 'fray' }), P('cello', 0.36 * g, -0.2, 0.2, C, { layer: 'fray', a: 0.012, r: 0.05 }), P('bass', 0.46 * g, 0, 0.06, U, { layer: 'fray' }), P('strings', 0.3 * g, 0.2, 0.34, S, { layer: 'fray', a: 0.02, r: 0.12 }), P('horn', 0.24 * g, -0.34, 0.4, O, { layer: 'fray', a: 0.08, r: 0.3 })];
-};
 
 // ---------------------------------------------------------------- the tune itself, in D
 const A1 = 'D5:2 A4 B4 D5 E5 F#5:2 E5 D5:3 B4 C#5 D5 A4:2 F#4 G4 A4 B4 A4:3', cA1 = bars('D G D/F# Bm7 G D/F# Em7 A');
@@ -160,7 +149,7 @@ function discovery(): Score {
     P('drum', 0.3, 0, 0.3, [...tune(3.5, 'C2:1', 0.5), ...tune(3.5, 'C3:1', 0.3)]),
   ] };
 }
-export const TRACKS = { title, theme, giants, winter, city, garden, shore, discovery, triumph, ...DUEL_SCORES };
+export const TRACKS = { title, theme, giants, winter, city, garden, shore, discovery, triumph, ...DUEL_SCORES, ...CLOCK_SCORES };
 export type Track = keyof typeof TRACKS;
 const done = new Map<Track, Score>();
 export const score = (t: Track) => { let s = done.get(t); if (!s) { s = TRACKS[t](); s.loop ??= true; done.set(t, s); } return s; };
@@ -168,3 +157,4 @@ export const score = (t: Track) => { let s = done.get(t); if (!s) { s = TRACKS[t
 export const OF_AGE: Track[] = ['giants', 'winter', 'theme', 'city', 'garden', 'shore'];
 /** And what is played when somebody very large takes part in it. */
 export const DUEL: Track[] = ['duel0', 'duel1', 'duel2', 'duel3', 'duel4', 'duel5'];
+export const duelOf = (g: { id: string; era: number }): Track => (g.id === 'cuckoo' ? 'duel6' : DUEL[g.era]);

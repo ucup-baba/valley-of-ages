@@ -13,6 +13,8 @@ import { buildGarden } from './era4';
 import { buildShore } from './era5';
 import { reef } from './reef';
 
+/** Between one day and the next, for whoever has the time to look. */
+const DUSK: Air = { sky: '#7566ad', fog: '#f2ad80', glow: '#ff9c5e', sun: '#ffab6b', shade: '#86669c', cloudA: '#ffb890', cloudB: '#8d5f96' }, NIGHT: Air = { sky: '#16205a', fog: '#4a5d9c', glow: '#93a8ee', sun: '#a4b8ff', shade: '#47528f', cloudA: '#8797d6', cloudB: '#28336f', waterA: '#3d528f', waterB: '#141d4c', stars: 1, sunSize: 1.7 };
 const COLORS: [string, keyof Era][] = [['uSunCol', 'sun'], ['uShade', 'shade'], ['uSky', 'sky'], ['uFog', 'fog'], ['uGlow', 'glow'], ['uGrassA', 'grassA'], ['uGrassB', 'grassB'], ['uDirt', 'dirt'], ['uSand', 'sand'], ['uRock', 'rock'], ['uTip', 'tip'], ['uSpecial', 'special'], ['uCloudA', 'cloudA'], ['uCloudB', 'cloudB']];
 const PATHW = [1.5, 1.6, 1.9, 2.3, 1.7, 0];
 type Builder = (W: EraWorld) => Generator<void>;
@@ -26,7 +28,7 @@ const WHEN: Record<string, () => boolean> = {
 export type Air = Partial<Era> & { day?: number };
 /** The valley at every moment at once. `apply(s)` puts one point of time on stage; between two ages both are half there. */
 export class World {
-  eras: EraWorld[] = []; builders: Builder[] = [buildGiants, buildWinter, buildHome, buildCity, buildGarden, buildShore]; sunSpin = 0; private era = -1; moving = false;
+  eras: EraWorld[] = []; builders: Builder[] = [buildGiants, buildWinter, buildHome, buildCity, buildGarden, buildShore]; sunSpin = 0; /** The days go by with somebody out in them, and not in a machine with a lamp: then there is a moon as well. */ outside = false; private era = -1; moving = false;
   /** Builds all six ages a little at a time, so that the title screen can draw meanwhile. */
   *build(): Generator<number> {
     for (let i = 0; i < 6; i++) {
@@ -53,6 +55,7 @@ export class World {
     const az = deg(n('az')), el = deg(n('el')), D = U.uSunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     if (this.sunSpin) D.applyAxisAngle(new THREE.Vector3(D.z, 0, -D.x).normalize(), -this.sunSpin);
     U.uDay.value = lerp(0.2, 1, smooth(-0.14, 0.12, D.y));
+    U.uShK.value.y = 1; if (this.sunSpin && this.outside) { const h = D.y, K = smooth(0.18, -0.18, h); this.lay(DUSK, 0.8 * Math.exp(-((h / 0.24) ** 2))); this.lay(NIGHT, K); U.uDay.value = lerp(1, 0.86, K); if (h < 0) D.negate(); U.uSunCol.value.multiplyScalar(lerp(0.3, 1, smooth(0, 0.34, Math.abs(h)))); /* long shadows, going round this fast, are only a commotion */ U.uShK.value.y = smooth(0.12, 0.4, Math.abs(h)); }
     this.shade();
     this.eras.forEach((e, k) => { const g = smooth(0.56, 0.05, Math.abs(s - k)); e.grow.value = g; if (g > 0.002 && !e.group.visible && s !== k) near.push(k); e.group.visible = g > 0.002; if (g < 1 || e.group.userData.full !== (g === 1)) for (const p of e.props) p.scale.setScalar(Math.max(0.001, g) * p.userData.s); e.group.userData.full = g === 1; });
     /* places, everybody: this age is about to be seen from the machine */ for (const k of near) this.as(k, () => emit('near', k));
@@ -62,8 +65,9 @@ export class World {
   tinge(to: Air | null, much: number, dt: number) {
     if (to && this.over?.to !== to) this.over = { to, k: 0 }; const o = this.over; if (!o) return; const was = o.k, goal = to ? much : 0; o.k = goal > was ? Math.min(goal, was + dt / 2.6) : Math.max(goal, was - dt / 2.2); if (o.k === was && was > 0) return; if (o.k <= 0) this.over = null; this.apply(G.s);
   }
-  private shade() {
-    const o = this.over; if (!o) return; const K = smooth(0, 1, o.k), T = o.to, u: any = U, w = G.r.water.mat.uniforms, n = (v: { value: number }, x?: number) => { if (x != null) v.value = lerp(v.value, x, K); };
+  private shade() { const o = this.over; if (o) this.lay(o.to, smooth(0, 1, o.k)); }
+  private lay(T: Air, K: number) {
+    const u: any = U, w = G.r.water.mat.uniforms, n = (v: { value: number }, x?: number) => { if (x != null) v.value = lerp(v.value, x, K); };
     for (const [k, h] of COLORS) if (T[h]) u[k].value.lerp(col(T[h] as string), K); if (T.waterA) w.uWaterA.value.lerp(col(T.waterA), K); if (T.waterB) w.uWaterB.value.lerp(col(T.waterB), K);
     n(U.uFogD, T.fogD); n(U.uCloud, T.cloud); n(U.uStars, T.stars); n(U.uSunSize, T.sunSize); n(U.uSnow, T.snow); n(U.uRim, T.rim); n(U.uDay, T.day); if (T.wind != null) U.uWind.value.z = lerp(U.uWind.value.z, T.wind, K);
   }
@@ -75,7 +79,7 @@ export class World {
   }
   /** The four nearest lights reach the shader. */
   private lamps(dt: number) {
-    const p = G.player.pos, list: { x: number; y: number; z: number; k: number; d: number }[] = [...(G.lights ?? []), ...(G.giants?.here?.lights ?? [])].map((l: any) => ({ ...l, d: Math.hypot(l.x - p.x, l.z - p.z) }));
+    const p = G.player.pos, list: { x: number; y: number; z: number; k: number; d: number }[] = [...(G.lights ?? []), ...(G.giants?.here?.lights ?? []), ...(G.climb?.trial.lamps ?? [])].map((l: any) => ({ ...l, d: Math.hypot(l.x - p.x, l.z - p.z) }));
     for (const e of this.eras) if (e.group.visible) for (const l of e.lamps) if (!l.on || l.on()) { const d = Math.hypot(l.x - p.x, l.z - p.z); if (d < 46) list.push({ x: l.x, y: l.y, z: l.z, k: l.k * e.grow.value * smooth(46, 34, d), d }); }
     list.sort((a, b) => a.d - b.d); U.uLamps.value.forEach((v, i) => { const l = list[i]; if (!l) v.w = 0; else v.set(l.x, l.y, l.z, l.k * (0.92 + 0.08 * Math.sin(G.time * 11 + l.x * 3) * Math.sin(G.time * 7.3 + l.z))); });
   }

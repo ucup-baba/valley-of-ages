@@ -16,10 +16,10 @@ interface Tag { el: HTMLElement; bar: HTMLElement; name: HTMLElement; foe: Foe |
 type Step = 'attack' | 'guard' | 'dodge' | 'rise';
 /** Composure in teacups, a count of blows, how much patience everybody else has left, and three lines of instruction. */
 export class FightUi {
-  private cups: HTMLElement; private list: HTMLElement[]; private run: HTMLElement; private num: HTMLElement; private bar: HTMLElement; private rem: HTMLElement; private tags: Tag[] = []; private arrows: HTMLElement[] = []; private layer: HTMLElement; private sting: HTMLElement; private quip: HTMLElement; private lesson: HTMLElement;
+  private cups: HTMLElement; private list: HTMLElement[]; private run: HTMLElement; private num: HTMLElement; private bar: HTMLElement; private rem: HTMLElement; private tags: Tag[] = []; private arrows: HTMLElement[] = []; private layer: HTMLElement; private sting: HTMLElement; private quip: HTMLElement; private lesson: HTMLElement; private left: HTMLElement; private pips = '';
   private shown = 0; private level = -1; private best = 0; private hits = 0; private quipT = 0; private runT = 0; private lessonT = 0; private open: Step[] = []; private low = false; private dirty = true; private at = 0; private said = 5;
   constructor(private hud: Hud) {
-    this.list = Array.from({ length: 5 }, () => h('span', { class: 'cup', html: CUP })); this.cups = h('div', { class: 'cups off', attr: { role: 'img' } }, ...this.list);
+    this.list = Array.from({ length: 5 }, () => h('span', { class: 'cup', html: CUP })); this.cups = h('div', { class: 'cups off', attr: { role: 'img' } }, ...this.list, (this.left = h('span', { class: 'left', attr: { 'aria-hidden': 'true' } })));
     this.num = h('b', {}, '0'); this.bar = h('u', {}); this.rem = h('em', {}); this.run = h('div', { class: 'run off', attr: { 'aria-hidden': 'true' } }, h('div', { class: 'rn' }, this.num, h('i', {}, BLOWS)), h('span', { class: 'rt' }, this.bar), this.rem);
     this.layer = h('div', { class: 'foelayer', attr: { 'aria-hidden': 'true' } }); this.sting = h('div', { class: 'sting', attr: { 'aria-hidden': 'true' } }); this.quip = h('div', { class: 'quip off', attr: { 'aria-hidden': 'true' } }); this.lesson = h('div', { class: 'sheet lesson off' }); hud.root.prepend(this.sting, this.layer); hud.root.append(this.cups, this.run, this.quip, this.lesson);
     for (let i = 0; i < 6; i++) { const bar = h('u', {}), name = h('b', {}), el = h('div', { class: 'foe off' }, h('span', { class: 'bang' }, '!'), name, h('span', { class: 'pat' }, bar)); this.layer.append(el); this.tags.push({ el, bar, name, foe: null, hp: 1, w: 0 }); }
@@ -28,7 +28,7 @@ export class FightUi {
     on('comboend', () => { this.run.classList.add('gone'); this.runT = 0.9; this.level = -1; });
     on('cups', (n: number, d?: number) => { this.paint(n, d ?? 0); if (d < 0) { cue(this.cups, 'jolt', 520); this.shown = Math.max(this.shown, 6); announce(this.words(n)); } else if (d > 0) this.shown = Math.max(this.shown, 3.2); });
     on('ouch', () => cue(this.sting, 'go', 620)); on('block', () => this.learnt('guard')); on('dodge', () => this.learnt('dodge')); on('swing', (id: string) => { if (id === 'rise') this.learnt('rise'); }); on('parry', () => { this.learnt('guard'); this.quipT = 1.25; clear(this.quip).append(document.createTextNode(L(PARRIED[this.at++ % PARRIED.length]))); this.quip.classList.remove('off'); cue(this.quip, 'in', 300); });
-    on('scuffle', (go: boolean, _p: unknown, won?: boolean, f?: Foe) => { if (go) { this.best = 0; this.hits = 0; this.teach(); const k = G.foes?.here.find((o: Foe) => o.st === 'notice')?.k; if (k) announce(L(tx(`${k.name[0]}! They have noticed you.`, `${k.name[1]}! Mereka melihatmu.`))); } else { this.lessonT = Math.min(this.lessonT, 1.4); if (won) { this.shown = Math.max(this.shown, 4); hud.tally('umbrella', this.best > 2 ? ([0, 1].map((i) => fill(SETTLED[i], { n: this.best })) as unknown as Tx) : SETTLED1, 4.5); } } });
+    on('scuffle', (go: boolean, p: { era: number }, won?: boolean, f?: Foe) => { if (go) { this.best = 0; this.hits = 0; this.teach(); const k = G.foes?.here.find((o: Foe) => o.st === 'notice')?.k; if (k) announce(L(tx(`${k.name[0]}! They have noticed you.`, `${k.name[1]}! Mereka melihatmu.`))); } else { this.lessonT = Math.min(this.lessonT, 1.4); if (won && p.era >= 0) { this.shown = Math.max(this.shown, 4); hud.tally('umbrella', this.best > 2 ? ([0, 1].map((i) => fill(SETTLED[i], { n: this.best })) as unknown as Tx) : SETTLED1, 4.5); } } });
     on('setting', (k: string) => { if (k === 'lang') { this.dirty = true; for (const t of this.tags) t.foe = null; this.level = -1; } }); on('device', () => { this.dirty = true; }); this.paint(5, 0);
   }
   private words(n: number) { const v = Number.isInteger(n) ? String(n) : n.toFixed(1); return `${L(COMPOSURE)}: ${settings.lang === 'id' ? v.replace('.', ',') : v} ${L(tx('of', 'dari'))} 5`; }
@@ -49,6 +49,8 @@ export class FightUi {
     const F = G.foes, B = G.brolly; if (!F || !B) return; const busy = F.busy > 0, W = innerWidth, H = innerHeight, small = pocket(); this.hud.root.classList.toggle('brawl', busy); this.hud.root.classList.toggle('titanic', !!G.giants?.on);
     // composure
     if (busy || B.cups < 5) this.shown = Math.max(this.shown, 1.2); this.shown -= dt; this.cups.classList.toggle('off', this.shown <= 0); if (B.cups !== this.said) this.paint(B.cups, 0); const low = busy && B.cups <= 1 && B.cups > 0; if (low !== this.low) { this.low = low; this.sting.classList.toggle('low', low); }
+    // how many there still are, where that is known: one floor of a clock at a time
+    const T = G.climb?.trial, pips = T?.on && !T.calm && T.all ? `${T.done}/${T.all}` : ''; if (pips !== this.pips) { this.pips = pips; clear(this.left).append(...Array.from({ length: pips ? T.all : 0 }, (_, i) => h('i', { class: i < T.done ? 'gone' : '' }))); this.left.classList.toggle('off', !pips); }
     // the count
     if (B.combo > 1) this.bar.style.transform = `scaleX(${clamp(B.comboT / 2.8).toFixed(3)})`; if (this.runT > 0 && (this.runT -= dt) <= 0 && B.combo < 2) this.run.classList.add('off');
     // the lesson

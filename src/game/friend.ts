@@ -11,6 +11,7 @@ import { Wick } from './fire';
 import { InHand, type Item } from './items';
 import { MERRYN, type Player, type State } from './player';
 import { Skiff } from './skiff';
+import { stage } from './stage';
 import type { Look } from '../actors/human';
 import type { Perch } from './aboard';
 
@@ -40,7 +41,7 @@ export class Friend {
   get speed() { return this.spd; } get grounded() { return this.state === 'ground' || this.state === 'act'; } get airborne() { return this.state === 'air' || this.state === 'glide' || this.state === 'dive'; } /** Not standing in anything wet. */ get dry() { return G.iceY != null || this.pos.y > U.uWater.value - 0.03; }
   /** The visitor is the one in the wine-red coat, on both sides: over there, this one is worn by whoever is playing. */
   swap(on: boolean) { if (on === this.swapped) return; this.swapped = on; const P = G.player as Player, h = P.human, u = P.umb; P.dress(this.human, this.umb); this.human = h; this.umb = u; h.goal = h.pose; h.look = null; this.hide(); }
-  hide() { this.here = false; this.human.root.visible = this.umb.group.visible = false; this.hand.set(null); this.wick.lamp.k = 0; this.tape.clear(); this.swoosh.clear(); this.skiff.after(this, 0, false); G.r.water.float(0, 0, 0, 0, 0, 'person', 1); }
+  hide() { this.here = false; this.is = 0; this.human.root.visible = this.umb.group.visible = false; this.hand.set(null); this.wick.lamp.k = 0; this.tape.clear(); this.swoosh.clear(); this.skiff.after(this, 0, false); G.r.water.float(0, 0, 0, 0, 0, 'person', 1); }
   hears(v: DataView) { this.tape.put(v); }
   /** Seconds since the last sign of life. */ get age() { return this.tape.age; }
   /** How tall they stand just now: where a label goes. */ top(o: V3) { return o.copy(this.human.headTop.position).applyMatrix4(this.human.root.matrixWorld); }
@@ -50,12 +51,12 @@ export class Friend {
     const P = G.player as Player, h = P.human, p = h.pose, u = P.umb, g = u.group, o = mine.f, T = G.travel, at = h.root.position; let n = 1; const v = (q: V3) => { o[n++] = q.x; o[n++] = q.y; o[n++] = q.z; };
     v(at); o[n++] = h.yaw; for (const k of Pose.nums) o[n++] = p[k]; for (const k of VECS) v(p[k]); for (const f of P.biped.out) { v(f.p); o[n++] = f.pitch; o[n++] = f.yaw; } v(P.vel); for (const q of [h.footW, h.stress, h.gather, h.flow, h.talk, h.gaze.x, h.gaze.y, P.t, P.hand.kind === 'torch' ? G.fire.k : 0]) o[n++] = q; if (h.look) v(h.look); else n += 3;
     v(g.position); o[n++] = g.quaternion.x; o[n++] = g.quaternion.y; o[n++] = g.quaternion.z; o[n++] = g.quaternion.w; o[n++] = g.scale.x; o[n++] = u.open; o[n++] = u.slid; const s = G.brolly.stroke; o[n++] = s[0]; o[n++] = s[1]; o[n++] = T.s; o[n++] = T.speed; o[n++] = T.lever;
-    for (const f of P.biped.out) o[n++] = f.down ? 1 : 0; o[n++] = h.look ? 1 : 0; o[n++] = STATES.indexOf(P.state); o[n++] = MOODS.indexOf(h.mood); o[n++] = P.hand.kind ? ITEMS.indexOf(P.hand.kind) : -1; o[n++] = s[2]; o[n++] = is | (h.root.visible ? IS.seen : 0) | (P.hand.obj?.visible ? IS.held : 0); return mine.stamp();
+    for (const f of P.biped.out) o[n++] = f.down ? 1 : 0; o[n++] = h.look ? 1 : 0; o[n++] = STATES.indexOf(P.state); o[n++] = MOODS.indexOf(h.mood); o[n++] = P.hand.kind ? ITEMS.indexOf(P.hand.kind) : -1; o[n++] = s[2]; o[n++] = is | (h.root.visible && !G.ending?.on /* what goes on in a picture is nobody else's business */ ? IS.seen : 0) | (P.hand.obj?.visible ? IS.held : 0); return mine.stamp();
   }
   /** Reads the newest frames and stands the body up accordingly. */
   update(dt: number) {
-    const f = this.tape.read(), h = this.human; if (!f) return; const p = h.pose; let n = I.num; const v = (q: V3, i: number) => q.set(f[i], f[i + 1], f[i + 2]), is = (this.is = f[I.is]), seen = !!(is & IS.seen), st = STATES[f[I.state]] ?? 'ground', S = I.soft;
-    if (st !== this.state) { this.state = st; if (st === 'roll' || st === 'swing') this.swoosh.live = false; } this.here = seen; h.root.visible = this.umb.group.visible = seen; this.when.s = f[I.when]; this.when.speed = f[I.when + 1]; this.when.lever = f[I.when + 2]; v(this.pos, I.at); v(this.vel, I.vel); this.yaw = f[I.yaw]; this.t = f[S + 7]; this.spd = Math.hypot(this.vel.x, this.vel.z); this.swoosh.update(dt); if (!seen) { this.hand.set(null); this.wick.dark(dt); return; } const s = this.perch, off = this.off.copy(this.pos).negate(); if (s) { /* the animal is here, so this is where its back is */ s.obj.updateWorldMatrix(true, false); this.pos.copy(s.at).applyMatrix4(s.obj.matrixWorld); const d = DIR.set(Math.sin(s.turn), 0, Math.cos(s.turn)).transformDirection(s.obj.matrixWorld); this.yaw = Math.atan2(d.x, d.z); this.dy = 0; } else { this.dy = damp(this.dy, this.deck(), 14, dt); this.pos.y += this.dy; } off.add(this.pos);
+    const f = this.tape.read(), h = this.human; if (!f) return; const p = h.pose; let n = I.num; const v = (q: V3, i: number) => q.set(f[i], f[i + 1], f[i + 2]), is = (this.is = f[I.is]), seen = !!(is & IS.seen) && !G.ending?.on, st = STATES[f[I.state]] ?? 'ground', S = I.soft;
+    if (st !== this.state) { this.state = st; if (st === 'roll' || st === 'swing') this.swoosh.live = false; } this.here = seen; h.root.visible = this.umb.group.visible = seen; this.when.s = f[I.when]; this.when.speed = f[I.when + 1]; this.when.lever = f[I.when + 2]; v(this.pos, I.at); v(this.vel, I.vel); this.yaw = f[I.yaw]; this.t = f[S + 7]; this.spd = Math.hypot(this.vel.x, this.vel.z); this.swoosh.update(dt); if (!seen) { this.hand.set(null); this.wick.dark(dt); return; } const s = this.perch, off = this.off.copy(this.pos).negate(); if (s) { /* the animal is here, so this is where its back is */ s.obj.updateWorldMatrix(true, false); this.pos.copy(s.at).applyMatrix4(s.obj.matrixWorld); const d = DIR.set(Math.sin(s.turn), 0, Math.cos(s.turn)).transformDirection(s.obj.matrixWorld); this.yaw = Math.atan2(d.x, d.z); this.dy = 0; } else { const d = this.deck(); this.dy = stage.on ? d : damp(this.dy, d, 14, dt); this.pos.y += this.dy; } off.add(this.pos);
     for (const k of Pose.nums) p[k] = f[n++]; for (const k of VECS) { v(p[k], n); n += 3; } for (const [i, q] of this.feet.entries()) { const o = I.feet + i * 5; v(q.p, o).add(off); q.pitch = f[o + 3]; q.yaw = f[o + 4]; const down = f[I.down + i] > 0.5; if (down && !q.down) this.step(q.p); q.down = down; }
     h.feet = this.feet; h.footW = f[S]; h.stress = f[S + 1]; h.gather = f[S + 2]; h.flow = f[S + 3]; h.talk = f[S + 4]; h.gaze.set(f[S + 5], f[S + 6], 0); h.look = f[I.looks] > 0.5 ? v(this.sees, I.look).add(off) : null; h.yaw = this.yaw; const mood = MOODS[f[I.mood]] ?? 'calm'; if (mood !== this.wears) h.feel((this.wears = mood));
     const water = U.uWater.value, ice = G.iceY != null, boat = st === 'boat', g = this.umb.group; h.level = ice || boat || G.s % 1 ? -999 : water; v(g.position, I.umb).add(off); g.quaternion.set(f[I.turn], f[I.turn + 1], f[I.turn + 2], f[I.turn + 3]); g.scale.setScalar(f[I.can]); this.umb.set(clamp(f[I.can + 1])); this.umb.slide(f[I.can + 2]); if (boat) this.skiff.read(g.quaternion); h.room = boat && this.t > 0.2 ? this.skiff.room(this) : s?.room ?? null;
@@ -63,7 +64,10 @@ export class Friend {
     this.skiff.after(this, dt, boat); const k = f[I.sweep + 1]; this.swoosh.follow(g, dt, f[I.sweep], k, k > 0.02 && st === 'swing' ? col(TINTS[f[I.tint]] ?? '#ffb338') : null); this.swim(dt, st, water, ice);
   }
   /** What goes up and down over there does so here as well, but not to the centimetre. */
-  private deck() { const c = G.era === 2 ? G.eras[2].balloon?.col : G.era === 3 ? G.eras[3].lift?.col : null; return c && G.both.on(c) ? clamp(c.y1 - this.pos.y, -0.6, 0.6) : 0; }
+  private deck() {
+    /* on the way up the floor is a good way further on by the time one hears about it */ if (stage.on) { const d = stage.y - this.pos.y; return (this.grounded || this.state === 'sit') && Math.abs(d) < 5 && Math.hypot(this.pos.x - stage.x, this.pos.z - stage.z) < stage.r + 0.6 ? d : 0; }
+    const c = G.era === 2 ? G.eras[2].balloon?.col : G.era === 3 ? G.eras[3].lift?.col : null; return c && G.both.on(c) ? clamp(c.y1 - this.pos.y, -0.6, 0.6) : 0;
+  }
   private step(p: V3) { if (this.state !== 'ground' && this.state !== 'slide') return; if (G.iceY == null && p.y < U.uWater.value - 0.03) G.wet.wade(p.x, p.z, 0.2 + this.spd * 0.07, this.spd > 2.6 ? 0.5 : 0); else if (this.spd > 0.4) emit('npcstep', this, this.spd, p); }
   /** What a second person does to the water. */
   private swim(dt: number, st: State, water: number, ice: boolean) {

@@ -18,6 +18,7 @@ import { AT, type XZ } from '../world/layout';
 import * as PR from '../world/props';
 import { act, after, facing } from './interact';
 import { seedNut } from './items';
+import { stage } from './stage';
 import { party } from '../net/party';
 import { once, said, type Script } from './talk';
 
@@ -29,7 +30,7 @@ export class Story {
   goal: Goal = null; private shards: Record<number, THREE.Group> = {}; private seed: THREE.Group; private t = 0; private taking = -1; private glow = 0; private noted = new Set<string>();
   // ------------------------------------------------------------------------------------ records
   /** Merryn, to nobody in particular. Once per game unless `again`. */
-  think(k: string, o: { again?: boolean; delay?: number } = {}) { if (visiting()) return; if (!o.again && !once('t.' + k)) return; const go = () => { const t = THOUGHTS[k], v = (i: 0 | 1) => fill(t[i], { jump: buttonName('jump', i) }); G.hud?.say([v(0), v(1)] as Tx); }; if (o.delay) after(o.delay, go); else go(); }
+  think(k: string, o: { again?: boolean; delay?: number } = {}) { if (visiting()) return; if (!o.again && !once('t.' + k)) return; const go = () => { if (G.ending?.on) { /* not with a film on */ after(1, go); return; } const t = THOUGHTS[k], v = (i: 0 | 1) => fill(t[i], { jump: buttonName('jump', i) }); G.hud?.say([v(0), v(1)] as Tx); }; if (o.delay) after(o.delay, go); else go(); }
   /** In somebody else's valley things happen to them, and one hears about it. */ private hears = false; private get deaf() { return visiting() && !this.hears; }
   told(what: 'shard' | 'cause' | 'effect' | 'find', id: any) { this.hears = true; try { (this[what] as (q: any) => void)(id); } finally { this.hears = false; } }
   find(id: string) { if (this.deaf || !add('finds', id)) return; const f = FINDS[id]; if (f) { findCard(f.icon as keyof typeof ICON, f.title, f.line); emit('found', id); emit('jot'); } }
@@ -64,7 +65,7 @@ export class Story {
     for (const e of [4, 5]) act({ id: 'hang' + e, era: e, at: (o) => o.set(PR.HIGH.x + 0.2, h(PR.HIGH.x, PR.HIGH.z) + PR.HIGH.top + 0.2, PR.HIGH.z + 0.6), r: 4.6, up: 6, rank: 0.8, label: tx('Hang the lantern on the high rock', 'Pasang lentera di batu tinggi'), when: () => flag('lantern') === 'have', run: () => { P().carry('lantern'); facing(PR.HIGH.x, PR.HIGH.z, () => P().act('reach', 1.7, () => { P().carry(null); setFlag('lantern', e === 4 ? 'placed' : 'shore'); emit('ignite', P().pos); after(0.9, () => { this.cause('lantern'); if (e === 5) after(2.5, () => this.effect('light5')); }); this.think('placed', { delay: 2.2 }); }, 0.7)); } });
     { const [ix, iz] = AT.island, y = PR.face(AT.island, AT.jetty); act({ id: 'wax2', era: 5, at: (o) => o.copy(on2([ix, iz], 1)), r: 2.3, rank: 0.3, label: tx('Wind up the phonograph', 'Putar engkol fonografnya'), run: () => this.listen('wax2', [ix, iz], y, TALKS.wax2) }); const cup: XZ = [ix + Math.cos(y) * 1.55 + Math.sin(y) * 0.4, iz - Math.sin(y) * 1.55 + Math.cos(y) * 0.4]; act({ id: 'cup', era: 5, at: (o) => o.copy(on2(cup, 0.7)), r: 1.6, label: tx('Look at the cup', 'Lihat cangkirnya'), when: () => !this.noted.has('cup'), run: () => { this.noted.add('cup'); if (flag('thimble') === 'given') { this.think('tablecup', { again: true }); after(1.8, () => { this.thimble(5); add('finds', 'thimble5'); }); } else this.think('cuponly', { again: true }); } }); }
     // ---- consequences
-    on('flag', (k: string) => { if (['hand', 'beacon', 'melted', 'planted', 'buried', 'lantern', 'tin', 'thimble'].includes(k)) this.refresh(); if (k === 'melted') this.placeShards(); }); on('talk', () => hushCards(true)); on('talkend', () => { if (!G.scene?.on) hushCards(false); if (G.wantEnding) G.ending?.start(); }); on('scene', (o: boolean) => hushCards(o && !G.sceneCards));
+    on('flag', (k: string) => { if (['hand', 'beacon', 'melted', 'planted', 'buried', 'lantern', 'tin', 'thimble'].includes(k)) this.refresh(); if (k === 'melted') this.placeShards(); }); on('talk', () => hushCards(true)); on('talkend', () => { if (!G.scene?.on) hushCards(false); if (G.wantEnding) G.ending?.start(G.wantEnding === 'home' ? 'home' : 'end'); }); on('scene', (o: boolean) => hushCards(o && !G.sceneCards));
     on('arrive', (i: number, first: boolean) => { this.t = 0; if (first) this.think('era' + i, { delay: 5.5 }); if (i === 2) this.think('home', { delay: 5 }); if (i === 5 && flag('lantern') === 'placed') this.think('light5', { delay: 13 }); if (i === 5 && flag('lantern') === 'have') this.think('nolight5', { delay: 13 }); }); on('beacon', () => this.beacon()); on('thawed', () => this.placeShards());
     on('unshielded', () => { if (said('t.torch') && G.fire.k > 0) return; this.think(inp.device === 'touch' ? 'torchtouch' : 'torch'); }); on('gust', (w: string) => { if (w === 'warn' && G.player.torch && G.fire.k > 0) this.think('gust'); }); on('carry', (k: string) => { if (k === 'torch') this.think(inp.device === 'touch' ? 'torchtouch' : 'torch', { delay: 1 }); }); on('torchout', () => { this.think('out', { again: (save.f.tOut ?? 0) < 3 }); }); on('hearth', (n: number) => { if (n === 1) this.think('hearth'); if (n >= 5) this.think('hearths'); });
     on('state', (s: string) => { if (s === 'swim' && G.era === 2 && !got(2)) this.think('swimhint', { delay: 1.5 }); if (s === 'boat') this.think('water', { delay: 1 }); if (s === 'zip') this.noted.add('zip'); }); on('ridden', (o: boolean) => { if (o) this.think('ridden', { delay: 4 }); }); on('pick', () => this.think('ferns')); on('refuse', () => { if (!save.shards.length) this.think('board'); });
@@ -94,7 +95,7 @@ export class Story {
   // ------------------------------------------------------------------------------------ what next
   private pick(): [string, V3 | null, string?] {
     const n = save.shards.length, machine = V(0, h(0, 0) + 0.6, 0), ps = G.cast.people, who = (id: string): [V3, string] => [(ps[id] as Npc).pos.clone(), id], leave = (): [string, V3] => [n >= 5 && !been(5) ? 'shore' : flag('wax2') ? 'gohome' : 'leave', machine];
-    if (flag('ended')) return ['free', null];
+    if (flag('ended')) return G.climb?.goal() ?? ['free', null];
     switch (G.era) {
       case 0: return !got(0) ? ['nest', on2(AT.pinnacle as XZ, 1)] : !flag('seed') && !flag('planted') ? ['seed', this.seed.position.clone()] : leave();
       case 1: { const torch = G.player.hand.kind === 'torch' && G.fire.k > 0; if (!said('haz.hello') && !(got(1) && flag('beacon'))) return ['hazel', ...who('hazel')]; if (!got(1)) return flag('melted') ? ['ice', this.shards[1].position] : torch ? ['ice', on2(CAMP.ice, 0.6)] : ['torch', this.fireNear()]; if (!flag('beacon')) return torch ? ['beacon', on2(CAMP.wood)] : ['torch', this.fireNear()]; return leave(); }
@@ -116,7 +117,7 @@ export class Story {
   }
   /** Things that are noticed by walking up to them. */
   private near() {
-    if (G.mode !== 'play' || G.talk.active || visiting()) return; const p = G.player.pos, e = G.era, within = (at: XZ, r: number) => Math.hypot(p.x - at[0], p.z - at[1]) < r, plot = AT.plot as XZ, stone = AT.stone as XZ;
+    if (G.mode !== 'play' || G.talk.active || visiting() || stage.on) return; const p = G.player.pos, e = G.era, within = (at: XZ, r: number) => Math.hypot(p.x - at[0], p.z - at[1]) < r, plot = AT.plot as XZ, stone = AT.stone as XZ;
     if (e === 2) { if (flag('beacon') && within([22, -23], 6.5)) this.effect('ash'); if (flag('hand') && within(stone, 6)) this.effect('hand2'); } else if (e === 0) { if (!got(0)) { if (within(AT.pinnacle as XZ, 34)) this.think('nest'); if (within([52.4, -38.2], 9)) this.think('steam'); } } else if (e === 1) { if (!flag('melted') && within(CAMP.ice, 13)) this.think('ice'); }
     else if (e === 3) { if (flag('buried') && within(houseAt(0, 9), 13)) this.effect('museum'); if (!flag('buried') && within(houseAt(0, 9), 12)) this.think('museum'); if (flag('planted') && within(plot, 12)) this.effect('tree3'); }
     else if (e === 4) { if (flag('planted') && within(plot, 15)) { this.effect('tree4'); if (!got(4)) this.think('climb', { delay: 5 }); } if (!flag('planted') && within(plot, 13)) this.think('nospot'); } else if (e === 5) { if (flag('planted') && within(plot, 17)) this.effect('tree5'); if (flag('hand') && within(stone, 6)) { this.effect('hand5'); } else if (within(stone, 6)) this.think('mystone'); if (flag('lantern') === 'placed' && this.t > 9) this.effect('light5'); }

@@ -8,11 +8,12 @@ import type { Feeling, Human, Pose } from '../actors/human';
 import { blocked, groundAt } from '../world/colliders';
 import { hold } from './interact';
 import { floor, surface, type Act, type Giant, type V3 } from './giants';
+import { stage as loft } from './stage';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), A = V(), B = V(), UP = V(0, 1, 0);
 export type Beat = 'off' | 'offer' | 'cut' | 'rise' | 'top' | 'dive' | 'hit' | 'land' | 'pat';
 /** How high one has to go to come down like that. */
-const HIGH = 17;
+const HIGH = 17, /** …and under a roof. */ ROOF = 10;
 /**
  * The last word in an argument with something the size of a house: a look, a leap against the sun, and an umbrella coming
  * down like the lid on a teapot. Everything here is paced in real seconds; the picture is cut like a film.
@@ -27,6 +28,7 @@ export class Finale {
   stop() { if (!this.on) return; const P = G.player, F = G.r.fx; this.st = 'off'; this.g = null; F.manga.value.x = 0; F.flash.value = 0; F.speed.value = 0; this.rush.set(0, 0, 0); G.brolly.spin = 0; hold('finale', false); P.frozen = false; if (P.state === 'finale') { const y = groundAt(P.pos.x, P.pos.z, P.pos.y).y; P.stand(P.pos.x, P.pos.z, y); } emit('giant', null, 'over'); }
   /** Dry ground near a spot, at about this distance from the giant, with nothing in front of the camera: the best there is, and rather this side than that. */
   private spot(g: Giant, a: number, l: number, o: V3) {
+    if (loft.on) { /* somewhere on the terrace that is not somebody's doorstep */ let most = -1e9; for (let i = 0; i < 24; i++) { const q = a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.27, x = g.pos.x + Math.sin(q) * l, z = g.pos.z + Math.cos(q) * l, [u, w] = G.tower.into(x, z), k = -Math.max(0, Math.hypot(u, w) - loft.r + 1.2) * 5 - Math.max(0, -11.5 - w) * 5 - i; if (k > most) { most = k; o.set(x, loft.y, z); } } return o; }
     let best = -1; for (let i = 0; i < 16; i++) {
       const q = a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.22, s = Math.sin(q), c = Math.cos(q), x = g.pos.x + s * l, z = g.pos.z + c * l, y = floor(x, z); if (!((G.iceY != null || y > U.uWater.value + 0.05) && G.terrain.normal(x, z, B).y > 0.8)) { if (best < 0) o.set(x, y, z); continue; }
       let free = 1; for (let f = 0; f <= 4.2 && free; f += 0.7) for (const w of [0, -1.1, 1.1, -2.1, 2.1]) if (blocked(x + s * f + c * w, y + 1.4, z + c * f - s * w, 0.3)) { free = 0; break; } const k = 1 + free * 40 - i; if (k > best) { best = k; o.set(x, y, z); } if (free) break;
@@ -48,7 +50,7 @@ export class Finale {
     const close = (k: number) => { h.eyes(A); h.facing(B); S.pos.copy(A).addScaledVector(B, 0.86 - 0.12 * k); S.pos.x += this.side.x * 0.12; S.pos.z += this.side.z * 0.12; S.pos.y -= 0.01; S.look.copy(A).addScaledVector(UP, -0.022); S.fov = 21; }; close(0); cam.to(S, 0); let glint = false;
     yield* this.wait(1.45, (q) => { close(q); if (!glint && q > 0.62) { glint = true; emit('giant', g, 'glint', h.eyes(A).addScaledVector(this.side, -0.05)); this.mood = 'smug'; } });
     // ---- up
-    this.go('rise'); emit('giant', g, 'launch', P.pos); g.face(this.hit); const near = clamp(Math.hypot(this.hit.x - this.from.x, this.hit.z - this.from.z) - 4.5, 0, 5); this.top.copy(this.from).addScaledVector(this.dir, -near * 0.6).setY(this.from.y + HIGH); this.mood = 'firm'; let up = false;
+    this.go('rise'); emit('giant', g, 'launch', P.pos); g.face(this.hit); const near = clamp(Math.hypot(this.hit.x - this.from.x, this.hit.z - this.from.z) - 4.5, 0, 5); this.top.copy(this.from).addScaledVector(this.dir, -near * 0.6).setY(this.from.y + (loft.on ? ROOF : HIGH)); this.mood = 'firm'; let up = false;
     S.pos.copy(this.from).addScaledVector(this.dir, 3.6).addScaledVector(this.side, -1.9); S.pos.y = floor(S.pos.x, S.pos.z) + 0.42; S.look.copy(this.from).setY(this.from.y + 1.1); S.fov = 62; cam.to(S, 0);
     yield* this.wait(1.05, (q, dt) => {
       const e = clamp((q - 0.2) / 0.8), k = 1 - (1 - e) ** 2.6; if (e > 0 && !up) { up = true; emit('giant', g, 'leap', this.from); if (!calm) cam.shakeAmt = 1.1; fx.burst(26, { x: this.from.x, y: this.from.y + 0.2, z: this.from.z, size: 0.6, grow: 2, life: 0.9, hex: g.dust, a: 0.8, vy: 1, drag: 2.4 }, 0.4, 7); for (let i = 0; i < 3; i++) fx.add({ x: this.from.x, y: this.from.y + 0.16 + i * 0.5, z: this.from.z, size: 0.5, grow: 9 - i * 2, life: 0.4 + i * 0.06, kind: 7, hex: '#fff4c8', a: 1, wind: 0, drag: 0 }); }

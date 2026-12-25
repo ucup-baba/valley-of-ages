@@ -1,9 +1,9 @@
 import { G } from '../core/g';
 import { clamp, lerp } from '../core/math';
 
-/** Simple solids. `c` cylinder, `b` turned box, `r` ramp (box with a sloping top), `d` dome. */
+/** Simple solids. `c` cylinder, `b` turned box, `r` ramp (box with a sloping top), `d` dome; and `o`, a hoop, which is a wall for whoever is inside it. */
 export interface Col {
-  t: 'c' | 'b' | 'r' | 'd'; x: number; z: number; y0: number; y1: number; r?: number; hx?: number; hz?: number; c?: number; s?: number; ya?: number; yb?: number;
+  t: 'c' | 'b' | 'r' | 'd' | 'o'; x: number; z: number; y0: number; y1: number; r?: number; hx?: number; hz?: number; c?: number; s?: number; ya?: number; yb?: number;
   /** Platform only: you can land on it, but it never blocks from the side or from below. */ thin?: boolean;
   noStand?: boolean; noCam?: boolean; tag?: string; bounce?: number; surf?: string; vx?: number; vz?: number;
 }
@@ -12,7 +12,7 @@ const CELL = 8;
 
 const inside = (c: Col, x: number, z: number, pad: number) => {
   const dx = x - c.x, dz = z - c.z;
-  if (c.t === 'c' || c.t === 'd') return dx * dx + dz * dz <= (c.r + pad) ** 2;
+  if (c.t === 'c' || c.t === 'd') return dx * dx + dz * dz <= (c.r + pad) ** 2; if (c.t === 'o') return false;
   return Math.abs(dx * c.c - dz * c.s) <= c.hx + pad && Math.abs(dx * c.s + dz * c.c) <= c.hz + pad;
 };
 export function topAt(c: Col, x: number, z: number): number {
@@ -64,6 +64,7 @@ export function pushOut(p: { x: number; z: number }, r: number, y0: number, y1: 
     for (const c of all(p.x, p.z, r + 0.5)) {
       if (c.thin || skip?.includes(c) || c.y0 >= y1) continue;
       const dx = p.x - c.x, dz = p.z - c.z;
+      if (c.t === 'o') { const d = Math.hypot(dx, dz), m = c.r - r; if (c.y1 > y0 && d > m && d < c.r + 3) { p.x = c.x + (dx / d) * m; p.z = c.z + (dz / d) * m; hit = c; moved = true; } continue; }
       if (c.t === 'c' || c.t === 'd') {
         let R = c.r;
         if (c.t === 'd') { const k = clamp((y0 + step - c.y0) / (c.y1 - c.y0)); if (k >= 1) continue; R = c.r * Math.sqrt(1 - k * k); } else if (c.y1 <= y0 + step) continue;

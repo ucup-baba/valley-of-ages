@@ -13,21 +13,23 @@ export const actorMaterial = () => (shared ??= toonMaterial());
  * where each joint is (in model space) and which way it faces, with no parent chain to unwind.
  */
 // ------------------------------------------------------------------------------------------------ shapes that can wait
-let forAge: number | null = null; const waiting: { age: number; draw: () => void }[] = [];
+let forAge: number | null = null; const waiting: { age: number; /** Says whether there is more of it to come. */ draw: () => boolean }[] = [];
 /** The age on stage while things are being made, or null to make everything at once. */
 export const stage: { age: number | null } = { age: null };
 /** Whoever is made inside `f` has bones at once, but gets a shape only when somebody asks for that age (see `drawUp`): nobody can see them yet. */
 export function ofAge<T>(age: number, f: () => T, /** Not even for the age on stage: it is a long way off, and large. */ later = false): T { const was = forAge; forAge = stage.age == null || (age === stage.age && !later) ? null : age; try { return f(); } finally { forAge = was; } }
 /** Draws the next shape of an age that is still waiting. False when there is none. */
-export function drawUp(age: number): boolean { const i = waiting.findIndex((w) => w.age === age); if (i < 0) return false; waiting.splice(i, 1)[0].draw(); return true; }
+export function drawUp(age: number): boolean { const i = waiting.findIndex((w) => w.age === age); if (i < 0) return false; const w = waiting[i]; if (!w.draw()) waiting.splice(waiting.indexOf(w), 1); return true; }
 /** How many are waiting. */
 export const undrawn = () => waiting.length;
 /** Whether somebody of this age is still without a shape. */
 export const owed = (age: number) => waiting.some((w) => w.age === age);
+/** How a shape is made: at once, or in several sittings. */
+export type Make = () => THREE.BufferGeometry | Generator<void, THREE.BufferGeometry>;
 /** A shape, or an empty one that fills in later: whoever holds it need not know which. */
-export function shape(make: () => THREE.BufferGeometry): THREE.BufferGeometry {
-  if (forAge == null) return make(); const g = new THREE.BufferGeometry(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
-  waiting.push({ age: forAge, draw: () => { const m = make(); for (const k in m.attributes) g.setAttribute(k, m.attributes[k]); g.setIndex(m.index); if (m.boundingSphere) g.boundingSphere!.copy(m.boundingSphere); } }); return g;
+export function shape(make: Make): THREE.BufferGeometry {
+  if (forAge == null) { const m = make(); if (m instanceof THREE.BufferGeometry) return m; for (;;) { const r = m.next(); if (r.done) return r.value; } } let work: ReturnType<Make> | null = null; const g = new THREE.BufferGeometry(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
+  waiting.push({ age: forAge, draw: () => { let m = (work ??= make()); if (!(m instanceof THREE.BufferGeometry)) { const r = m.next(); if (!r.done) return true; m = r.value; } for (const k in m.attributes) g.setAttribute(k, m.attributes[k]); g.setIndex(m.index); if (m.boundingSphere) g.boundingSphere!.copy(m.boundingSphere); return false; } }); return g;
 }
 export class Rig {
   root = new THREE.Group();
@@ -41,9 +43,9 @@ export class Rig {
     this.geo.S = new Buf(false, true);
   }
   /** The drawn outline, for people. */ ink: THREE.Mesh | null = null;
-  /** With `like`, wears the shape of another body of the same make instead of its own. `draw` puts the shape down with this rig's pen: now, or when its age comes. */
-  finish(mat: THREE.Material = actorMaterial(), line: boolean | THREE.ShaderMaterial = false, like?: Rig, draw?: () => void): this {
-    const pen = this.geo, g = like ? like.mesh.geometry : shape(() => { draw?.(); return pen.S.geometry(false); });
+  /** With `like`, wears the shape of another body of the same make instead of its own. `draw` puts the shape down with this rig's pen: now, or when its age comes, and in one go or several. */
+  finish(mat: THREE.Material = actorMaterial(), line: boolean | THREE.ShaderMaterial = false, like?: Rig, draw?: () => void | Generator<void>): this {
+    const pen = this.geo, g = like ? like.mesh.geometry : shape(function* () { const d = draw?.(); if (d) yield* d; return pen.S.geometry(false); });
     this.mesh = new THREE.SkinnedMesh(g, mat);
     for (const b of this.bones) { this.root.add(b); b.updateMatrix(); b.matrixWorld.copy(b.matrix); }
     this.root.add(this.mesh);

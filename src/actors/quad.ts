@@ -4,6 +4,7 @@ import { clamp, damp, dampAngle, ease, lerp, mixHex, smooth, TAU, wrapPi } from 
 import { Buf, Geo } from '../world/geo';
 import { heroPlain, type Skin } from '../render/hero';
 import { Rig, aim, ik, shape } from './rig';
+import { under } from '../game/stage';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 type V3 = THREE.Vector3; type Q4 = THREE.Quaternion;
@@ -69,7 +70,7 @@ export class Quad {
   rig: Rig; root: THREE.Group; feet: Foot[] = []; phase = 0; v = 0; yaw = 0; clock: number; head = new THREE.Object3D(); crown = new THREE.Object3D(); mouth = new THREE.Object3D(); /** Moves with the back; its origin is on the skin. */ saddle = new THREE.Object3D();
   /** What it would like to be doing. */ goal = { np: 0, nc: 0, hp: 0, ny: 0, sit: 0, lie: 0, rear: 0, tail: 0, wag: 0.2, jaw: 0, ear: 0, trunk: 0, crouch: 0, roll: 0, hop: 0, /** Front end down, tail up: come and play. */ bow: 0, /** Left front paw to the mouth. */ paw: 0, /** Eyes shut. */ lid: 0, /** Turned at the waist. */ twist: 0, /** Wings, if any: folded or spread, and beating. */ wing: 0, flap: 0, /** Whatever goes round, goes round this fast. */ spin: 0, /** Feet up off the ground, for going on wheels or on nothing. */ tuck: 0 }; /** Metres walked, for things on wheels. */ went = 0; cur = { ...this.goal };
   look: V3 | null = null; /** World point the head should be at, and how much it insists. */ reach: V3 | null = null; reachW = 0; hands: [V3, V3] | null = null; /** Where a front foot has better things to do than stand: the place, and how much it is there. */ claw: [V3, V3] = [V(), V()]; clawW: [number, number] = [0, 0]; private wink = 3; rate = 3.2;
-  ground = (x: number, z: number) => { const h = G.terrain.h(x, z); return G.iceY != null && h < G.iceY ? G.iceY : h; };
+  ground: (x: number, z: number) => number = under;
   onStep: (i: number, v: number, p: V3) => void = () => {}; /** Off the ground: the feet go with the body. */ air = false; private airK = 0; private gf = 0; private gh = 0; private lastYaw = 0; private turn = 0; private bobA = 0; private lo: THREE.SkinnedMesh; private limF = 0; private limH = 0; private seedd: number; private skip = 0; private acc = 0;
   constructor(public d: QuadDef, public s = 1, seed = 1, skin?: Skin) {
     this.seedd = seed; this.clock = seed * 5.31; const names: Record<string, [number, number, number]> = { hip: [0, d.hip, -d.len / 2], mid: [0, (d.hip + d.sh) / 2, 0], sh: [0, d.sh, d.len / 2] }, nb = [d.sh + d.neck.y, d.len / 2 + d.neck.z];

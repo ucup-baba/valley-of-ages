@@ -9,12 +9,12 @@ import { MACHINE } from '../actors/machine';
 /** Sitting in the machine and going when. The valley follows `G.s`; there is nothing to load. */
 export class Travel {
   open = false; lever = 0; hold = 0; drag: number | null = null; s = 2; speed = 0; private vel = 0; private auto: { a: number; b: number; t: number; T: number } | null = null; private from = 2; private away = false; private angle = 0; private refuse = 0; private lastDet = 2; /** The lever is only falling back after a trip by emblem; it means nothing by it. */ private slack = false; private fov = 46; /** Somebody else has the lever, and this one is holding on: on the way, or just arrived. */ along: 'going' | 'there' | null = null; private off = 0;
-  /** How often the sun goes round between two ages, and how often from the next one on. The further, the faster, the fewer: night must not follow day more than three times a second. */ private days = 5; private pace = 5; private leg = -1;
+  /** How often the sun goes round between two ages, and how often from the next one on. The further, the faster, the fewer: night must not follow day more than three times a second. */ private days = 5; private pace = 5; private leg = -1; /** Time going by for somebody who isn't in the machine at all. */ private tour: { a: number; b: number; t: number; T: number; /** Days, all in all. */ n: number; done?: () => void } | null = null;
   /** The machine runs on one piece of crystal; the last age needs the whole of it. */
   get powered() { return save.shards.length > 0; }
   get whole() { return save.shards.length >= 5; }
   allowed(i: number) { return !G.both.waits && i >= 0 && i <= 5 && (i === this.from && !this.away || this.powered) && (i < 5 || this.whole); }
-  get moving() { return this.away || Math.abs(this.s - Math.round(this.s)) > 0.0005; }
+  get moving() { return !!this.tour || this.away || Math.abs(this.s - Math.round(this.s)) > 0.0005; }
 
   board() {
     if (this.open || this.along) return; const p = G.player; this.open = true; this.s = this.from = G.era; this.away = false; this.auto = null; this.lever = this.hold = this.vel = 0; this.slack = false; this.drag = null; this.angle = 0;
@@ -43,6 +43,12 @@ export class Travel {
     if (!this.open || this.auto || i === Math.round(this.s) && !this.moving) return; if (!this.allowed(i)) { this.deny(i); return; }
     const d = Math.abs(i - this.s); this.auto = { a: this.s, b: i, t: 0, T: (2.3 + 1.35 * d) * (settings.reduceMotion ? 0.7 : 1) }; this.pace = clamp(Math.floor((1.55 * this.auto.T) / d), 1, 5); this.depart();
   }
+  /** The valley goes by while one stays where one is. No arrival either: nobody has gone anywhere. */
+  drift(b: number, T: number, done?: () => void) { const a = G.era; this.s = this.from = this.lastDet = a; this.leg = -1; /* one stands in the middle of it, and not behind a lamp: one day a storey, however far it is, and let the shadows be seen to go round */ this.tour = { a, b, t: 0, T, n: settings.reduceMotion ? 1 : clamp(Math.round(T / 6), 1, 3), done }; }
+  /** Never mind the rest of it. */
+  cut() { const T = this.tour; if (!T) return; T.t = T.T; this.update(0); }
+  /** Another life, or somebody else's journey: this one stands still, in age `e`. */
+  halt(e: number) { this.open = false; this.tour = null; this.s = e; this.speed = 0; }
   deny(i: number) { if (G.real < this.refuse) return; this.refuse = G.real + 1.2; emit('refuse', i); }
   private depart() { if (this.away) return; this.away = true; this.leg = -1; this.from = Math.round(this.s); emit('depart', this.from); }
   private arrive(i: number) {
@@ -53,7 +59,8 @@ export class Travel {
   private shoot(sec: number) { const a = 0.35 + Math.sin(this.angle) * 0.22, tall = innerWidth / innerHeight < 0.8, d = tall ? 9.2 : 7.6, y = G.terrain.h(0, 0); G.cam.to({ pos: new THREE.Vector3(Math.sin(a) * d, y + (tall ? 2.6 : 2.15), Math.cos(a) * d), look: new THREE.Vector3(0, y + (tall ? 0.9 : 1.15), 0), fov: this.fov }, sec); }
 
   update(dt: number) {
-    const M = G.machine; if (this.along) {
+    const M = G.machine, tour = this.tour; if (tour) { tour.t += dt; this.s = lerp(tour.a, tour.b, ease(tour.t / tour.T)); if (tour.a !== tour.b) this.whirl(); if (tour.t >= tour.T) { this.tour = null; this.s = this.from = tour.b; G.world.setEra(tour.b); G.enterEra(tour.b); emit('drifted', tour.b, tour.a); tour.done?.(); } M.update(dt, 0, 0); return; }
+    if (this.along) {
       const w = G.both.friend.when; if (this.along === 'going') { this.s = w.s; this.speed = damp(this.speed, w.speed, 8, dt); this.lever = w.lever; this.whirl(); } else { this.speed = damp(this.speed, 0, 4, dt); this.lever = damp(this.lever, 0, 8, dt); if ((this.off -= dt) < 0) { this.hop(); return; } } this.gaze(dt); return;
     }
     if (!this.open) { const w = G.both?.pilot; this.speed = damp(this.speed, w ? w.speed : 0, 5, dt); this.lever = damp(this.lever, w ? w.lever : 0, 12, dt); M.update(dt, this.speed, this.lever); return; }
@@ -67,7 +74,7 @@ export class Travel {
     if (this.away) this.whirl(); const v = Math.abs(this.s - s0) / Math.max(dt, 1e-3); this.speed = damp(this.speed, this.away ? clamp(0.25 + v * 1.7) : 0, this.away ? 3 : 4, dt); this.gaze(dt); G.leverBall = M.ball.getWorldPosition(new THREE.Vector3());
   }
   /** The valley in between. */
-  private whirl() { const k = Math.floor(this.s), f = this.s - k; if (k !== this.leg || f < 0.0005) { this.leg = k; this.days = this.pace; } G.world.sunSpin = f < 0.0005 ? 0 : f * TAU * (settings.reduceMotion ? 1 : this.days); G.world.apply(this.s); const det = Math.round(this.s); if (det !== this.lastDet) { this.lastDet = det; emit('detent', det); } }
+  private whirl() { const k = Math.floor(this.s), f = this.s - k; if (k !== this.leg || f < 0.0005) { this.leg = k; this.days = this.pace; } const q = this.tour, u = q ? (this.s - q.a) / (q.b - q.a) : 0; G.world.sunSpin = q ? (u < 0.0005 || u > 0.9995 ? 0 : u * TAU * q.n * Math.sign(q.b - q.a)) : f < 0.0005 ? 0 : f * TAU * (settings.reduceMotion ? 1 : this.days); G.world.outside = !!q; G.world.apply(this.s); const det = Math.round(this.s); if (det !== this.lastDet) { this.lastDet = det; emit('detent', det); } }
   private gaze(dt: number) {
     this.angle += dt * 0.11; const c = G.cam; if (c.shot) { const a = 0.35 + Math.sin(this.angle) * 0.22, tall = innerWidth / innerHeight < 0.8, d = (tall ? 9.2 : 7.6) - this.speed * 0.5, y = G.terrain.h(0, 0); c.shot.pos.set(Math.sin(a) * d, y + (tall ? 2.6 : 2.15), Math.cos(a) * d); c.shot.fov = this.fov + this.speed * 6; }
     G.r.fx.speed.value = settings.reduceMotion ? 0 : damp(G.r.fx.speed.value, this.speed * 0.45, 5, dt); G.machine.update(dt, this.speed, this.lever);

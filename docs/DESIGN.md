@@ -22,7 +22,7 @@ Dokumen kerja. Spesifikasi asli: `prompt-valley-of-ages.md` (dari pengguna). Di 
 | S | the Stone | 16,-27 | gundukan; galian 1899 dan tumpukan suar 12.000 SM di sebelahnya |
 | H | Rumah / kemah / kota / sphinx | -46,-18 | teras datar y 4.6 |
 | L | Danau | -30,54 r31 | terbuka ke laut di azimut 175..232 |
-| I | Pulau | -36,60 | puncak 2.0; pecahan 1; fonograf di Shore |
+| I | Pulau | -36,60 | puncak 2.0; pecahan 1; fonograf di Shore; Menara Jam di atasnya (y 30 ke atas) |
 | P | Menara batu | 62,-44 | tinggi 25; sarang |
 | R | Batu tinggi | -30,-80 | bukit 13 + batu; lentera pennalo |
 | T | Petak pohon | 36,38 | pohon dari biji |
@@ -53,6 +53,9 @@ Muka air: Giants 1.5, Winter 0 (es), Home 0, City 0, Garden -0.3, Shore -2.1 (su
 | `lantern` = have/placed/shore | 802.701 | Shore + ending |
 | `letter` = have/read, `letterRead` = zaman | kapan saja | ending |
 | `thimble` = have/given | 1899 → 12.000 SM | 1899 (galian) + ending |
+| `ended` | adegan penutup | Menara Jam muncul di keenam zaman |
+| `tower` = lantai, rekor, benih acak | di menara | peta, jurnal, tinggi menara |
+| `homed` | sebelas menit dibawa pulang | meja teh dan jam dapur 1899; menara tumbuh lagi |
 
 ## Tambahan atas permintaan pengguna
 
@@ -140,11 +143,44 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 - Yang kalah berjabat tangan, lalu bisa ditunggangi (`game/colossus.ts`): empat berjalan, satu terbang (`game/moonback.ts`), satu berenang.
 - Ruang di layar dijaga: kamera mundur supaya kepala raksasa dan pemain selalu terlihat bersama, juga di layar HP.
 
+### Menara Jam
+
+Bab tambahan setelah ceritanya tamat. Ending aslinya tidak diubah. Alasannya sudah ada sejak awal: jam dapur Penhallow terlambat sebelas menit karena Merryn pernah membongkarnya "untuk melihat di mana waktunya disimpan".
+
+**Bangunannya** (`src/world/tower/`)
+
+- Satu menara untuk keenam zaman, jadi ia digambar di luar zaman. Tiap lantai memakai bahan, hiasan, dan udara satu zaman (`dress.ts`, `airs.ts`), dan dari luar warnanya mengikuti zaman yang sedang dikunjungi.
+- Lantai yang dipijak adalah satu piringan yang bergerak naik di dalam menara. Dengan begitu sebelas lantai, juga lantai ke-300, hanya butuh bangunan setinggi yang terlihat.
+- Disusun sedikit demi sedikit di sela bingkai, dan baru dibuat kalau ceritanya sudah tamat.
+
+**Naiknya** (`src/game/climb.ts`)
+
+- Lantai berikutnya selalu dimulai pemain sendiri, dengan memutar kunci. Selama naik, waktunya hanyut ke zaman lantai itu (`Travel.drift`), satu hari penuh per lantai: senja, malam berbulan, fajar (`World.outside`). Kalau siang dan malam berganti secepat di mesin, bayangan pilarnya membuat seluruh gambar berkedip lebih dari tiga kali per detik.
+- Gerbang keluar bisa dipakai kapan saja. Lantai terakhir tersimpan, dan simpanan lama tidak perlu diubah.
+- Setelah menitnya dibawa pulang, tiap sebelas lantai berakhir di teras burung kukuk. Kalau ia kalah lagi, terasnya terbang, sebelas lantai baru tumbuh di bawahnya, dan itu jadi titik mulai yang baru.
+
+**Isi lantainya** (`trials.ts`, `perils.ts`)
+
+- Sepuluh lantai pertama ditulis satu per satu, supaya tiap lantai mengajarkan satu hal. Sesudahnya diacak dari benih yang tersimpan, jadi lantai yang sama selalu berisi sama, juga untuk dua pemain.
+- Tujuh gangguan: bandul, lonceng, jarum besar, angin, jalur, lampu padam, dan zaman yang tertukar. Semuanya diberi tanda dulu, bisa dihindari dengan melompat atau bergeser, dan juga mengenai lawan.
+- Tiap tiga lawan yang pulang menuangkan satu cangkir. Lantai tinggi menambah jumlah lawan, bukan sekadar membuatnya lebih alot.
+- Kalau pemain kalah di lantai cerita, percobaan berikutnya sedikit lebih ringan: lawannya lebih cepat lelah, datangnya lebih sedikit, dan akhirnya satu gangguan ditiadakan (`Trial.lapse`). Semua orang harus bisa sampai ke puncak. Di lantai tanpa batas keringanan ini tidak ada.
+- Kalau perkelahian dimatikan, tiap lantai berisi menit lepas yang harus ditangkap, dan burungnya keluar sendiri untuk berkenalan.
+
+**Burung kukuk** (`bouts/cuckoo.ts`, `actors/clockbird.ts`)
+
+- Ia terlambat: tiap pukulan datang sekali, lalu sekali lagi 1,3 detik kemudian sebagai bayangan emas (`render/echo.ts`). Yang bisa diingat bisa dihindari.
+- Tiga babak: di ujung lengan jamnya, terbang bebas, lalu terlalu kencang diputar.
+
+**Penutupnya** (`homecoming.ts`) berjalan mengikuti musiknya, dihitung dalam birama, bukan detik. Jadi gambar, teks, dan lagunya selalu bertemu di tempat yang sama. Jam dapurnya sengaja dimundurkan lagi, karena sebelas menit itu memang enaknya dipakai setiap hari.
+
+**Berdua** (`roped.ts`): keduanya naik, berputar, dan turun bersama. Yang lebih dulu selesai melihat adegannya menunggu di lantai itu. Yang datang belakangan langsung dibawa ke lantai tempat tuan rumah berada. Adegan penutupnya tampil di dua layar, dan masing-masing melihat dirinya sendiri di meja teh.
+
 ### Main berdua
 
 **Saling menemukan** (`src/net/`)
 
-- Situsnya cuma berkas statis tanpa server sendiri, jadi dua perangkat disambungkan langsung lewat WebRTC (`link.ts`). Semua yang harus diketahui satu sama lain muat dalam satu kode pendek, yang bisa berupa kode QR (`qr.ts`, `scan.ts`) atau teks.
+- Situsnya cuma berkas statis tanpa server sendiri, jadi dua perangkat disambungkan langsung lewat WebRTC (`link.ts`). Angka `TONGUE` di berkas itu harus naik tiap kali isi percakapan dua perangkat berubah, karena yang satu bisa saja masih menyimpan versi lama. Dua versi yang berbeda saling menolak dengan penjelasan. Semua yang harus diketahui satu sama lain muat dalam satu kode pendek, yang bisa berupa kode QR (`qr.ts`, `scan.ts`) atau teks.
 - Gabung langsung (`meet.ts`): semua perangkat di belakang satu router punya alamat internet yang sama. Dari alamat itu, dengan PBKDF2 200.000 putaran, tiap game menghitung sendiri nama laci dan kunci AES-GCM di papan pengumuman umum (`boards.ts`, klien MQTT kecil buatan sendiri). Yang satu rumah sampai pada laci yang sama.
 - Papannya dua, EMQX dan HiveMQ. Yang ketiga, Mosquitto, hanya ditanya kalau salah satunya tidak menjawab. Papan ini milik orang lain dan gratis, jadi semuanya tetap berjalan tanpa mereka: jalur kode QR tidak memakainya.
 - Satu alamat IPv4 bisa dipakai beberapa rumah. Alamat IPv6 membedakannya: catatan dari rumah yang jelas berbeda diabaikan. Di dalam kode hanya ada alamat IPv4 lokal, jadi tetangga yang namanya sempat muncul tetap tidak bisa masuk.
@@ -189,7 +225,7 @@ Spesifikasi menulis "tidak ada musuh, pertarungan, nyawa". Permintaan berikut da
 
 - Seluruh lembah dibentuk di perangkat pemain, jadi lamanya ditentukan prosesor, bukan unduhan.
 - Hewan dan burung sejenis memakai satu bentuk bersama. Yang pertama dibentuk, sisanya meminjam (`MADE` di `actors/quad.ts` dan `actors/birds.ts`, `like` untuk lawan).
-- Shader dikirim ke kartu grafis sejak awal lewat `Renderer.prime`, supaya selesai selagi zaman berikutnya masih disusun.
+- Shader dikirim ke kartu grafis sejak awal lewat `Renderer.prime`, supaya selesai selagi zaman berikutnya masih disusun. Yang baru dibuat selagi bermain, seperti menara dan burungnya, dikirim satu per satu supaya tidak ada jeda.
 - Gambar zaman lain untuk adegan pembuka dan jurnal diambil sekali potret (`Renderer.plates`), lalu dibaca tanpa menghentikan halaman.
 - Pekerjaan dipotong kira-kira tiap 12 ms supaya gambar rancangan di halaman judul tetap bergerak.
 - Tokoh dan hewan di zaman lain hanya mendapat rangkanya dulu. Bentuknya menyusul sedikit demi sedikit selama halaman judul terbuka (`stage` di `actors/rig.ts`, `chores` di `main.ts`). Yang menekan Mulai sebelum selesai melihat kemajuannya dalam persen (`tools/start.mjs`).

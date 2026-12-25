@@ -5,10 +5,12 @@ import { L, type Tx } from '../core/i18n';
 import { clamp, damp, lerp, smooth, TAU, turnTo, wrapPi } from '../core/math';
 import { rng, type Rng } from '../core/rng';
 import { settings } from '../core/settings';
-import { save, touch, writeSave } from '../core/state';
+import { flag, save, setFlag, touch, writeSave } from '../core/state';
 import { foeSkin, foeUniforms, type FoeU } from '../render/hero';
 import { Beam, Bolts, bubble, Marks, type MarkKind } from '../render/marks';
 import { U } from '../render/uniforms';
+import { gilded } from '../render/echo';
+import { hand } from '../actors/giants/cuckoo';
 import { crystal } from '../actors/giants/kit';
 import { ofAge, owed, stage } from '../actors/rig';
 import { ARENAS, type Arena } from '../world/arenas';
@@ -16,6 +18,7 @@ import type { Air } from '../world/world';
 import type { Col } from '../world/colliders';
 import { model } from '../world/eraworld';
 import type { Geo } from '../world/geo';
+import { BRASS, cone, GOLD, INK, IVORY, RED } from '../world/tower/kit';
 import { Accord, type Prey } from './accord';
 import { Finale } from './finale';
 import { GIANT } from '../text/giants';
@@ -23,15 +26,18 @@ import { act, hold } from './interact';
 import type { Foe, Hit } from './foes';
 import type { FlyDef, Winged } from './flight';
 import type { Mounts } from './mounts';
+import { stage as loft, under } from './stage';
 
 export type V3 = THREE.Vector3; export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); const A = V(), B = V();
 /** A stretch of behaviour, one frame per `yield`; what comes back is how long the frame was. */
 export type Act = Generator<void, void, number>;
 /** The ground, or the ice on it. */
-export const floor = (x: number, z: number) => { const h = G.terrain.h(x, z); return G.iceY != null && h < G.iceY ? G.iceY : h; };
+export const floor = under;
 /** The ground, or whatever water lies on it. */
-export const surface = (x: number, z: number) => Math.max(floor(x, z), G.iceY != null ? -99 : U.uWater.value);
+export const surface = (x: number, z: number) => Math.max(floor(x, z), G.iceY != null || loft.on ? -99 : U.uWater.value);
 const gentle = () => G.giants.two.mild === 1;
+/** What happens a second time, a little later, is this colour. */
+export const AGAIN = '#ffcf5c';
 
 // ------------------------------------------------------------------------------------------------ what can be hit
 export interface PartDef { id: string; /** Half width and height. */ r: number; h: number; /** Its middle, in the world. */ at: (o: V3) => V3; /** How much it minds. */ mul?: number; /** How much it takes the wind out of it. */ stag?: number; /** Whether it is there to be hit just now. */ when?: () => boolean; /** Glances off. */ hard?: () => boolean }
@@ -71,7 +77,7 @@ export class Zone {
   step(dt: number) { this.k = this.done ? this.k - dt * (this.hot ? 3.4 : 7) : Math.min(1, this.k + dt * 7); if (this.hot) this.hot = Math.max(0.001, this.hot - dt * 4.5); void this.y; return this.k > 0; }
 }
 interface Wave { g: Giant; x: number; z: number; r: number; R: number; v: number; b: Blow; hit: boolean; hex: THREE.Color; w: number; grit: number }
-export type ShotKind = 'rock' | 'ice' | 'coal' | 'can' | 'orb' | 'drop' | 'rocket' | 'pin' | 'bubble';
+export type ShotKind = 'rock' | 'ice' | 'coal' | 'can' | 'orb' | 'drop' | 'rocket' | 'pin' | 'bubble' | 'cone' | 'dart' | 'egg';
 /** Something nasty left lying about: burning, sleepy or electric. */
 interface Patch { g: Giant; x: number; z: number; r: number; t: number; T: number; kind: 'fire' | 'dust' | 'volt'; b: Blow; cool: number; hex: THREE.Color; puff: number }
 export interface Shot { g: Giant; kind: ShotKind; p: V3; v: V3; gy: number; r: number; t: number; life: number; zone: Zone | null; b: Blow; /** Can be sent back with an umbrella. */ bat: boolean; mine: boolean; home: number; trail: number; m: THREE.Object3D | null; spin: V3; hex: string; onLand?: (s: Shot) => void; past?: boolean; /** Goes along the ground. */ roll?: boolean; /** Whom it is after. */ at: Prey }
@@ -101,6 +107,8 @@ export abstract class Giant {
   warn(q: number) { this.u.uWarn.value.w = q <= 0 ? 0 : smooth(0.1, 0.5, q) * (0.6 + 0.4 * Math.sin(this.t * lerp(12, 40, q * q))); }
   get fighting() { return this.st === 'stalk' || this.st === 'act' || this.st === 'stun' || this.st === 'shift'; }
   get won() { return !!save.f.giants?.[this.id]; }
+  /** As it lies there, it can be spoken to. */
+  get open() { return this.st === 'sleep'; }
   /** For making friends: how far from its nose one stands; the camera to the side of that, ahead of it and up; how far behind and above the person it looks, and how wide. */
   readonly meets: { gap: number; cam: [number, number, number]; look: [number, number]; fov: number } = { gap: 0.62, cam: [3.9, 1.0, 1.35], look: [0.9, 1.15], fov: 42 };
   /** It is being thanked, this very moment. */
@@ -164,7 +172,7 @@ export abstract class Giant {
 
   // ---- the fight
   set(st: GiantState, script: Act | null = null) { this.st = st; this.t = 0; this.script = script; }
-  private clear() { this.warn(0); for (const z of this.zones) z.drop(); this.zones.length = 0; for (const b of this.beams) b.off(); }
+  protected clear() { this.warn(0); for (const z of this.zones) z.drop(); this.zones.length = 0; for (const b of this.beams) b.off(); }
   /** Everything as it was before anybody said anything. */
   reset() { this.clear(); this.high = null; this.cue = this.seen = false; this.goal = null; this.prey = G.player; this.hp = this.max = this.base; this.phase = 0; this.stag = this.rage = this.charge = this.flash = this.clock = this.blows = this.taken = 0; this.vx = this.vz = 0; this.pos.set(this.home.x, floor(this.home.x, this.home.z), this.home.z); this.yaw = this.home.yaw; this.last = ''; this.set(this.won ? 'friend' : 'sleep'); this.u.uFlash.value.w = this.u.uWarn.value.w = 0; this.body.place(this.pos, this.yaw); this.settle(); if (this.body.cur) Object.assign(this.body.cur, this.body.goal); }
   /** Woken: a few pictures, which any button cuts short, and then it is serious. */
@@ -179,11 +187,13 @@ export abstract class Giant {
   /** A picture of it, from so far in front and to the side and so high up, looking at a place just as described. */
   protected frame(f: number, side: number, up: number, lf: number, ls: number, lu: number, fov: number) { const S = this.shot; this.ahead(f, side, S.pos); S.pos.y = surface(S.pos.x, S.pos.z) + up; this.ahead(lf, ls, S.look); S.look.y = this.pos.y + lu; S.fov = fov; }
   private staged = false;
+  /** What is left of it when it changes its mind, and when it changes it again. */ readonly gates: readonly [number, number] = [2 / 3, 1 / 3];
   /** Puts the player where the fight will start, facing it, once nobody is looking. */
-  protected stage(l = 9.5) { if (this.staged) return; this.staged = true; const P = G.player, two = G.giants.two; this.ahead(l, two.on ? (two.led ? 1.3 : -1.3) : 0, B); P.place(B.x, B.z, this.yaw + Math.PI); P.frozen = true; }
+  protected stage(l = 9.5) { if (this.staged) return; this.staged = true; const P = G.player, two = G.giants.two; this.ahead(l, two.on ? (two.led ? 1.3 : -1.3) : 0, B); P.place(B.x, B.z, this.yaw + Math.PI, loft.on ? loft.y : undefined); P.frozen = true; }
   /** On its feet, whatever it was doing. */
   protected ready() {}
-  wake() { const two = G.giants.two; if (two.led) { two.ask(this, 'wake'); return; } this.max = this.hp = Math.round(this.base * two.weight); two.tell(this, 'wake', this.max, two.mild); this.rouse(); }
+  /** How much more of it there is than the first time. */ protected get grade() { return 1; }
+  wake() { const two = G.giants.two; if (two.led) { two.ask(this, 'wake'); return; } this.max = this.hp = Math.round(this.base * this.grade * two.weight); two.tell(this, 'wake', this.max, two.mild); this.rouse(); }
   rouse() { this.staged = this.fresh = this.cue = false; this.topple = 0; this.blows = this.taken = 0; this.seen = G.giants.two.watching(this); if (!this.seen) this.staged = true; this.prey = this.seen ? G.player : (G.both?.other ?? G.player); this.set('wake', this.seen ? this.opening() : this.unseen()); }
   begin() { this.set('stalk'); this.cue = false; this.cool = 0.5; this.clock = 0; this.lastHit = 9; if (this.seen || !G.giants.two.on || G.giants.two.near(this)) G.brolly.refill(); G.giants.two.tell(this, 'begin'); }
   /** It has been going on for a while. */
@@ -194,11 +204,11 @@ export abstract class Giant {
   struck(p: Part, h: Hit): 'hit' | 'clang' | 'none' {
     if (!this.fighting || this.st === 'shift') return this.st === 'shift' ? 'clang' : 'none'; const two = G.giants.two; if (two.led) { /* what it is worth is for the host to say */ const hard = !!p.d.hard?.(); two.ask(this, 'hit', this.parts.indexOf(p), { dmg: h.dmg, dx: h.dx, dz: h.dz, push: h.push, kind: h.kind }); if (!hard) { this.flash = 1; this.lastHit = 0; } emit('giant', this, hard ? 'clang' : 'hurt', p.pos, h.kind); return hard ? 'clang' : 'hit'; } if (p.d.hard?.()) { this.tire(STAG[h.kind] * 0.4); emit('giant', this, 'clang', p.pos); return 'clang'; }
     const down = this.st === 'stun', dmg = h.dmg * (p.d.mul ?? 1) * (down ? 1.6 : 1); this.hp -= dmg; this.flash = 1; this.blows++; this.lastHit = 0; emit('giant', this, 'hurt', p.pos, h.kind);
-    const gate = this.phase < 2 ? this.max * [2 / 3, 1 / 3][this.phase] : 0; if (this.hp <= gate) { this.hp = Math.max(gate, 0.001); if (this.phase < 2) this.turnOver(); else this.finished(); return 'hit'; }
+    const gate = this.phase < 2 ? this.max * this.gates[this.phase] : 0; if (this.hp <= gate) { this.hp = Math.max(gate, 0.001); if (this.phase < 2) this.turnOver(); else this.finished(); return 'hit'; }
     if (!down) this.tire(STAG[h.kind] * (p.d.stag ?? 1)); return 'hit';
   }
   /** Winded, a little. At a hundred it goes over. */
-  tire(n: number) { if (!this.fighting || this.st === 'stun' || this.st === 'shift') return; if (G.giants.two.led) { G.giants.two.ask(this, 'tire', n); return; } this.stag = Math.min(100, this.stag + (n * (gentle() ? 1.25 : 1)) / (1 + 0.3 * this.topple) / (this.max > this.base ? 1.5 : 1)); if (this.stag >= 100) this.over(); }
+  tire(n: number) { if (!this.fighting || this.st === 'stun' || this.st === 'shift') return; if (G.giants.two.led) { G.giants.two.ask(this, 'tire', n); return; } this.stag = Math.min(100, this.stag + (n * (gentle() ? 1.25 : 1)) / (1 + 0.3 * this.topple) / (this.max > this.base * this.grade * 1.05 ? 1.5 : 1)); if (this.stag >= 100) this.over(); }
   private twinkle = 0;
   /** What it can see just now. */
   protected stars(dt: number) { if ((this.twinkle -= dt) > 0) return; this.twinkle = 0.12; this.face(A); const b = this.t * 4.5; for (let i = 0; i < 3; i++) { const a = b + (i * TAU) / 3; G.fx.add({ x: A.x + Math.cos(a) * 1.1, y: A.y + 1.3 + 0.15 * Math.sin(a * 2), z: A.z + Math.sin(a) * 1.1, size: 0.42, life: 0.3, kind: 5, hex: '#ffd84f', a: 1, wind: 0, drag: 0, spin: 3 }); } }
@@ -259,18 +269,24 @@ const SHOTS: Record<ShotKind, ((g: Geo) => void) | null> = {
   orb: (g) => { g.set('glow', '#fff2c0', 0, { emit: 1 }).ball(0.26, 0.26, 0.26, 14); }, drop: null, bubble: () => {},
   rocket: (g) => { g.set('cloth', '#d8343a').at(0, -0.05, 0, () => g.cyl(0.11, 0.11, 0.42, 12)); g.set('cloth', '#ffd468').at(0, 0.10, 0, () => g.cyl(0.115, 0.115, 0.09, 12)); g.set('cloth', '#2a4b91').at(0, 0.37, 0, () => g.lathe([[0.15, 0], [0, 0.26]], 12)); g.set('wood', '#d9b98a').tube([V(0.12, 0.2, 0), V(0.12, -0.5, 0), V(0.12, -0.95, 0)], () => 0.018, 5, { rows: 2 }); g.set('glow', '#ffb04a', 0, { emit: 1 }).at(0, -0.08, 0, () => g.ball(0.08, 0.05, 0.08, 8)); },
   pin: (g) => { g.set('wood', '#e8cfa0').ball(0.10, 0.07, 0.10, 10); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, b = a + 0.8; g.set('cloth', ['#d8343a', '#f8e9c9', '#2a4b91'][i % 3]).tube([V(Math.cos(a) * 0.07, 0, Math.sin(a) * 0.07), V(Math.cos(a + 0.25) * 0.26, 0, Math.sin(a + 0.25) * 0.26), V(Math.cos(b) * 0.40, 0, Math.sin(b) * 0.40)], (t) => lerp(0.045, 0.062, t), 7, { rows: 6 }); g.set('glow', '#ffd27a', 0, { emit: 1 }).at(Math.cos(b) * 0.42, 0, Math.sin(b) * 0.42, () => g.ball(0.06, 0.06, 0.06, 7)); } },
+  cone: (g) => g.at(0, 0.52, 0, () => cone(g, 1.02, 0.36, true)), dart: (g) => g.at(0, -0.85, 0, () => hand(g, 1.7, true)),
+  egg: (g) => { // hatches at the hour, whichever hour that turns out to be
+    g.set('ceramic', IVORY).at(0, 0.02, 0, () => g.lathe([[0, -0.33], [0.17, -0.29], [0.28, -0.14], [0.30, 0.02], [0.25, 0.18], [0.14, 0.31], [0, 0.36]], 20)); g.set('brass', GOLD).at(0, 0, 0.275, () => g.torus(0.185, 0.032, 24, 6), 0, Math.PI / 2); g.set('ceramic', '#fffaf0').at(0, 0, 0.27, () => g.ball(0.18, 0.18, 0.035, 18)); g.set('iron', INK); for (let i = 0; i < 12; i++) { const a = (i * TAU) / 12; g.at(Math.sin(a) * 0.14, Math.cos(a) * 0.14, 0.302, () => g.box(0.014, i % 3 ? 0.02 : 0.04, 0.01, { mid: true, b: 0 }), 0, 0, -a); } g.set('ceramic', RED); g.at(0, 0, 0.312, () => g.at(0, 0.05, 0, () => g.box(0.022, 0.12, 0.01, { mid: true, b: 0 })), 0, 0, 0.9); g.at(0, 0, 0.314, () => g.at(0, 0.035, 0, () => g.box(0.028, 0.085, 0.01, { mid: true, b: 0 })), 0, 0, -0.7);
+    g.set('brass', BRASS); for (const s of [-1, 1]) { g.at(s * 0.155, 0.31, 0, () => g.dome(0.115, 0.10, 14), 0, 0, -s * 0.5); g.at(s * 0.15, -0.33, 0.05, () => g.ball(0.05, 0.075, 0.09, 8)); } g.set('iron', INK).tube([V(0, 0.34, 0), V(0, 0.42, 0)], () => 0.014, 5, { rows: 2 }); g.at(0, 0.44, 0, () => g.ball(0.035, 0.035, 0.035, 8)); g.set('brass', GOLD).at(0, 0.45, 0, () => g.torus(0.075, 0.014, 14, 5), 0, 0, Math.PI / 2);
+  },
 };
 /** Seconds between the rings of a roar. What fills the picture must not flash more than three times a second: some heads cannot take it. */
 export const PULSE = 0.36;
 /** The six giants, and everything they throw. */
 export class Giants {
-  list: Giant[] = []; marks = new Marks(); beams: [Beam, Beam] = [new Beam(), new Beam()]; bolts = new Bolts(); zones: Zone[] = []; waves: Wave[] = []; shots: Shot[] = []; private patches: Patch[] = []; private spikes: { m: THREE.Object3D; t: number; h: number; x: number; y: number; z: number }[] = []; private pool: Partial<Record<ShotKind, THREE.Object3D[]>> = {}; private r = rng(4242); /** Seconds the player has been too far away. */ private gone = 0; private rim = 0;
+  list: Giant[] = []; marks = new Marks(); beams: [Beam, Beam] = [new Beam(), new Beam()]; bolts = new Bolts(); zones: Zone[] = []; waves: Wave[] = []; shots: Shot[] = []; private patches: Patch[] = []; private spikes: { m: THREE.Object3D; t: number; h: number; x: number; y: number; z: number }[] = []; private pool: Record<string, THREE.Object3D[]> = {}; private r = rng(4242); /** Seconds the player has been too far away. */ private gone = 0; private rim = 0;
   /** The camera may leave the player for this. */ film: Act | null = null; readonly finale = new Finale(); /** For when there are two people. */ readonly two = new Accord(this);
   private lit = stage.age == null;
   constructor() { for (const m of [this.marks.mesh, this.beams[0].mesh, this.beams[1].mesh, this.bolts.mesh]) { m.userData.later = true; G.r.show(m, { late: true }); G.r.scene.add(m); } on('arrive', () => this.muster()); /* on its own ground now, and on its own ice */ on('near', (k: number) => { const g = this.list.find((q) => q.era === k); g?.reset(); g?.lie(); }); }
   *build(makers: [number, () => Giant][]): Generator<void> { for (const [e, make] of makers) { const g = ofAge(e, make, true); g.body.root.traverse((c) => { c.userData.later = true; }); g.feel(); const w = g.wings; if (w) G.flight.add(w.d, w.b, g.home.x, g.home.z, g.home.yaw).giant = g; G.cast.put(e, g.body.root, g.body.s ?? 1); G.eras[e].actors.push({ cols: g.cols }); this.list.push(g); yield; } }
   /** The giant of this age. */
-  get here(): Giant | null { return this.list.find((g) => g.era === G.era) ?? null; }
+  get here(): Giant | null { return loft.on ? this.guest : (this.list.find((g) => g.era === G.era) ?? null); }
+  /** Whoever lives at the top of the tower, once one gets there. */ guest: Giant | null = null; /** Somebody has put the lights out: what that looks like, and how far they have got with it. */ gloom: { air: Air; k: number } | null = null;
   /** …if it is up and cross. */
   get on(): Giant | null { const g = this.here; return g && (g.fighting || g.st === 'last' || g.st === 'wait') && this.two.near(g) ? g : null; }
   get parts(): Part[] { const g = this.here; return g?.fighting ? g.parts : []; }
@@ -283,8 +299,8 @@ export class Giants {
   /** What can be said to it, and by whom. */
   init() {
     const P = () => G.player, free = () => !this.film && !G.mounts?.on && !G.ride?.on && !G.foes?.busy, home = (g: Giant) => Math.hypot(g.pos.x - g.home.x, g.pos.z - g.home.z) < 5, at = (o: V3) => { const g = this.here; return g ? g.nose(o).setY(Math.min(o.y + 0.5, P().pos.y + 2.4)) : o.set(0, -99, 0); }, off = () => this.two.mild === 2;
-    act({ id: 'wake-giant', era: null, r: 6.5, up: 9, rank: 0.1, label: () => L(off() ? GIANT.meet : GIANT.wake[G.era]), at, when: () => this.here?.st === 'sleep' && free(), run: () => { const g = this.here!; if (off()) { this.film = this.finale.meet(g); this.film.next(0); } else g.wake(); } });
-    act({ id: 'spar-giant', era: null, r: 3.2, up: 9, rank: 0.3, label: GIANT.again, at, when: () => { const g = this.here; return !!g && g.st === 'friend' && g.t > 3 && !off() && free() && home(g) && !G.both?.steed.holds(g); }, run: () => this.here!.wake() });
+    act({ id: 'wake-giant', era: null, r: 6.5, up: 9, rank: 0.1, label: () => L(off() ? GIANT.meet : GIANT.wake[G.era]), at, when: () => !!this.here?.open && free() && (!loft.on || off()), run: () => { const g = this.here!; if (off()) { this.film = this.finale.meet(g); this.film.next(0); } else g.wake(); } });
+    act({ id: 'spar-giant', era: null, r: 3.2, up: 9, rank: 0.3, label: GIANT.again, at, when: () => { const g = this.here; return !!g && g.st === 'friend' && g.t > 3 && !off() && free() && (home(g) || loft.on) && !G.both?.steed.holds(g); }, run: () => this.here!.wake() });
     on('sitdown', () => { const g = this.here; if (g?.fighting && !this.two.on) g.pause(); });
   }
   /** Everybody back to bed, also in the other ages. */
@@ -293,11 +309,11 @@ export class Giants {
 
   // ---- things in the air
   shoot(g: Giant, kind: ShotKind, p: V3, v: V3, o: Partial<Shot> = {}): Shot {
-    let m: THREE.Object3D | null = null; const make = SHOTS[kind]; if (make) { const l = (this.pool[kind] ??= []); m = l.find((q) => !q.visible) ?? null; if (!m && l.length < 16) { if (kind === 'bubble') G.r.show((m = bubble()), { late: true }); else m = model(make, this.r, 'dynamic'); G.r.scene.add(m); l.push(m); } if (m) { m.visible = true; m.position.copy(p); m.scale.setScalar(1); } }
+    let m: THREE.Object3D | null = null; const make = SHOTS[kind], late = o.hex === AGAIN; if (make) { const l = (this.pool[late ? kind + '2' : kind] ??= []); m = l.find((q) => !q.visible) ?? null; if (!m && l.length < 16) { if (kind === 'bubble') G.r.show((m = bubble()), { late: true }); else m = late ? gilded(make, this.r) : model(make, this.r, 'dynamic'); G.r.scene.add(m); l.push(m); } if (m) { m.visible = true; m.position.copy(p); m.scale.setScalar(1); } }
     const s: Shot = { g, kind, p: p.clone(), v: v.clone(), gy: 0, r: 0.4, t: 0, life: 6, zone: null, b: {}, bat: false, mine: false, home: 0, trail: 0, m, spin: V(this.r() * 5, this.r() * 5, this.r() * 5), hex: g.hex, at: g.prey, ...o }; if (m) m.scale.setScalar(s.r / 0.4); this.shots.push(s); return s;
   }
   /** Thrown in an arc, with a circle where it will come down. */
-  lob(g: Giant, kind: ShotKind, from: V3, x: number, z: number, T: number, R: number, b: Blow, o: Partial<Shot> = {}) { const y = surface(x, z), gy = o.gy ?? 14, v = V((x - from.x) / T, (y - from.y) / T + 0.5 * gy * T, (z - from.z) / T); const zone = g.zone('disc', x, z, R); return this.shoot(g, kind, from, v, { gy, life: T, zone, b, ...o }); }
+  lob(g: Giant, kind: ShotKind, from: V3, x: number, z: number, T: number, R: number, b: Blow, o: Partial<Shot> = {}) { const y = surface(x, z), gy = o.gy ?? 14, v = V((x - from.x) / T, (y - from.y) / T + 0.5 * gy * T, (z - from.z) / T); const zone = g.zone('disc', x, z, R, { hex: o.hex }); return this.shoot(g, kind, from, v, { gy, life: T, zone, b, ...o }); }
   /** Ice, or something like it, comes up out of the ground, and goes again. */
   spike(x: number, z: number, h = 1, hex = '#dff6ff') {
     const l = (this.pool.ice ??= []); let m = l.find((q) => !q.visible); if (!m && l.length < 90) { m = model(SHOTS.ice!, this.r, 'dynamic'); G.r.scene.add(m); l.push(m); } const y = surface(x, z); G.fx.burst(3, { x, y: y + 0.2, z, size: 0.3, grow: 0.8, life: 0.5, hex, a: 0.7, vy: 1.6, g: 3, drag: 2 }, 0.3, 2.4); if (!m) return;
@@ -320,9 +336,9 @@ export class Giants {
   strike(x: number, z: number, hex = '#8fe6ff', w = 0.55) { const y = surface(x, z); this.bolts.add(V(x + (this.r() - 0.5) * 7, y + 26, z + (this.r() - 0.5) * 7), V(x, y, z), hex, w); G.fx.burst(10, { x, y: y + 0.2, z, size: 0.26, life: 0.35, kind: 8, hex, vy: 4, g: 10, drag: 1.4 }, 0.3, 7); G.fx.add({ x, y: y + 0.14, z, size: 0.5, grow: 9, life: 0.24, kind: 7, hex, a: 1, wind: 0, drag: 0 }); G.fx.add({ x, y: y + 0.6, z, size: 1.6, grow: 2, life: 0.2, kind: 2, hex, a: 0.9, wind: 0, drag: 0 }); emit('giant', this.here, 'bolt', V(x, y, z)); }
 
   update(dt: number, real: number) {
-    if (G.travel.moving) { this.clear(); G.world.tinge(null, 0, real * 3); return; } const P = G.player, o = G.both?.other as Prey | null, g = this.here, up = !!g && (g.fighting || g.st === 'wake' || g.st === 'last' || g.st === 'wait') && this.two.near(g); const sky = up ? g!.air : G.flight?.sky ?? G.both?.steed.sky ?? null; G.world.tinge(sky, up ? [0.8, 0.92, 1][g!.phase] : sky ? 0.85 : 0, real); this.bolts.update(real); if (this.film) { if (this.film.next(real).done) this.film = null; }
+    if (G.travel.moving) { this.clear(); G.world.tinge(null, 0, real * 3); return; } const P = G.player, o = G.both?.other as Prey | null, g = this.here, up = !!g && (g.fighting || g.st === 'wake' || g.st === 'last' || g.st === 'wait') && this.two.near(g); const dim = this.gloom, sky = up ? g!.air : dim ? dim.air : G.flight?.sky ?? G.both?.steed.sky ?? null; G.world.tinge(sky, up ? [0.8, 0.92, 1][g!.phase] : dim ? dim.k : sky ? 0.85 : 0, real); this.bolts.update(real); if (this.film) { if (this.film.next(real).done) this.film = null; }
     if (!this.lit) this.lit = !owed(G.era) && G.r.primed;
-    for (const q of this.list) if (q.era === G.era) { const out = (p: Prey) => Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) > 95, off = !this.lit || (out(P) && G.mode === 'play'), far = off && !(this.lit && o && !out(o)); q.body.root.visible = !off; const by = G.both?.steed.holds(q) ? G.both.steed.feet : G.mounts?.giant === q || G.flight?.holds(q) ? G.mounts : null, held = !!by; if (by) q.carried(dt, by); else if (!far) q.update(dt); if (!far) q.see(real); if (q.st === 'friend' && q.t > 6 && !held && !this.two.led) this.stray(q); }
+    for (const q of loft.on ? (g ? [g] : []) : this.list) if (q === this.guest || q.era === G.era) { const out = (p: Prey) => Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) > 95, off = !this.lit || (out(P) && G.mode === 'play'), far = off && !(this.lit && o && !out(o)); q.body.root.visible = !off; const by = G.both?.steed.holds(q) ? G.both.steed.feet : G.mounts?.giant === q || G.flight?.holds(q) ? G.mounts : null, held = !!by; if (by) q.carried(dt, by); else if (!far) q.update(dt); if (!far) q.see(real); if (q.st === 'friend' && q.t > 6 && !held && !this.two.led) this.stray(q); }
     for (let i = this.spikes.length - 1; i >= 0; i--) { const s = this.spikes[i], t = (s.t += dt), k = t < 0.09 ? t / 0.09 : 1 - smooth(1.5, 2.1, t); s.m.position.y = s.y - s.h * 0.9 + s.h * 1.55 * k; if (t > 2.1) { s.m.visible = false; this.spikes.splice(i, 1); } }
     // any of these may reach the player, who may then sit down for tea, which clears the table: so look twice
     for (let i = this.patches.length - 1; i >= 0; i--) { const p = this.patches[i]; if (p && !this.smoulder(p, dt)) this.patches.splice(i, 1); }
@@ -330,15 +346,15 @@ export class Giants {
     for (let i = this.waves.length - 1; i >= 0; i--) { const w = this.waves[i]; if (!w) continue; const was = w.r; w.r += w.v * dt; const d = Math.hypot(P.pos.x - w.x, P.pos.z - w.z), up = P.pos.y - floor(P.pos.x, P.pos.z); if (!w.hit && d > was - w.w * 0.6 && d < w.r + w.w * 0.6 && up < (w.b.top ?? 0.42)) { w.hit = true; w.g.lands(w.x, w.z, w.b); } if ((w.grit -= w.v * dt) < 0) { w.grit = 1.1; const n = Math.ceil(w.r * 1.3); for (let k = 0; k < n; k++) { const a = this.r() * TAU, x = w.x + Math.cos(a) * w.r, z = w.z + Math.sin(a) * w.r; G.fx.add({ x, y: surface(x, z) + 0.15, z, vx: Math.cos(a) * 2, vz: Math.sin(a) * 2, vy: 1.2, size: 0.26, grow: 0.9, life: 0.5, hex: w.g.dust, a: 0.6, g: 1.5, drag: 2 }); } } if (w.r > w.R) this.waves.splice(i, 1); }
     for (let i = this.shots.length - 1; i >= 0; i--) if (this.shots[i]) this.fly(this.shots[i], i, dt); if (g) this.mind(g, real); this.two.update(real, g);
     const L = this.marks.list; L.length = 0; for (const z of this.zones) L.push({ kind: z.kind, x: z.x, z: z.z, yaw: z.yaw, R: z.R, a: z.a, b: z.b, fill: z.fill, hot: z.hot, hex: z.hex, k: clamp(z.k) }); for (const p of this.patches) L.push({ kind: 'disc', x: p.x, z: p.z, yaw: 0, R: p.r, a: 0, b: 0, fill: 1, hot: 0, hex: p.hex, k: 0.62 * smooth(0, 0.2, p.t) * (1 - smooth(p.T - 0.5, p.T, p.t)) }); for (const w of this.waves) L.push({ kind: 'wave', x: w.x, z: w.z, yaw: 0, R: w.r + w.w, a: w.r / (w.r + w.w), b: w.w / (w.r + w.w), fill: 0, hot: 0, hex: w.hex, k: 1 - smooth(w.R * 0.8, w.R, w.r) });
-    this.rim = damp(this.rim, g?.fighting && up ? 1 : 0, 2.5, real); if (this.rim > 0.02 && g) { const R = g.home.r + 3; L.push({ kind: 'wave', x: g.home.x, z: g.home.z, yaw: 0, R, a: 0.985, b: 0.014, fill: 0, hot: 0, hex: RIM.set(g.hex), k: this.rim * 0.4 }); } this.marks.draw(G.iceY ?? (G.era === 5 ? U.uWater.value : -99));
+    this.rim = damp(this.rim, g?.fighting && up ? 1 : 0, 2.5, real); if (this.rim > 0.02 && g) { const R = g.home.r + 3; L.push({ kind: 'wave', x: g.home.x, z: g.home.z, yaw: 0, R, a: 0.985, b: 0.014, fill: 0, hot: 0, hex: RIM.set(g.hex), k: this.rim * 0.4 }); } this.marks.draw(loft.on ? loft.y : G.iceY ?? (G.era === 5 ? U.uWater.value : -99));
   }
   /** Left somewhere, it finds its own way home, once nobody is looking. */
   private stray(g: Giant) { const h = g.home; if (Math.hypot(g.pos.x - h.x, g.pos.z - h.z) < 5) return; for (const { pos: P } of [G.player, G.both?.other].filter(Boolean)) if (Math.hypot(P.x - g.pos.x, P.z - g.pos.z) < 38 || Math.hypot(P.x - h.x, P.z - h.z) < 38) return; this.two.tell(g, 'reset'); g.reset(); }
   private fly(s: Shot, i: number, dt: number) {
     const P = G.player; s.t += dt; if (s.mine) { const t = s.g.face(A), l = t.distanceTo(s.p); if (l < 1.5 || !s.g.fighting) { this.end(i); if (s.g.fighting) { s.g.struck(s.g.parts[s.g.parts.length - 1], { dmg: 3, dx: 0, dz: 1, push: 0, kind: 'suds' }); this.boom(s.p, s.hex, 1.2); emit('suds', s.g); } return; } s.v.copy(t).sub(s.p).multiplyScalar(17 / l); }
     else if (s.home) { B.copy(s.at.pos).setY(s.at.pos.y + 1.1).sub(s.p).normalize(); const v = s.v.length(); s.v.addScaledVector(B, s.home * dt).setLength(v); }
-    s.v.y -= s.gy * dt; s.p.addScaledVector(s.v, dt); if (s.roll && !s.mine) s.p.y = surface(s.p.x, s.p.z) + s.r; else if (s.kind === 'bubble' && !s.mine) s.p.y = Math.max(s.p.y, surface(s.p.x, s.p.z) + s.r * 1.05); if (s.zone) s.zone.fill = clamp(s.t / s.life); if (s.m) { s.m.position.copy(s.p); if (s.kind === 'pin') { s.m.rotation.set(0, Math.atan2(s.v.x, s.v.z), Math.PI / 2, 'YXZ'); s.m.rotateY(-s.t * 13); } else if (s.kind === 'ice' || s.kind === 'can' || s.kind === 'rocket') { B.copy(s.v).normalize(); s.m.quaternion.setFromUnitVectors(UP, B); } else { s.m.rotation.x += s.spin.x * dt; s.m.rotation.y += s.spin.y * dt; } }
-    if ((s.trail -= dt) < 0) { s.trail = 0.03; const F = G.fx; if (s.kind === 'rocket' || s.kind === 'pin') { for (let k = 0; k < 2; k++) F.add({ x: s.p.x, y: s.p.y, z: s.p.z, vx: (F.rand() - 0.5) * 3 - s.v.x * 0.15, vy: (F.rand() - 0.2) * 3, vz: (F.rand() - 0.5) * 3 - s.v.z * 0.15, g: 5, size: 0.15 + 0.1 * F.rand(), life: 0.5, kind: k ? 5 : 2, hex: k ? '#fff0b8' : s.hex, a: 1, drag: 1.2, spin: 4 }); } else if (s.kind === 'coal' || s.kind === 'can') { F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.22, grow: 0.5, life: 0.5, hex: '#8a7f78', a: 0.5, drag: 1 }); F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.2, life: 0.22, kind: 1, hex: '#ffb04a', a: 0.9 }); } else if (s.kind === 'ice') F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.12, grow: 0.3, life: 0.4, hex: '#eafaff', a: 0.6 }); else if (s.kind === 'bubble') { if (F.rand() < 0.25) F.add({ x: s.p.x, y: s.p.y - s.r * 0.6, z: s.p.z, vy: -0.3, size: 0.09 + 0.06 * F.rand(), life: 0.7, kind: 11, hex: '#e4fbff', a: 0.9 }); } else if (s.kind === 'orb') F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.5, grow: -0.8, life: 0.4, kind: 2, hex: s.mine ? '#ffffff' : s.hex, a: 0.8, wind: 0 }); else if (s.kind === 'drop') { const q = s.r * 0.35; F.add({ x: s.p.x, y: s.p.y, z: s.p.z, vx: s.v.x * 0.96, vy: s.v.y * 0.96, vz: s.v.z * 0.96, size: s.r * 1.5, life: 0.12, kind: 13, hex: '#dff6ff', a: 1, g: s.gy, wind: 0, drag: 0 }); F.add({ x: s.p.x + (F.rand() - 0.5) * q, y: s.p.y + 0.3, z: s.p.z + (F.rand() - 0.5) * q, vx: s.v.x * 0.5, vy: s.v.y * 0.5, vz: s.v.z * 0.5, size: s.r * (0.25 + 0.3 * F.rand()), life: 0.4, kind: 13, hex: '#dff6ff', a: 0.9, g: 6 }); } else F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.16, grow: 0.4, life: 0.4, hex: s.g.dust, a: 0.45 }); }
+    s.v.y -= s.gy * dt; s.p.addScaledVector(s.v, dt); if (s.roll && !s.mine) s.p.y = surface(s.p.x, s.p.z) + s.r; else if (s.kind === 'bubble' && !s.mine) s.p.y = Math.max(s.p.y, surface(s.p.x, s.p.z) + s.r * 1.05); if (s.zone) s.zone.fill = clamp(s.t / s.life); if (s.m) { s.m.position.copy(s.p); if (s.kind === 'pin') { s.m.rotation.set(0, Math.atan2(s.v.x, s.v.z), Math.PI / 2, 'YXZ'); s.m.rotateY(-s.t * 13); } else if (s.kind === 'ice' || s.kind === 'can' || s.kind === 'rocket' || s.kind === 'dart') { B.copy(s.v).normalize(); s.m.quaternion.setFromUnitVectors(UP, B); if (s.kind === 'dart') s.m.rotateY(s.t * 11); } else if (s.kind === 'egg' && s.roll && !s.mine) { /* hopping with impatience */ const q = clamp(s.t / s.life), w = lerp(9, 21, q); s.m.position.y += Math.abs(Math.sin(s.t * w * 0.5)) * lerp(0.05, 0.30, q); s.m.rotation.set(0, Math.atan2(P.pos.x - s.p.x, P.pos.z - s.p.z), Math.sin(s.t * w) * lerp(0.06, 0.26, q)); } else { s.m.rotation.x += s.spin.x * dt; s.m.rotation.y += s.spin.y * dt; } }
+    if ((s.trail -= dt) < 0) { s.trail = 0.03; const F = G.fx; if (s.hex === AGAIN && !s.mine) { F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: s.r * 2, grow: -1, life: 0.34, kind: 2, hex: AGAIN, a: 0.6, wind: 0, drag: 0 }); if (F.rand() < 0.4) F.add({ x: s.p.x, y: s.p.y, z: s.p.z, vx: (F.rand() - 0.5) * 2, vy: (F.rand() - 0.5) * 2, vz: (F.rand() - 0.5) * 2, size: 0.16, life: 0.6, kind: 5, hex: '#fff0b8', a: 1, drag: 1, spin: 4 }); } else if (s.kind === 'egg') { if (s.roll) s.trail = 9; else F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.2, life: 0.4, kind: 5, hex: '#ffe9a8', a: 0.9, drag: 1, spin: 4 }); } else if (s.kind === 'dart') F.add({ x: s.p.x, y: s.p.y, z: s.p.z, vx: s.v.x * 0.4, vy: s.v.y * 0.4, vz: s.v.z * 0.4, size: 0.8, life: 0.16, kind: 8, hex: s.mine ? '#fff6d0' : s.hex, a: 0.8, wind: 0, drag: 0 }); else if (s.kind === 'cone') { F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.34, grow: 1.1, life: 0.7, hex: '#8f8378', a: 0.55, drag: 1 }); F.add({ x: s.p.x, y: s.p.y - 0.4, z: s.p.z, size: 0.4, life: 0.2, kind: 1, hex: '#ff9a3e', a: 0.9 }); } else if (s.kind === 'rocket' || s.kind === 'pin') { for (let k = 0; k < 2; k++) F.add({ x: s.p.x, y: s.p.y, z: s.p.z, vx: (F.rand() - 0.5) * 3 - s.v.x * 0.15, vy: (F.rand() - 0.2) * 3, vz: (F.rand() - 0.5) * 3 - s.v.z * 0.15, g: 5, size: 0.15 + 0.1 * F.rand(), life: 0.5, kind: k ? 5 : 2, hex: k ? '#fff0b8' : s.hex, a: 1, drag: 1.2, spin: 4 }); } else if (s.kind === 'coal' || s.kind === 'can') { F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.22, grow: 0.5, life: 0.5, hex: '#8a7f78', a: 0.5, drag: 1 }); F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.2, life: 0.22, kind: 1, hex: '#ffb04a', a: 0.9 }); } else if (s.kind === 'ice') F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.12, grow: 0.3, life: 0.4, hex: '#eafaff', a: 0.6 }); else if (s.kind === 'bubble') { if (F.rand() < 0.25) F.add({ x: s.p.x, y: s.p.y - s.r * 0.6, z: s.p.z, vy: -0.3, size: 0.09 + 0.06 * F.rand(), life: 0.7, kind: 11, hex: '#e4fbff', a: 0.9 }); } else if (s.kind === 'orb') F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.5, grow: -0.8, life: 0.4, kind: 2, hex: s.mine ? '#ffffff' : s.hex, a: 0.8, wind: 0 }); else if (s.kind === 'drop') { const q = s.r * 0.35; F.add({ x: s.p.x, y: s.p.y, z: s.p.z, vx: s.v.x * 0.96, vy: s.v.y * 0.96, vz: s.v.z * 0.96, size: s.r * 1.5, life: 0.12, kind: 13, hex: '#dff6ff', a: 1, g: s.gy, wind: 0, drag: 0 }); F.add({ x: s.p.x + (F.rand() - 0.5) * q, y: s.p.y + 0.3, z: s.p.z + (F.rand() - 0.5) * q, vx: s.v.x * 0.5, vy: s.v.y * 0.5, vz: s.v.z * 0.5, size: s.r * (0.25 + 0.3 * F.rand()), life: 0.4, kind: 13, hex: '#dff6ff', a: 0.9, g: 6 }); } else F.add({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.16, grow: 0.4, life: 0.4, hex: s.g.dust, a: 0.45 }); }
     if (s.mine) { if (s.t > s.life) this.end(i); return; }
     if (!s.zone) { const o = G.both?.other as Prey | null; if (o && !s.past && Math.hypot(s.p.x - o.pos.x, (s.p.y - o.pos.y - 1.1) * 0.8, s.p.z - o.pos.z) < s.r + 0.4) { this.burst(s); this.end(i); return; } const y = P.pos.y + 1.1, d = Math.hypot(s.p.x - P.pos.x, (s.p.y - y) * 0.8, s.p.z - P.pos.z); if (d < s.r + 0.42 && !s.past) { const l = Math.hypot(s.v.x, s.v.z) || 1, r = s.g.lands(P.pos.x - (s.v.x / l) * 1.4, P.pos.z - (s.v.z / l) * 1.4, s.b); if (r === 'parry' && s.bat) { this.back(s); return; } if (r !== 'miss') { this.burst(s); this.end(i); return; } s.past = true; } if (s.p.y < surface(s.p.x, s.p.z) + 0.05 || s.t > s.life) { this.burst(s); s.onLand?.(s); this.end(i); } return; }
     if (s.t >= s.life) { s.p.y = surface(s.p.x, s.p.z) + 0.2; s.zone.fire(s.b); this.boom(s.p, s.hex, s.zone.R * 0.7); emit('giant', s.g, 'crash', s.p, s.kind); s.g.quake(0.45, s.p); s.onLand?.(s); this.end(i); }
@@ -348,10 +364,12 @@ export class Giants {
   boom(p: V3, hex: string, k: number) { const F = G.fx; F.burst(8, { x: p.x, y: p.y + 0.2, z: p.z, size: 0.4 * k, grow: 1.4, life: 0.6, hex: '#e8dccb', a: 0.7, vy: 1.2, drag: 2.4 }, 0.4 * k, 3 * k); F.burst(8, { x: p.x, y: p.y + 0.2, z: p.z, size: 0.3, life: 0.3, kind: 8, hex, vy: 3, g: 9, drag: 1.4 }, 0.2, 6 * k); F.add({ x: p.x, y: p.y + 0.14, z: p.z, size: 0.4, grow: 6 * k, life: 0.24, kind: 7, hex, a: 0.9, wind: 0, drag: 0 }); }
   /** Whoever walks away from an argument has ended it. */
   private mind(g: Giant, dt: number) {
-    const P = G.player, d = Math.hypot(P.pos.x - g.home.x, P.pos.z - g.home.z); if (!g.fighting) { this.gone = 0; if (d < 26 && g.st === 'sleep' && G.mode === 'play' && P.grounded) G.story.think('g.see'); return; } if (this.two.led) return; const o = G.both?.other as Prey | null, off = (d > g.home.r + 6 || !!G.flight?.on || !!G.mounts?.on) && !(o && Math.hypot(o.pos.x - g.home.x, o.pos.z - g.home.z) < g.home.r + 6); this.gone = off ? this.gone + dt * (d > g.home.r + 14 ? 3 : 1) : 0; if (this.gone > 3.5) { this.two.tell(g, 'bored'); if (this.two.near(g) || !this.two.on) emit('giant', g, 'bored', g.pos); this.clear(); g.reset(); this.gone = 0; }
+    const P = G.player, d = Math.hypot(P.pos.x - g.home.x, P.pos.z - g.home.z); if (!g.fighting) { this.gone = 0; if (d < 26 && g.st === 'sleep' && G.mode === 'play' && P.grounded && !loft.on) G.story.think('g.see'); return; } if (this.two.led) return; const o = G.both?.other as Prey | null, off = (d > g.home.r + 6 || !!G.flight?.on || !!G.mounts?.on) && !(o && Math.hypot(o.pos.x - g.home.x, o.pos.z - g.home.z) < g.home.r + 6); this.gone = off ? this.gone + dt * (d > g.home.r + 14 ? 3 : 1) : 0; if (this.gone > 3.5) { this.two.tell(g, 'bored'); if (this.two.near(g) || !this.two.on) emit('giant', g, 'bored', g.pos); this.clear(); g.reset(); this.gone = 0; }
   }
   /** What to call it a day with, for the record. */
-  settle(g: Giant) { if (this.two.led) return; /* it goes into the host's book */ const all = (save.f.giants ??= {}), was = all[g.id]; const t = Math.round(g.clock); all[g.id] = { n: (was?.n ?? 0) + 1, t: was?.t && t ? Math.min(was.t, t) : was?.t || t }; touch(); writeSave(); }
+  settle(g: Giant) { if (this.two.led) return; /* it goes into the host's book */ const t = Math.round(g.clock); if (g === this.guest) { const was = this.best(g); setFlag('tower', { ...((flag('tower') as object) ?? {}), time: was && t ? Math.min(was, t) : was || t }); return; } const all = (save.f.giants ??= {}), was = all[g.id]; all[g.id] = { n: (was?.n ?? 0) + 1, t: was?.t && t ? Math.min(was.t, t) : was?.t || t }; touch(); writeSave(); }
+  /** The quickest it has ever been settled, in seconds. */
+  best(g: Giant): number { return (g === this.guest ? (flag('tower') as { time?: number } | undefined)?.time : save.f.giants?.[g.id]?.t) ?? 0; }
   /** Buttons that would hurry a film along. */
   get skip() { return inp.take('act') || inp.take('attack') || inp.take('jump'); }
   /** Somewhere at the edge, on the player's side, for a sit-down. */

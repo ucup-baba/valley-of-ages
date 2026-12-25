@@ -40,7 +40,8 @@ export class Hud {
   }
   crystal() { this.gem.innerHTML = crystalSvg(save.shards, 46); this.gem.setAttribute('aria-label', L(tx(`${save.shards.length} of five pieces`, `${save.shards.length} dari lima pecahan`))); }
   private glyphs() { const q = this.corner.querySelectorAll('.gl'); q[0].innerHTML = inp.device === 'touch' ? '' : glyph('journal', L); q[1].innerHTML = inp.device === 'touch' ? '' : glyph('menu', L); const N: Record<string, Tx> = { N: tx('N', 'U'), E: tx('E', 'T'), S: tx('S', 'S'), W: tx('W', 'B') }; for (const t of this.dial.querySelectorAll<SVGTextElement>('.pt')) t.textContent = L(N[t.dataset.d]); }
-  private head() { const e = ERAS[G.era]; this.yr.textContent = L(e.label); this.pl.textContent = L(e.place); }
+  private head() { const e = ERAS[G.era], c = G.climb?.plate(); this.yr.textContent = L(c ? c[0] : e.label); this.pl.textContent = L(c ? c[1] : e.place); }
+  /** Something about where one is has changed without an arrival. */ plate() { this.head(); this.shown = Math.max(this.shown, 9); }
   /** Where the friend is to be found on the screen, while there is a tag that says so. */ get buddyAt() { return this.buddy.at; } /** Buttons that are for the list of signs. */ steer() { this.signs.steer(); }
   /** Brings the plate back for a while. */
   remind(sec = 8) { this.shown = Math.max(this.shown, sec); }
@@ -50,6 +51,7 @@ export class Hud {
   hush() { this.caps.length = 0; if (this.capT > 0.4) this.capT = 0.01; }
   get talking() { return this.capT > 0 || this.caps.length > 0; }
   /** A running count: "Sheep in the pen, 3 of 6". */
+  /** That was a while ago. */ untally() { this.talT = 0; this.tal.classList.add('off'); }
   tally(icon: keyof typeof ICON, t: Txt, sec = 4) { clear(this.tal).append(svg(ICON[icon]), h('span', {}, t)); this.tal.classList.remove('off'); this.talT = sec; announce(val(t)); }
   update(dt: number) {
     const play = G.mode === 'play' && !G.talk.active, film = !!G.giants?.filming, hide = !play || busy() || film; this.boss.update(dt); if (hide !== this.hid) { this.hid = hide; this.root.classList.toggle('away', hide); this.root.classList.toggle('film', film); }
@@ -63,6 +65,7 @@ export class Hud {
     const s = G.story?.shardAt?.(), gp = g?.pos; if (s) { this.mk.style.display = ''; this.mk.setAttribute('transform', `rotate(${ang(s.x, s.z).toFixed(1)})`); } else this.mk.style.display = 'none'; const showG = gp && !never && (this.pin || this.guideOn || settings.hints === 'always'); this.gm.style.display = showG ? '' : 'none'; if (showG) this.gm.setAttribute('transform', `rotate(${ang(gp.x, gp.z).toFixed(1)})`);
     const o = G.both?.other; this.bd.style.display = o ? '' : 'none'; if (o) { this.bd.setAttribute('transform', `rotate(${ang(o.pos.x, o.pos.z).toFixed(1)})`); this.bd.setAttribute('fill', G.both.hue); } this.buddy.update(dt, ang); this.signs.update(ang);
     // the label, on the thing
+    if (current && val(current.label) !== this.lab) this.label();
     if (current?.dock === 'none') { /* somebody else shows it */ } else if (current?.dock === 'corner') this.prompt.style.transform = `translate(calc(${innerHeight <= 480 ? 14 : 22}px + var(--sl)), calc(${(innerHeight - this.ph - (innerHeight <= 480 ? 14 : 22)).toFixed(1)}px - var(--sb)))`; else if (current?.dock) this.prompt.style.transform = `translate(${((innerWidth - this.pw) / 2).toFixed(1)}px, ${(innerHeight * 0.7 - this.ph / 2).toFixed(1)}px)`; else if (current) { const q = onScreen(P.copy(spot).setY(spot.y + (current.lift ?? 0.25))), x = clamp(q.f ? q.x : innerWidth / 2, this.pw / 2 + 12, innerWidth - this.pw / 2 - 12), y = clamp(q.f ? q.y - this.ph - 12 : innerHeight * 0.62, Math.max(74, cardBottom() + 10), innerHeight - this.ph - (inp.device === 'touch' ? 150 : 24)); this.prompt.style.transform = `translate(${(x - this.pw / 2).toFixed(1)}px, ${y.toFixed(1)}px)`; }
     // the guide: a diamond and a distance
     const d = gp ? Math.hypot(gp.x - p.x, gp.z - p.z) : 0, gl = this.guideOn && !never && gp && d > 5; this.guide.classList.toggle('off', !gl); if (gl) { const q = onScreen(P.set(gp.x, gp.y + 2.2, gp.z)), m = 60; let x = q.x, y = q.y; if (!q.f || x < m || x > innerWidth - m || y < 90 || y > innerHeight - 130) { const a = (ang(gp.x, gp.z) * Math.PI) / 180, rx = innerWidth / 2 - m, ry = innerHeight / 2 - 120; x = innerWidth / 2 + Math.sin(a) * rx; y = innerHeight / 2 - Math.cos(a) * ry * (q.f ? 1 : 0.8); x = clamp(x, m, innerWidth - m); y = clamp(y, 100, innerHeight - 140); } const n = Math.round(d / 0.75), t = L(tx(`${n} paces`, `${n} langkah`)); if (this.tick % 12 === 0 || !this.steps.textContent) { this.steps.textContent = t; this.gw = this.guide.offsetWidth; } this.guide.style.transform = `translate(${(x - this.gw / 2).toFixed(1)}px, ${(y - 20).toFixed(1)}px)`; }

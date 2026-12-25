@@ -80,7 +80,9 @@ export class Flight {
     const [x, z, g] = best ?? [f.pos.x + Math.cos(f.yaw) * w, f.pos.z - Math.sin(f.yaw) * w, y], dx = x - from.x, dz = z - from.z, vy = 3, T = (vy + Math.sqrt(vy * vy + 30 * Math.max(0.05, from.y - g))) / 15; this.release(); p.stand(from.x, from.z, from.y); p.yaw = Math.atan2(dx, dz); p.vel.set(dx / T, vy, dz / T); p.spd = Math.hypot(p.vel.x, p.vel.z); p.airborne = true; p.fallTop = p.pos.y; p.set('air'); emit('jump'); emit('mounted', false, f.d.id);
   }
   /** Over the side, umbrella first. */
-  private jump() { const f = this.who!, p = G.player, v = f.vel.clone(); this.release(); p.stand(p.pos.x, p.pos.z, p.pos.y + 0.5); p.yaw = f.yaw; p.vel.set(v.x * 0.72, 4.6, v.z * 0.72); p.spd = Math.hypot(p.vel.x, p.vel.z); p.airborne = true; p.fallTop = p.pos.y; p.set('air'); p.openUmbrella(); p.vel.y = 4.2; emit('jump'); emit('hopped', f.d.id); emit('mounted', false, f.d.id); }
+  /** In the air, and with nothing else on. */ get steady() { return this.who?.mode === 'fly' && this.blow < 0; }
+  /** Lets go, with the umbrella up. */
+  jump() { const f = this.who!, p = G.player, v = f.vel.clone(); this.release(); p.stand(p.pos.x, p.pos.z, p.pos.y + 0.5); p.yaw = f.yaw; p.vel.set(v.x * 0.72, 4.6, v.z * 0.72); p.spd = Math.hypot(p.vel.x, p.vel.z); p.airborne = true; p.fallTop = p.pos.y; p.set('air'); p.openUmbrella(); p.vel.y = 4.2; emit('jump'); emit('hopped', f.d.id); emit('mounted', false, f.d.id); }
   private release() { const f = this.who; if (!f) return; f.alone = 0; Object.assign(f.b.goal, { crouch: 0, np: 1.12, nc: 0.25, hp: -0.1, jaw: 0 }); f.b.look = null; this.st = 'free'; this.who = null; this.seat = null; this.t = 0; this.blow = -1; }
   /** Off, here and now. */ drop() { if (this.st === 'free') return; const p = G.player; this.release(); p.frozen = false; if (p.state === 'ride') p.stand(p.pos.x, p.pos.z, groundAt(p.pos.x, p.pos.z, p.pos.y).y); }
   reset() { this.drop(); this.settle(); }
@@ -120,7 +122,7 @@ export class Flight {
     // ---- up and down: what is asked for, what the speed is good for, warm air, and the trees
     const extra = Math.max(0, f.v - d.cruise), lift = this.warm(p); let vy = w.up ? d.climb + extra * 0.75 : w.fast ? -8.5 : -0.9 + extra * 0.12; vy += lift * 0.55; let min = -99; const over = p.y - R.at(p.x, p.z), clear = d.clear - (G.iceY == null && over < 8 && G.terrain.h(p.x, p.z) < U.uWater.value - 0.4 ? 0.8 : 0);
     for (const t of [0.001, 0.35, 0.8, 1.3, 1.9, 2.6]) { const a = f.yaw + f.yawV * t * 0.5, l = Math.max(f.v, 7) * t, h = R.at(p.x + Math.sin(a) * l, p.z + Math.cos(a) * l) + clear - p.y, need = h / Math.max(0.25, t - 0.3); if (t < 0.9 || need > 6) min = Math.max(min, need); } // far ahead it only matters if it is steep
-    if (w.fast && over < 9) vy = Math.max(vy, -over * 0.95 + 1.5); vy = Math.max(vy, Math.min(min, 12)); vy = Math.min(vy, (d.ceil - p.y) * 0.7); f.vy = damp(f.vy, vy, vy > f.vy ? 2.8 : 1.6, dt);
+    if (w.fast && over < 9) vy = Math.max(vy, -over * 0.95 + 1.5); vy = Math.max(vy, Math.min(min, 12)); vy = Math.min(vy, (Math.max(d.ceil, G.climb?.lid ?? 0) - p.y) * 0.7); f.vy = damp(f.vy, vy, vy > f.vy ? 2.8 : 1.6, dt);
     const want = w.fast ? d.fast : lerp(8.5, d.cruise, Math.max(m, w.up ? 0.6 : 0)) - (f.vy > 2 ? 1.6 : 0); f.v = damp(f.v, want, w.fast ? 1.5 : f.v > want ? 0.5 : 1.2, dt); this.move(f, dt);
     // ---- and how that looks
     const work = clamp((f.vy + 0.6) / 5) * (1 - clamp(extra / 8)), idle = Math.sin(G.time * 0.7 + f.home.x) > 0.55 ? 0.42 : 0.06; g.open = 1; g.crouch = 0; g.tuck = damp(g.tuck, w.fast ? 1 : clamp(extra / 12) * 0.6, 5, dt); g.eff = w.up || f.vy > 1.4 ? lerp(0.6, 1, work) : w.fast ? 0 : f.v < 9 ? Math.max(idle, 0.4) : idle; g.flare = 0; g.pitch = clamp(Math.atan2(f.vy, Math.max(6, f.v)) * 0.85, -0.7, 0.6); g.roll = clamp(-f.yawV * lerp(0.42, 0.8, clamp(f.v / d.fast)), -1, 1);

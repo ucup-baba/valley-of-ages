@@ -6,7 +6,7 @@ export interface XYZ { x: number; y: number; z: number }
 export interface PlayOpts { at?: XYZ; g?: number; rate?: number; /** How much pitch wanders from one time to the next. */ jit?: number; /** Metres at which it is as loud as it gets. */ ref?: number; wet?: number; v?: number; a?: number; ui?: boolean; delay?: number; lp?: number; /** Where to send it instead. */ to?: AudioNode }
 interface Loop { s: AudioBufferSourceNode; g: GainNode; p: PannerNode; want: number; rate: number; seen: number; idle: number }
 /** How many different takes there are of the things one hears often. */
-const TAKES: [RegExp, number][] = [[/^step\./, 6], [/^(paw|heavy|clop)$/, 4], [/^bird\./, 7], [/^(sheep|dog|goose|crow|croak)$/, 5], [/^(splash|stroke|land|calf|crab|gull|owl|ptero|rustle|whoosh|swish|hit|hup|raptor|wolf|yelp|bleep|hoo|chimes|rocks|creak|bubbles|plop|seal|dolphin)$/, 3], [/^(longneck|howl|mammoth|horse|elephant|cuckoo|page|jot|dig)$/, 2], [/^g\.(stomp|sweep|servo|cry\..+)$/, 3], [/^g\.(slam|chomp|thunder|firework)$/, 2]];
+const TAKES: [RegExp, number][] = [[/^step\./, 6], [/^(paw|heavy|clop)$/, 4], [/^bird\./, 7], [/^(sheep|dog|goose|crow|croak)$/, 5], [/^(splash|stroke|land|calf|crab|gull|owl|ptero|rustle|whoosh|swish|hit|hup|raptor|wolf|yelp|bleep|hoo|chimes|rocks|creak|bubbles|plop|seal|dolphin)$/, 3], [/^(longneck|howl|mammoth|horse|elephant|cuckoo|page|jot|dig)$/, 2], [/^g\.(stomp|sweep|servo|cry\..+)$/, 3], [/^g\.(slam|chomp|thunder|firework)$/, 2], [/^t\.(clonk|feathers|knock)$/, 3]];
 const takes = (n: string) => TAKES.find(([r]) => r.test(n))?.[1] ?? 1;
 const curve = (v: number) => v ** 1.6;
 

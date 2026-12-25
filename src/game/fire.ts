@@ -7,6 +7,7 @@ import { U } from '../render/uniforms';
 import { CAMP, HEARTHS } from '../world/era1';
 import { ERAS } from '../world/eras';
 import { act } from './interact';
+import { stage } from './stage';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const PERIOD = 7.2, CALM = 3.6, WARN = 1.0; interface Spot { x: number; y: number; z: number; s: number; on: () => boolean; acc: number }
@@ -40,7 +41,7 @@ export class Fire {
     act({ id: 'melt', era: 1, at: at(...CAMP.ice, 2.4), r: 3.1, up: 4, rank: 0.5, label: tx('Hold the torch to the ice', 'Dekatkan obor ke es'), when: () => burning() && !flag('melted'), run: () => P().act('reach', 2.0, () => this.melt(), 0.7) });
     // pieces for the ice to fall into
     const [ix, iz] = CAMP.ice; for (let i = 0; i < 13; i++) { const a = i * 2.4, big = i < 5, s = big ? 0.75 : 0.36 + (i % 3) * 0.1, home = V(ix + Math.cos(a) * (big ? 0.5 : 0.9), (big ? 0.5 + i * 0.42 : 0.3 + (i % 4) * 0.45), iz + Math.sin(a) * (big ? 0.45 : 0.85)); const m = W.prop(home.x, home.y, home.z, (g: any) => { g.set('ice', i % 2 ? '#cfe9f3' : '#b7dcec', 0.04); g.rock(s, s * 0.9, s * 0.85, 31 + i, 11, 9, 0.06); }, { shadow: 'dynamic' }); m.visible = false; this.chunks.push({ m, v: V(), w: V(), home }); }
-    G.gustOn = (p: any) => (G.era === 1 && G.mode !== 'cutscene' ? this.gust * this.exposed(p.pos.x, p.pos.z) : 0); /* seconds until the wind next has something to say here */ G.calm = (p: any) => (G.era === 1 && this.exposed(p.pos.x, p.pos.z) > 0.12 ? (CALM + WARN - this.phase + PERIOD) % PERIOD : 99); on('arrive', () => { this.k = 0; this.wick.lamp.k = 0; G.windNow = null; });
+    G.gustOn = (p: any) => (stage.on ? stage.gust : G.era === 1 && G.mode !== 'cutscene' ? this.gust * this.exposed(p.pos.x, p.pos.z) : 0); /* seconds until the wind next has something to say here */ G.calm = (p: any) => (!stage.on && G.era === 1 && this.exposed(p.pos.x, p.pos.z) > 0.12 ? (CALM + WARN - this.phase + PERIOD) % PERIOD : 99); on('arrive', () => { this.k = 0; this.wick.lamp.k = 0; G.windNow = null; });
   }
   /** 0 in the lee of the huts and at the shelter, 1 out in the open. */
   exposed(x: number, z: number) { return smooth(6, 10, Math.hypot(x - CAMP.fire[0], z - CAMP.fire[1])) * smooth(2.2, 4, Math.hypot(x - 88, z + 26)); }
@@ -64,7 +65,7 @@ export class Fire {
     }
   }
   update(dt: number) {
-    if (this.falling >= 0) this.collapse(dt); const P = G.player, here = G.era === 1 && !G.travel.moving, held = P.hand.kind === 'torch'; if (!here) { this.wick.lamp.k = 0; this.gust = this.warn = 0; if (held && G.era !== 1) { P.carry(null); this.k = 0; } G.windNow = null; return; }
+    if (this.falling >= 0) this.collapse(dt); const P = G.player, here = G.era === 1 && !G.travel.moving && !stage.on, held = P.hand.kind === 'torch'; if (!here) { this.wick.lamp.k = 0; this.gust = this.warn = 0; if (held && G.era !== 1) { P.carry(null); this.k = 0; } G.windNow = null; return; }
     // ---- the wind breathes in, and then it doesn't
     const p0 = this.phase; this.phase = (this.phase + dt) % PERIOD; const t = this.phase; this.warn = t > CALM && t < CALM + WARN ? (t - CALM) / WARN : 0; this.gust = smooth(CALM + WARN - 0.15, CALM + WARN + 0.35, t) * smooth(PERIOD, PERIOD - 0.6, t); const ex = this.exposed(P.pos.x, P.pos.z), g = this.gust * ex; if (p0 < CALM && t >= CALM) emit('gust', 'warn', ex); if (p0 < CALM + WARN && t >= CALM + WARN) emit('gust', 'blow', ex);
     const base = ERAS[1].wind, w = (G.windNow = lerp(base * 0.55, base * 2.1, Math.max(this.gust, this.warn * 0.3))); U.uWind.value.z = damp(U.uWind.value.z, w, 5, dt);

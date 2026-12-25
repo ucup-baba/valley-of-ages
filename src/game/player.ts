@@ -35,6 +35,8 @@ export class Player {
   col: Col | null = null; airborne = false; eye = 1.45; camScale = 1; torch = false; shield = false; brace = 0; surf = 'grass'; safe = V3(3, 3, 5); lift = 0;
   /** Scripted control: walk here, then call back. */ goal: { x: number; z: number; run?: boolean; done?: () => void; near?: number } | null = null;
   /** What is in the left hand. */ hand = new InHand(); frozen = false; seat: Seat | null = null; /** How the seat is tipped, seen from the person in it. */ private tilt = new THREE.Quaternion();
+  /** A part in a film: has the last word on the pose. */ part: ((P: Pose, h: Human, dt: number) => void) | null = null;
+  /** While this is set it moves the player, and nothing else does: a wind with a purpose. */ led: ((dt: number, p: Player) => void) | null = null;
   spd = 0; private coyote = 0; private buffer = 0; fallTop = 0; private stepOff = 0; private floor: { c: any; y: number } = { c: null, y: 0 }; private open = 0; private openV = 0; private land = new Spring(0, 2.6, 0.55); private roll = 0; private lastYaw = 0; private stroke = 0;
   private zip: { z: Zip; s: number; v: number; len: number } | null = null; private mant: { a: V; b: V; yaw: number; /** A hop rather than a climb. */ hop?: boolean } | null = null; private action: { name: string; dur: number; cb?: () => void; at: number } | null = null; private air = 0; private under = 0; private stuck = 0; private jumpHeld = false; wantUmb = false; sprinting = false; private free = false; private swing = new Spring(0, 0.55, 0.12); private hop = 0;
   constructor() {
@@ -51,7 +53,7 @@ export class Player {
   set(s: State) { if (s === this.state) return; const was = this.state; this.state = s; this.t = 0; if (s === 'boat') this.skiff.begin(this); emit('state', s, was); }
   /** Moves the player outright (arrivals, safety, loading). */
   place(x: number, z: number, yaw = this.yaw, y?: number) {
-    this.pos.set(x, y ?? groundAt(x, z, 60).y, z); if (y == null) this.pos.y = groundAt(x, z, G.terrain.h(x, z) + 0.6).y; this.vel.set(0, 0, 0); this.yaw = this.lastYaw = yaw; this.spd = 0; this.set('ground'); this.seat = null; this.zip = null; this.goal = null; this.wantUmb = false; this.safe.copy(this.pos); this.biped.reset(this.pos, yaw); this.stepOff = 0; this.idle.turn = this.idle.still = 0;
+    this.pos.set(x, y ?? groundAt(x, z, 60).y, z); if (y == null) this.pos.y = groundAt(x, z, G.terrain.h(x, z) + 0.6).y; this.vel.set(0, 0, 0); this.yaw = this.lastYaw = yaw; this.spd = 0; this.set('ground'); this.seat = null; this.zip = null; this.led = null; this.goal = null; this.wantUmb = false; this.safe.copy(this.pos); this.biped.reset(this.pos, yaw); this.stepOff = 0; this.idle.turn = this.idle.still = 0;
   }
   sit(seat: Player['seat']) { this.sitFrom.copy(this.pos); this.seat = seat; this.set(seat.pose === 'ride' ? 'ride' : 'sit'); this.t = 0; this.airborne = false; this.vel.set(0, 0, 0); }
   private sitFrom = V3();
@@ -83,7 +85,7 @@ export class Player {
     return { x: wx, z: wz, m: Math.min(1, m), sprint };
   }
   private step(dt: number, first: boolean) {
-    this.t += dt; const { pos, vel } = this, ter = G.terrain, water = U.uWater.value, ice = G.iceY != null, I = this.intent(), play = G.mode === 'play' && !this.frozen;
+    this.t += dt; if (this.led) { this.airborne = this.state !== 'ground'; this.fallTop = this.pos.y; this.col = null; this.led(dt, this); return; } const { pos, vel } = this, ter = G.terrain, water = U.uWater.value, ice = G.iceY != null, I = this.intent(), play = G.mode === 'play' && !this.frozen;
     const press = first && play && inp.hit('jump'), hold = play && !!inp.held.jump; if (press) this.buffer = 0.13; else this.buffer -= dt; if (!hold) this.jumpHeld = false;
     const bed = ter.h(pos.x, pos.z), depth = ice ? 0 : water - bed;
     this.lift = 0; for (const l of (G.lifts ?? []) as Lift[]) { const d = Math.hypot(pos.x - l.x, pos.z - l.z); if (d < l.r && pos.y > l.y0 - 1 && pos.y < l.y1) this.lift = Math.max(this.lift, l.v * smooth(l.r, l.r * 0.55, d) * smooth(l.y1, l.y1 - 3, pos.y) * (l.pulse?.() ?? 1)); }
@@ -285,7 +287,7 @@ export class Player {
     if (st === 'swim' || st === 'under' || st === 'slide') P.gl = P.gr = 0.06; else if (st === 'air' || st === 'dive') P.gl = P.gr = 0.14; else if (st === 'mantle') P.gl = P.gr = 0.6; else if (st === 'glide' || st === 'zip') P.gl = P.gr = 1; else if (st === 'ride' || st === 'sit') { P.gl = P.gr = st === 'ride' ? 0.8 : 0.35; if (this.seat?.pose === 'lean') { P.gl = 0.1; P.gr = 1; } } else if (st === 'boat') P.gl = P.gr = 0.96; else if (st === 'act') { const n = this.action?.name; P.gr = n === 'wave' ? 0.02 : n === 'drink' ? 0.85 : n === 'throw' ? 0.6 : n === 'stamp' ? 1 : 0.35; }
     if (um !== 'back' && um !== 'boat' && um !== 'idle') P.gr = 1; if (this.hand.kind) P.gl = this.hand.kind === 'tin' || this.hand.kind === 'seed' ? 0.5 : 0.95;
     { const q = G.signs?.pose(P, h, this, um) ?? 0; if (q) k = Math.max(k, q); }
-    h.stress = clamp((v - 4) / 4); h.yaw = this.yaw + (B?.spin ?? 0) + I.turn + I.S.spin; const W = U.uWind.value, ws = G.windNow ?? W.z; h.wind.set(W.x * ws * 2.6 - Math.sin(h.yaw) * 8 * I.S.gust, 5 * I.S.gust, W.y * ws * 2.6 - Math.cos(h.yaw) * 8 * I.S.gust); if (this.lift > 1 && this.airborne) h.wind.y = 6; if (st === 'finale') h.wind.copy(G.giants.finale.rush); h.update(dt, vis, k); this.eye = damp(this.eye, st === 'swim' || st === 'under' ? 1.3 : st === 'boat' ? 1.0 : st === 'sit' ? 1.15 : st === 'ride' ? this.seat?.eye ?? 1.45 : 1.45, 4, dt);
+    h.stress = clamp((v - 4) / 4); h.yaw = this.yaw + (B?.spin ?? 0) + I.turn + I.S.spin; const W = U.uWind.value, ws = G.windNow ?? W.z; h.wind.set(W.x * ws * 2.6 - Math.sin(h.yaw) * 8 * I.S.gust, 5 * I.S.gust, W.y * ws * 2.6 - Math.cos(h.yaw) * 8 * I.S.gust); if (this.lift > 1 && this.airborne) h.wind.y = 6; if (st === 'finale') h.wind.copy(G.giants.finale.rush); if (this.part) { this.part(P, h, dt); k = 8; } h.update(dt, vis, k); this.eye = damp(this.eye, st === 'swim' || st === 'under' ? 1.3 : st === 'boat' ? 1.0 : st === 'sit' ? 1.15 : st === 'ride' ? this.seat?.eye ?? 1.45 : 1.45, 4, dt);
     this.mood(st, v, um); this.placeUmbrella(dt, um, open); this.skiff.after(this, dt, st === 'boat'); B?.trail(this.umb.group, dt); B?.serve(h, dt); this.hand.place(h.handL, h.root, this.yaw + I.turn, (st === 'ground' || st === 'act' || st === 'sit' || st === 'swing' || st === 'hurt' || (st === 'air' && (this.torch || (B?.drawn ?? 0) > 0))) && h.root.visible, clamp(v * 0.05, 0, 0.3));
   }
   private wears: Feeling = 'calm';

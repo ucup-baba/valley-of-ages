@@ -22,7 +22,7 @@ import { PTERO } from './flight';
 import type { CrabRec } from './mounts';
 
 type V3 = THREE.Vector3; const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-interface Placed { root: THREE.Object3D; s: number; era: number }
+interface Placed { root: THREE.Object3D; s: number; era: number; /** Not at home: see `Cast.lend`. */ out?: boolean }
 /** Where the pen's gap is, so that sheep know which way is in. */
 export const GATE: XZ = [AT.pen[0] + Math.sin(0.483) * 5.4, AT.pen[1] + Math.cos(0.483) * 5.4];
 export const HERD: XZ = [AT.herd[0], AT.herd[1]];
@@ -44,6 +44,8 @@ export class Cast {
   /** The three that wait by the way for company. */ horse: Beast; elephant: Beast; stag: Beast; /** Where whoever can be ridden belongs. */ private dens = new Map<Beast | CrabRec, { x: number; z: number; yaw: number }>();
   flocks: Record<number, Flock> = {}; pteros: Flock; /** The three that will carry somebody, and where they roost. */ wings: { b: Ptero; x: number; z: number; yaw: number }[] = []; private all: Placed[] = []; private r = rng(4242); /** The stick is in the air, on the ground, or in the dog's mouth. */ stick: { m: THREE.Group; p: V3; v: V3; st: 'none' | 'air' | 'down' | 'mouth'; /** Whose stick it is. */ by?: { pos: V3 } }; wrenStick = false; fetched = 0; private purr = 0; matriarch: Beast; /** Taken over by a ride. */ busy = new Set<Beast | CrabRec>();
   private put(era: number, root: THREE.Object3D, s = 1, reflect = true, shadow = true) { G.r.show(root, shadow ? { shadow: 'dynamic', reflect } : { reflect }); G.eras[era].group.add(root); root.visible = false; this.all.push({ root, s, era }); }
+  /** Somebody is wanted elsewhere, out of every age; or is back. */
+  lend(root: THREE.Object3D, out: boolean) { const a = this.all.find((q) => q.root === root); if (!a || !!a.out === out) return; a.out = out; (out ? G.r.scene : G.eras[a.era].group).add(root); root.visible = false; }
   private beast(era: number, b: Beast) { this.put(era, b.q.root, b.s); if (b.cols.length) G.eras[era].actors.push({ cols: b.cols }); b.q.onStep = (i, v, p) => emit('hoof', b.d.id, v, p, b.s); return b; }
 
   *build(): Generator<void> {
@@ -69,7 +71,7 @@ export class Cast {
   }
   /** Everybody of an age that is coming into view stands where they will be found. Until then they have not stood anywhere, which is to say: in the middle, where the machine is. */
   private lie(k: number) {
-    /* dressed at full size, and only then small with distance: hair and coat tails measure themselves against the world */ for (const a of this.all) if (a.era === k) a.root.scale.setScalar(a.s); this.settle(true); this.stable(); const dt = 1 / 60, w = ERAS[k].water; for (const n of Object.values(this.people)) if (n.era === k) n.update(dt);
+    /* dressed at full size, and only then small with distance: hair and coat tails measure themselves against the world */ for (const a of this.all) if (a.era === k && !a.out) a.root.scale.setScalar(a.s); this.settle(true); this.stable(); const dt = 1 / 60, w = ERAS[k].water; for (const n of Object.values(this.people)) if (n.era === k) n.update(dt);
     /* twice: from far away they only listen every other time */ for (const b of this.of(k)) for (let i = 0; i < 2; i++) b.q.update(dt, b.pos, 0, 0, b.yaw);
     if (k === 5) for (const c of this.crabs) c.c.update(dt, c.pos, 0, 0, c.yaw); this.flocks[k]?.update(dt, w); if (k === 0) { this.nest(); this.pteros.update(dt, w); }
   }
@@ -95,7 +97,7 @@ export class Cast {
   wrenRunsHome() { const w = this.people.wren; (w as any).home1 = true; const x = CAMP.fire[0] + 1.9, z = CAMP.fire[1] - 2.6; w.place(x + 13, z + 3.5, -1.8, 0); w.goTo(x, z, () => { w.home = { x, z, yaw: face({ x, z }, { x: 0, z: -5 }) }; }, true); this.dog.place(x + 15, z + 5, -1.8); this.dog.home = { x: x + 1.5, z: z - 0.6 }; this.dog.go(x + 1.5, z - 0.6, true, 0.6, () => this.dog.set('play', 4)); this.dog.set('home', 9); }
 
   update(dt: number) {
-    const s = G.s, moving = G.travel?.moving, e = G.era; for (const a of this.all) { const g = smooth(0.32, 0.05, Math.abs(s - a.era)); a.root.visible = g > 0.002; if (g < 1) a.root.scale.setScalar(Math.max(0.001, g) * a.s); else if (a.root.scale.x !== a.s) a.root.scale.setScalar(a.s); } if (moving) return;
+    const s = G.s, moving = G.travel?.moving, e = G.era; for (const a of this.all) { if (a.out) continue; const g = smooth(0.32, 0.05, Math.abs(s - a.era)); a.root.visible = g > 0.002; if (g < 1) a.root.scale.setScalar(Math.max(0.001, g) * a.s); else if (a.root.scale.x !== a.s) a.root.scale.setScalar(a.s); } if (moving) return;
     for (const n of Object.values(this.people)) if (n.era === e) n.update(dt);
     if (e === 0) this.giants(dt); else if (e === 1) this.winter(dt); else if (e === 2) this.home(dt); else if (e === 3) this.waiting(dt, this.elephant, 'elephant'); else if (e === 4) this.garden(dt); else if (e === 5) this.shore(dt);
     const f = this.flocks[e]; if (f) f.update(dt, ERAS[e].water); if (e === 0) this.pteros.update(dt, ERAS[0].water);
@@ -166,8 +168,10 @@ export class Cast {
     const b = this.cat, g = b.q.goal, d = b.dist(), spots: XZ[] = [houseAt(6.9, 10.6), houseAt(1.2, 6.6), houseAt(3.4, 10.6), houseAt(8.6, 6.4)]; this.purr = Math.max(0, this.purr - dt); g.wag = this.purr ? 0.02 : 0.05; g.paw = 0;
     if (b.to) { g.sit = g.lie = 0; b.pose('stand'); g.tail = 0.9; } else { g.tail = 0; if (b.wait < 0) { b.set(b.state === 'wash' ? 'sit' : b.state === 'sit' ? (b.r() < 0.5 ? 'nap' : 'walk') : 'wash', b.r.range(7, 16)); if (b.state === 'walk') { const [x, z] = spots[b.r.int(0, 3)]; b.go(x, z, false, 0.3); b.wait = 1; } }
       if (b.state === 'nap') { g.lie = 1; g.sit = 0; b.q.set('graze'); } else { g.sit = 1; g.lie = 0; if (b.state === 'wash' && !this.purr) { g.paw = 1; b.q.set('graze'); g.hp += 0.14 * Math.sin(b.t * 8); g.np = b.d.pose.stand[0] * 0.5; } else b.pose('stand'); } }
-    b.q.look = (d < 6 && b.state !== 'nap' && b.state !== 'wash') || this.purr > 0 ? V(who(b.pos).pos.x, who(b.pos).pos.y + 1.2, who(b.pos).pos.z) : null; b.update(dt);
+    if (this.eyed) { g.paw = this.swat; b.pose('stand'); g.sit = 1; g.lie = 0; } b.q.look = this.eyed ? this.eyed : (d < 6 && b.state !== 'nap' && b.state !== 'wash') || this.purr > 0 ? V(who(b.pos).pos.x, who(b.pos).pos.y + 1.2, who(b.pos).pos.z) : null; b.update(dt);
   }
+  /** Something in the air that wants watching, and how far the paw is out after it: for a film. */ eyed: V3 | null = null; swat = 0;
+  /** On a chair, this high; or down off it again. */ seatCat(x: number, z: number, yaw: number, up = 0) { const k = this.cat; k.halt(); k.q.ground = up ? () => G.terrain.h(x, z) + up : (a, b) => G.terrain.h(a, b); k.place(x, z, yaw); k.set('sit', 120); }
   petCat() { this.purr = 6; this.cat.halt(); this.cat.set('sit', 9); emit('animal', 'purr', this.cat.pos, 1); }
   // ---------------------------------------------------------------- 802,701
   private garden(dt: number) {

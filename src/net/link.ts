@@ -1,8 +1,8 @@
 // Two devices on the same network, and nobody in between: no server is asked for anything, not even for its opinion.
 // Everything one of them has to know to find the other fits into a square code; the other answers with a second one.
 
-/** Goes up whenever the two would no longer understand each other. */
-export const TONGUE = 1;
+/** Goes up whenever the two would no longer understand each other: also when only the game has more to say than before. 2: the clock over the lake. */
+export const TONGUE = 2;
 /** Where an invitation leads somebody who points an ordinary camera at it. */
 export const HOME = 'https://ucup-baba.github.io/valley-of-ages/';
 /** Whom to ask what one looks like from outside. Only used on the way that goes by the notice boards. */

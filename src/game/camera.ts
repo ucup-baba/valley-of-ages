@@ -5,6 +5,7 @@ import { inp } from '../core/input';
 import { settings } from '../core/settings';
 import { U } from '../render/uniforms';
 import { blocked, groundAt } from '../world/colliders';
+import { stage } from './stage';
 
 type V = THREE.Vector3; const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const BIG = V3();
@@ -28,7 +29,7 @@ export class Cam {
     if (free) {
       const sx = inp.lookX * settings.turn, sy = inp.lookY * settings.turn * (settings.invertY ? -1 : 1);
       if (sx || sy) this.idle = 0; else this.idle += dt;
-      this.yaw -= sx; this.pitch = clamp(this.pitch + sy, -0.35, 1.25); this.dist = clamp(this.dist * (1 + inp.zoom), 3.2, 12);
+      this.yaw -= sx; this.pitch = clamp(this.pitch + sy, -0.85, 1.25); this.dist = clamp(this.dist * (1 + inp.zoom), 3.2, 12);
       if (inp.take('recenter')) { this.yaw = p.yaw + Math.PI + wrapPi(this.yaw - p.yaw - Math.PI) * 0.001; this.pitch = 0.2; }
       const sp = Math.hypot(p.vel.x, p.vel.z);
       const row = big ? { x: big.x, z: big.z } : G.foes?.busy ? G.foes.centre() : null; // in a scuffle the camera keeps the trouble in the picture, unhurriedly
@@ -44,10 +45,11 @@ export class Cam {
     const sp = Math.hypot(p.vel.x, p.vel.y * 0.7, p.vel.z), fast = clamp((sp - 4) / 10), want = this.dist * lerp(1, 1.28, fast) * (p.camScale ?? 1) * (this.wide = damp(this.wide, big ? 1.55 : G.foes?.busy ? 1.16 : 1, 2, dt));
     const d = V3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     let ok = want; for (let s = 0.35; s < want + 0.2; s += 0.22) if (blocked(this.focus.x + d.x * s, this.focus.y + d.y * s, this.focus.z + d.z * s, 0.24, G.mounts?.high || G.giants?.on ? 1.1 : 0)) { ok = Math.max(0.55, s - 0.34); break; }
+    if (stage.on) { const x = this.focus.x - stage.x, z = this.focus.z - stage.z, a = d.x * d.x + d.z * d.z, b = x * d.x + z * d.z, q = b * b - a * (x * x + z * z - stage.cam ** 2); if (a > 1e-4 && q > 0) ok = Math.min(ok, Math.max(1.2, (Math.sqrt(q) - b) / a)); }
     this.cur = ok < this.cur ? damp(this.cur, ok, 26, dt) : damp(this.cur, ok, 3.2, dt);
-    const pos = this.focus.clone().addScaledVector(d, this.cur); pos.y = Math.max(pos.y, G.terrain.h(pos.x, pos.z) + 0.26); if (G.iceY != null) pos.y = Math.max(pos.y, G.iceY + 0.25);
+    const pos = this.focus.clone().addScaledVector(d, this.cur); pos.y = Math.max(pos.y, G.terrain.h(pos.x, pos.z) + 0.26); if (G.iceY != null) pos.y = Math.max(pos.y, G.iceY + 0.25); if (stage.on) pos.y = Math.max(pos.y, stage.y + 0.28);
     pos.y += this.bump.step(0, dt) * 0.12;
-    const look = this.focus.clone(); if (this.high > 0.01) { if (big) this.tall = damp(this.tall, clamp(big.y - this.focus.y, 0, 9), 3, dt); look.y += this.tall * 0.30 * this.high; } let fov = baseFov + (settings.reduceMotion ? 0.3 : 1) * (fast * 6 + (p.state === 'dive' ? 5 : 0));
+    const look = this.focus.clone(); if (this.pitch < 0) look.y = Math.max(look.y, pos.y + Math.tan(-this.pitch) * Math.hypot(look.x - pos.x, look.z - pos.z)); /* the ground is in the way of the camera, not of looking up */ if (this.high > 0.01) { if (big) this.tall = damp(this.tall, clamp(big.y - this.focus.y, 0, 9), 3, dt); look.y += this.tall * 0.30 * this.high; } let fov = baseFov + (settings.reduceMotion ? 0.3 : 1) * (fast * 6 + (p.state === 'dive' ? 5 : 0));
     this.blend = Math.min(1, this.blend + dt * this.rate); const k = ease(this.blend);
     if (this.shot) { const a = this.from; pos.copy(a.pos).lerp(this.shot.pos, k); look.copy(a.look).lerp(this.shot.look, k); fov = lerp(a.fov, (this.shot.fov ?? 40) * (tall ? 1.35 : 1), k); }
     else if (this.blend < 1 && this.from) { pos.lerpVectors(this.from.pos, pos, k); look.lerpVectors(this.from.look, look, k); fov = lerp(this.from.fov, fov, k); }

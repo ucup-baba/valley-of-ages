@@ -151,7 +151,7 @@ void main(){
     vN = normalize(mat3(modelMatrix) * objectNormal);
     #ifdef STATIC
       float gr = smoothstep(0., 1., sat(uGrow * 1.7 - .7 * fract(aBase * 7.31)));
-      w4.y = aBase + (w4.y - aBase) * gr - (1. - gr) * .7;
+      float foot = aBase + modelMatrix[3].y; w4.y = foot + (w4.y - foot) * gr - (1. - gr) * .7;
       w4.xyz += sway(w4.xyz, sw * sw * 1.3);
     #endif
   #endif
